@@ -1,0 +1,57 @@
+name: Security sweep
+
+# Weekly scheduled vulnerability scans (reachable Go vulns via
+# govulncheck + high/critical npm audit). Complements Dependabot
+# security updates, which only cover known advisories at PR time.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    name: Go vulnerability scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  npm-audit:
+    name: Frontend dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - name: npm audit (fail on high/critical)
+        run: npm --prefix frontend-react audit --audit-level=high
