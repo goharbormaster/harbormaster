@@ -15,8 +15,14 @@ controller, and a separate autoscaler.**
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci.yml/badge.svg" alt="Build Status"></a>
   <a href="https://github.com/goharbormaster/harbormaster/releases"><img src="https://img.shields.io/github/v/release/goharbormaster/harbormaster?sort=semver&color=326ce5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
-  <img src="https://img.shields.io/badge/go-1.27%2B-00ADD8?logo=go&logoColor=white" alt="Go 1.27+">
-  <img src="https://img.shields.io/badge/kubernetes-v1.35%20default-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes v1.35 default (kubeadm provisioning)">
+  <img src="https://img.shields.io/badge/golang-00ADD8?logo=go&logoColor=white" alt="Golang">
+  <img src="https://img.shields.io/badge/kubernetes-326ce5?logo=kubernetes&logoColor=white" alt="Kubernetes">
+  <img src="https://img.shields.io/badge/react-61DAFB?logo=react&logoColor=black" alt="React">
+  <img src="https://img.shields.io/badge/typescript-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/vite-646CFF?logo=vite&logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/tailwindcss-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
+  <img src="https://img.shields.io/badge/docker-2496ED?logo=docker&logoColor=white" alt="Docker">
+  <img src="https://img.shields.io/badge/helm-0F1689?logo=helm&logoColor=white" alt="Helm">
 </p>
 
 HarborMaster is a self-hosted Kubernetes control plane in a single Go
