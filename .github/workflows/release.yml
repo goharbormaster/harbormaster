@@ -67,6 +67,7 @@ jobs:
           cd dist && sha256sum * > checksums.txt && cat checksums.txt
 
       - name: Prepare release notes from changelog
+        id: prepare
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -78,9 +79,20 @@ jobs:
           # Drop the "# HarborMaster x.y.z" heading and the
           # "**Release date:**" line (the release title carries both).
           grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
+          # Release title: only major releases (x.0.0) carry the line's
+          # codename, taken from the changelog heading
+          # ("# HarborMaster x.0.0 — Codename"). Minor/patch releases
+          # get the plain version caption "HarborMaster x.y.z".
+          heading="$(head -n 1 "$notes" | sed 's/^# //')"
+          if [[ "$version" =~ ^[0-9]+\.0\.0$ && "$heading" == *"—"* ]]; then
+            echo "name=$heading" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=HarborMaster ${version}" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ steps.prepare.outputs.name }}
           files: dist/*
           body_path: release-notes.md

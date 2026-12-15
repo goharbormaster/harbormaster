@@ -92,9 +92,11 @@ website, rulesets) use the SHA-256 Git object format
 1. **Bump versions** in the three locations; finalize
    `changelogs/<new-version>.md` and point `CHANGELOG.md` at it.
    For a major release (`x.0.0`), also choose the line's codename
-   (see Release names) and put it in the changelog heading, the
-   root `CHANGELOG.md` entry, and the GitHub Release title
-   (`HarborMaster vX.0.0 — Codename`).
+   (see Release names) and put it in the changelog heading and the
+   root `CHANGELOG.md` entry. The release workflow titles the
+   GitHub Release automatically: major releases take the codename
+   from the changelog heading, while minor/patch releases are
+   titled plainly `HarborMaster X.Y.Z`.
 2. **README/docs sanity pass**: version references, screenshots
    if the UI changed materially.
 3. **Verify locally**:
@@ -102,7 +104,7 @@ website, rulesets) use the SHA-256 Git object format
    make vet test typecheck
    make frontend && go build ./...   # embedded UI must not 503
    helm lint deploy/helm/harbormaster && helm template deploy/helm/harbormaster > /dev/null
-   docker build -t harbormaster:rc .  # required — packaging regressions
+   docker build -f deploy/docker/Dockerfile -t harbormaster:rc .  # required — packaging regressions
    # (e.g. apt package names) only surface here; smoke-test the result
    go run golang.org/x/vuln/cmd/govulncheck@latest ./...
    npm --prefix frontend-react audit --audit-level=high
