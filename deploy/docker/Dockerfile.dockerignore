@@ -1,0 +1,8 @@
+.git
+frontend-react/node_modules
+frontend-react/dist
+# Generated locally; regenerated inside the builder stage
+/plugins
+/apps
+# Local audit notes (gitignored, never shipped)
+/AUDIT.md

@@ -1,0 +1,8 @@
+{
+  "label": "Phosphor",
+  "icon": "🖥️",
+  "author": "HarborMaster",
+  "version": "1.0.0",
+  "description": "Phosphor green on black with a terminal rain backdrop and mono type, in dark and light variants.",
+  "modes": ["dark", "light"]
+}

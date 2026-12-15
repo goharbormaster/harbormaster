@@ -1,0 +1,140 @@
+# Releases
+
+How HarborMaster versions are cut and published.
+
+## Current status
+
+**1.0.0 "Maiden Voyage" is code-complete and passed full
+pre-release verification on 2026-12-16** (Go build/vet/tests,
+frontend typecheck/build + npm audit, govulncheck 0 reachable,
+Helm lint/render, Docker image build + fresh-volume smoke,
+clean-room first-start smoke). The `v1.0.0` tag and GitHub
+Release were cut privately on 2026-12-16; all repositories exist
+(private) and go public on command — see
+[Cutting a release](#cutting-a-release).
+
+## Versioning
+
+Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
+
+- **Major** — incompatible changes (API, config, data layout).
+- **Minor** — backward-compatible features.
+- **Patch** — backward-compatible fixes.
+
+The current version lives in three places and must stay in sync
+(CI does not check this — verify before tagging). All three read
+`1.0.0` today:
+
+| Location | Field |
+|---|---|
+| `internal/cmd/config.go` | `Version` |
+| `deploy/helm/harbormaster/Chart.yaml` | `version` + `appVersion` |
+| `frontend-react/package.json` | `version` |
+
+Release builds stamp `Version` from the git tag via `-X` ldflags
+(`.github/workflows/release.yml`), tag verbatim including the
+leading `v`, overriding the compiled-in default.
+
+## Release names
+
+Git tags stay plain semver (`v1.0.0`), but each **major** version
+line carries a nautical codename. The codename appears on the
+major release (`x.0.0`) — GitHub Release title and changelog
+heading — while minor and patch releases within the line stay
+plain semver:
+
+| Major | Codename | First released as |
+|---|---|---|
+| 1.x | Maiden Voyage | 1.0.0 |
+
+Pick the next major's codename at release-cut time and record it
+in the table above (plus the changelog heading) before tagging.
+Future pool (unassigned): Following Seas, Fair Winds, High
+Water, Home Port, Open Ocean, Cast Off. Plugin repositories
+(drydocks/barrelmen) keep plain semver tags — codenames are for
+HarborMaster core releases only.
+
+## Changelog policy
+
+- One file per version under `changelogs/` (`changelogs/1.0.0.md`),
+  edited **in the same commits** that implement user-visible changes.
+- Root `CHANGELOG.md` routes to the current version's file; update
+  it when the current version changes.
+- GitHub Release notes **are** taken from the changelog file:
+  `release.yml` copies `changelogs/<version>.md` (heading and
+  release-date line stripped) into the release body via
+  `body_path` and attaches only `dist/*`. A tag without a matching
+  changelog file fails the release workflow.
+
+## Repository format (SHA-256)
+
+All HarborMaster repositories (core, drydocks, barrelmen, templates,
+website, rulesets) use the SHA-256 Git object format
+(`extensions.objectformat=sha256`, 64-char commit hashes):
+
+- Pushing/cloning requires a git build with SHA-256 support
+  (git ≥ 2.47 recommended); older clients fail with
+  "mismatched algorithms" or "receiving end does not support this
+  repository's hash algorithm".
+- CI workflows already carry the two workarounds SHA-256 needs:
+  `fetch-depth: 0` on every `actions/checkout` step (fetch by ref,
+  not by raw SHA — SHA-256 remotes reject fetch-by-OID) and
+  `GIT_DEFAULT_OBJECT_FORMAT` + `GIT_DEFAULT_HASH` env plus a
+  pre-checkout `git config --global init.default* sha256` step
+  (runner git defaults to SHA-1 repos otherwise).
+- Branch/tag rulesets for every repository live in the
+  `github-rulesets` repository (one folder per project). They only
+  **enforce** once a repository is public (or the org is on GitHub
+  Team) — import them while private, then publicize.
+
+## Cutting a release
+
+1. **Bump versions** in the three locations; finalize
+   `changelogs/<new-version>.md` and point `CHANGELOG.md` at it.
+   For a major release (`x.0.0`), also choose the line's codename
+   (see Release names) and put it in the changelog heading, the
+   root `CHANGELOG.md` entry, and the GitHub Release title
+   (`HarborMaster vX.0.0 — Codename`).
+2. **README/docs sanity pass**: version references, screenshots
+   if the UI changed materially.
+3. **Verify locally**:
+   ```bash
+   make vet test typecheck
+   make frontend && go build ./...   # embedded UI must not 503
+   helm lint deploy/helm/harbormaster && helm template deploy/helm/harbormaster > /dev/null
+   docker build -t harbormaster:rc .  # required — packaging regressions
+   # (e.g. apt package names) only surface here; smoke-test the result
+   go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+   npm --prefix frontend-react audit --audit-level=high
+   ```
+4. **Publish the repositories, then tag** `vX.Y.Z` and push.
+   Push every repository (core, drydocks, barrelmen, templates,
+   website), make them public, and apply the rulesets from the
+   `github-rulesets` repository (see its README) so protection is
+   enforced from day one. `release.yml` publishes:
+   - binaries for linux/darwin/windows × amd64/arm64
+     (`dist/harbormaster-<os>-<arch>[.exe]`),
+   - `checksums.txt` (SHA-256 over `dist/*`),
+   - a GitHub Release whose body is `changelogs/<version>.md`.
+5. **Publish image/chart**:
+   - `docker.yml` (push to `main` and on `v*` tags; PRs build
+     without pushing) pushes `ghcr.io/goharbormaster/harbormaster`
+     (`latest` on the default branch, short SHA, semver tag;
+     multi-arch amd64/arm64). The image bundles kubectl, Helm,
+     Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
+     Trivy are SHA-256-verified at build time; kubectl and Helm
+     are pinned-version downloads only.
+   - `helm.yml` lints/renders/packages on every relevant change
+     and, on tag pushes only, pushes to
+     `oci://ghcr.io/goharbormaster/charts` (the chart name from
+     `Chart.yaml` resolves to `.../charts/harbormaster`).
+6. **Smoke-test the artifacts** (download the binary or pull the
+   image, serve on loopback, open the UI).
+
+## Support policy
+
+- The latest minor release receives bug fixes; older minors get
+  critical fixes at maintainer discretion.
+- Security fixes ship as a new patch version. Report
+  vulnerabilities privately (see [docs/security.md](docs/security.md)),
+  not via public issues.

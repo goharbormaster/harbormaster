@@ -1,0 +1,10 @@
+apiVersion: v2
+name: harbormaster
+description: HarborMaster — Kubernetes cluster lifecycle and application manager (Web UI, API, drydock plugins, app catalog). Can manage the cluster it is deployed in via its ServiceAccount.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+home: https://github.com/goharbormaster/harbormaster
+license: Apache-2.0
+maintainers:
+  - name: HarborMaster contributors

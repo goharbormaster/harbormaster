@@ -1,0 +1,20 @@
+HarborMaster is installed. {{ if .Values.rbac.manageOwnCluster }}
+RBAC: the ServiceAccount has a ClusterRole to manage this cluster
+(in-cluster mode). Register this cluster in HarborMaster with
+kubeconfig value "incluster":
+
+  TOKEN=<admin-token>
+  curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d '{"name":"incluster","kubeconfig":"incluster"}' \
+    http://<harbormaster-host>/api/clusters/import
+{{ end }}
+{{- if eq (include "harbormaster.generateInitialAdmin" .) "true" }}
+Initial admin login (generated — fetch the password from the secret):
+  username: {{ .Values.secrets.authUsername | default .Values.admin.username | default "admin" }}
+  password: kubectl -n {{ .Release.Namespace }} get secret {{ include "harbormaster.initialAdminSecretName" . }} -o jsonpath='{.data.password}' | base64 -d
+{{ end }}
+Access the UI via the {{ .Values.service.type }} Service
+"{{ include "harbormaster.fullname" . }}" in namespace {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+Ingress host: {{ (index .Values.ingress.hosts 0).host }}
+{{- end }}

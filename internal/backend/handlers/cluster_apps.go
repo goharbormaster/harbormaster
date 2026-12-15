@@ -1,0 +1,210 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/apps"
+	"github.com/goharbormaster/harbormaster/internal/storage"
+)
+
+const (
+	listReleasesTimeout     = 20 * time.Second
+	uninstallReleaseTimeout = 2 * time.Minute
+)
+
+func (s *Server) HandleListClusterApps(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), listReleasesTimeout)
+	defer cancel()
+
+	releases, err := s.appsMgr.ListInstalledHelmReleases(ctx, rec, rec.Kubeconfig)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, releases)
+}
+
+// clusterJobKey resolves a path reference to the job-manager key
+// (cluster ID when resolvable, the raw reference otherwise so legacy
+// name-keyed jobs and idle reporting keep working).
+func (s *Server) clusterJobKey(w http.ResponseWriter, r *http.Request) (string, bool) {
+	ref := strings.TrimSpace(r.PathValue("id"))
+	if ref == "" {
+		writeError(w, http.StatusBadRequest, "Cluster id or name is required")
+		return "", false
+	}
+	if rec, err := s.resolveCluster(r.Context(), ref); err == nil {
+		return rec.ID, true
+	} else if errors.Is(err, storage.ErrAmbiguousCluster) {
+		writeClusterResolveError(w, err)
+		return "", false
+	}
+	return ref, true
+}
+
+func (s *Server) HandleClusterAppStatus(w http.ResponseWriter, r *http.Request) {
+	key, ok := s.clusterJobKey(w, r)
+	if !ok {
+		return
+	}
+
+	job := s.appsMgr.GetClusterJob(key)
+	if !jobSnapshotVisible(r.Context(), job) {
+		job = idleJobStatus(job.Cluster)
+	}
+	writeJSON(w, http.StatusOK, job)
+}
+
+func (s *Server) HandleCancelClusterAppJob(w http.ResponseWriter, r *http.Request) {
+	key, ok := s.clusterJobKey(w, r)
+	if !ok {
+		return
+	}
+
+	if !s.appsMgr.CancelClusterJob(key) {
+		writeError(w, http.StatusBadRequest, "No active app installation running for this cluster")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
+}
+
+func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+
+	namespace := strings.TrimSpace(r.PathValue("namespace"))
+	release := strings.TrimSpace(r.PathValue("release"))
+	if namespace == "" || release == "" {
+		writeError(w, http.StatusBadRequest, "Namespace and release name are required")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), uninstallReleaseTimeout)
+	defer cancel()
+
+	out, err := s.appsMgr.UninstallRelease(ctx, rec, rec.Kubeconfig, namespace, release)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error":  err.Error(),
+			"output": out,
+		})
+		return
+	}
+
+	s.dispatchEvent("app.uninstalled", "info",
+		fmt.Sprintf("App %q uninstalled from cluster %q", release, rec.Name), "",
+		"uninstall", &rec,
+		map[string]string{"release": release, "namespace": namespace})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status": "uninstalled",
+		"output": out,
+	})
+}
+
+// HandleListClusterAppLinks returns the cluster's URL-exposing
+// installed apps (for the domain modal on the cluster list).
+func (s *Server) HandleListClusterAppLinks(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), listReleasesTimeout)
+	defer cancel()
+
+	links, err := s.appsMgr.ListAppLinks(ctx, rec, rec.Kubeconfig)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, links)
+}
+
+func (s *Server) HandleListManifestApps(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), listReleasesTimeout)
+	defer cancel()
+
+	objects, err := s.appsMgr.ListInstalledManifestApps(ctx, rec, rec.Kubeconfig)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, objects)
+}
+
+// HandleUninstallApp uninstalls by catalog app: Helm apps via their
+// release, manifest/kustomize apps by deleting their labeled objects.
+func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+
+	var req apps.UninstallRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	req.AppID = strings.TrimSpace(req.AppID)
+	req.Release = strings.TrimSpace(req.Release)
+	req.Namespace = strings.TrimSpace(req.Namespace)
+	if req.AppID == "" || req.Release == "" || req.Namespace == "" {
+		writeError(w, http.StatusBadRequest, "appId, release and namespace are required")
+		return
+	}
+
+	target, err := s.appsMgr.FindAppByID(req.AppID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), uninstallReleaseTimeout)
+	defer cancel()
+
+	switch target.Type {
+	case "helm":
+		out, err := s.appsMgr.UninstallRelease(ctx, rec, rec.Kubeconfig, req.Namespace, req.Release)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error(), "output": out})
+			return
+		}
+		s.dispatchEvent("app.uninstalled", "info",
+			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
+			"uninstall", &rec,
+			map[string]string{"appId": req.AppID, "release": req.Release, "namespace": req.Namespace})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "uninstalled", "output": out})
+	case "manifest", "kustomize":
+		deleted, err := s.appsMgr.UninstallManifestApp(ctx, rec, rec.Kubeconfig, req.AppID, req.Release)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "deleted": deleted})
+			return
+		}
+		s.dispatchEvent("app.uninstalled", "info",
+			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
+			"uninstall", &rec,
+			map[string]string{"appId": req.AppID, "release": req.Release, "namespace": req.Namespace})
+		writeJSON(w, http.StatusOK, map[string]any{"status": "uninstalled", "deleted": deleted})
+	default:
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("built-in component %q is managed during cluster provisioning", target.Name))
+	}
+}

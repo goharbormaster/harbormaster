@@ -1,0 +1,92 @@
+/**
+ * Cluster inspect API types (GET /api/clusters/{id}/inspect) +
+ * memory helpers ported from legacy inspector/nodes.js.
+ */
+
+export interface InspectNode {
+  name: string;
+  status: string;
+  roles: string;
+  internalIP: string;
+  cpuCapacity?: string;
+  memoryCapacity?: string;
+  kubeletVersion?: string;
+  unschedulable?: boolean;
+}
+
+export interface InspectResource {
+  group: string;
+  version: string;
+  kind: string;
+  name: string;
+  namespaced: boolean;
+  isCustom: boolean;
+  [key: string]: unknown;
+}
+
+export interface K8sResourceObject {
+  name: string;
+  namespace?: string;
+  kind: string;
+  group?: string;
+  version?: string;
+  resource?: string;
+  status?: string;
+  age?: string;
+  raw?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface InspectMetrics {
+  cpuPercent?: number;
+  memPercent?: number;
+  cpuUsedCores?: number;
+  cpuTotalCores?: number;
+  memUsedBytes?: number;
+  memTotalBytes?: number;
+  source?: string;
+}
+
+export interface InspectData {
+  serverVersion?: string;
+  platform?: string;
+  readyzStatus?: string;
+  resources?: InspectResource[];
+  namespaces?: string[];
+  nodes?: InspectNode[];
+  metrics?: InspectMetrics;
+}
+
+export const INSPECTABLE_STATUSES = new Set(["ready", "running", "degraded", "reconfiguring"]);
+
+const MEMORY_MULTIPLIERS: Record<string, number> = {
+  "": 1,
+  K: 1e3,
+  M: 1e6,
+  G: 1e9,
+  T: 1e12,
+  Ki: 1024,
+  Mi: 1024 ** 2,
+  Gi: 1024 ** 3,
+  Ti: 1024 ** 4,
+};
+
+export function parseK8sMemoryBytes(raw: string | undefined): number | null {
+  const str = String(raw || "").trim();
+  const match = str.match(/^(\d+(?:\.\d+)?)\s*(Ki|Mi|Gi|Ti|K|M|G|T)?$/i);
+  if (!match) return null;
+  const val = parseFloat(match[1]);
+  const unit = match[2] || "";
+  return val * (MEMORY_MULTIPLIERS[unit] ?? 1);
+}
+
+export function formatK8sMemory(raw: string | undefined): string {
+  const bytes = parseK8sMemoryBytes(raw);
+  if (bytes === null) return String(raw || "").trim() || "—";
+  const gb = bytes / 1e9;
+  if (gb >= 1) {
+    const rounded = Math.round(gb * 2) / 2;
+    return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} GB`;
+  }
+  return `${Math.round(bytes / 1e6)} MB`;
+}

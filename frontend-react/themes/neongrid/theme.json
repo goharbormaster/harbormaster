@@ -1,0 +1,8 @@
+{
+  "label": "Neon Grid",
+  "icon": "⚡",
+  "author": "HarborMaster",
+  "version": "1.0.0",
+  "description": "Signal yellow on black with neon pink and hologram cyan - a high-tech street-grid HUD, in dark and light variants.",
+  "modes": ["dark", "light"]
+}

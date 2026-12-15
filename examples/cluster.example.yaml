@@ -1,0 +1,79 @@
+# Example cluster config for `harbormaster cluster create -f`.
+# Copy, edit, deploy:
+#   harbormaster cluster create -f examples/cluster.example.yaml --conn baseURL=http://127.0.0.1:8697
+# Parsed strictly by model.LoadClusterConfig (unknown fields are
+# errors); defaults mirror GET /api/defaults and the create dialog.
+# See docs/cli.md for the flag reference.
+
+clusterName: example-cluster
+clusterDomain: k8s.local
+
+controlPlane:
+  role: control-plane
+  count: 1
+  vmConfig:
+    cpu: 2
+    ram: 2048 # MB
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+worker:
+  role: worker
+  count: 2
+  vmConfig:
+    cpu: 2
+    ram: 2048
+    disks:
+      - sizeGB: 20 # default layout: disk joins the root filesystem (LVM)
+      # Custom-layout example (dedicated mount, LVM or parted):
+      # - sizeGB: 50
+      #   layout: custom
+      #   diskManager: lvm
+      #   mountPoints: ["/data"]
+    networks: []
+    template: ""
+    force: false
+
+lb:
+  role: lb
+  count: 0
+  vmConfig:
+    cpu: 1
+    ram: 512
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+provision:
+  controlVIP: 192.168.37.250 # empty = no VIP (single control plane)
+  podCIDR: 10.244.0.0/16
+  kubernetesVersion: v1.35
+  cni: flannel # flannel | calico | cilium | custom
+  cniManifest: "" # required when cni: custom (URL or inline YAML)
+  cri: containerd # containerd (default, built-in installer) | crio (catalog installScript)
+  criFields: {} # values for the selected CRI app's declared fields (e.g. cgroupDriver: systemd for crio)
+  kubeVIPImage: "" # empty = default kube-vip image
+  netInterface: "" # empty = auto-detect
+  kubeconfigOut: example-cluster.yaml
+  sshConfig:
+    sshUser: administrator
+    sshPassword: "" # set a password OR a key below
+    sshKey: "" # PEM private key content
+    insecureHostKey: false # lab only: skip SSH host-key verification
+
+# Optional sections (disabled/zero by default; uncomment to tune):
+# nodeAutoscaler:
+#   enabled: true
+#   minWorkers: 1
+#   maxWorkers: 5
+# oidc:
+#   enabled: true
+#   issuerUrl: https://dex.example.com
+#   clientId: harbormaster
+#   providerAppId: dex # builtin oidc provider app (docs/oidc-clusters.md)
+# webhookAuth:
+#   enabled: true
+#   url: https://harbormaster.example.com/api/webhook/tokenreview

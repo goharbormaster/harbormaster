@@ -1,0 +1,2 @@
+# Placeholder so `go build` embed of dist/ succeeds before the first
+# `npm run build`. The /v2/ routes report not-built until then.

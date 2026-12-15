@@ -1,0 +1,149 @@
+# =============================================================================
+# HarborMaster app template
+# =============================================================================
+# Starting point for a new catalog app. Two ways to use it:
+#
+# 1. Builtin catalog entry: copy the block below into scripts/apps.yaml
+#    (under `apps:`), fill in real values, then regenerate the catalog:
+#        go run ./cmd/tools/makebuiltinapps        (or: make apps)
+#    The generator turns each entry into apps/builtin/<id>/ containing
+#    app.yaml (manifest), values.yaml, README.md and icon.png. The
+#    apps/ tree is gitignored build output — scripts/apps.yaml is the
+#    only catalog source in git. CI regenerates and validates it.
+#
+# 2. Custom app uploaded via the UI (Apps → Upload app…): create a
+#    folder (or .tgz) with app.yaml + optional README.md / values.yaml /
+#    icon.png side by side. Differences from the catalog form: drop the
+#    `id`, `iconURL`, `iconColor`, `iconFile` fields (the folder name is
+#    the app id, the icon ships as icon.png) and move `values:` /
+#    `readme:` block contents into standalone values.yaml / README.md
+#    files next to app.yaml.
+#
+# Field reference: docs/apps-structure.md. Catalog validity rules are
+# enforced by internal/apps/catalog_test.go (run `go test ./internal/apps/`).
+# =============================================================================
+
+# --- identity -------------------------------------------------------------
+# Catalog-source only: unique catalog id (lowercase slug). Becomes the
+# API id, the apps/builtin/<id>/ directory, and the default Helm release
+# name — keep it DNS-1123-ish (lowercase letters, digits, dashes).
+id: my-app
+
+# Display name shown in the catalog grid and install dialogs.
+name: My App
+
+# Display version, free-form ("Official Helm Chart", "v1.2.3",
+# "Built-in Core", …). Not parsed — purely informational.
+version: "1.0.0"
+
+# Catalog grouping shown in the category filter chips. Reuse an
+# existing category (GitOps & CD, Monitoring, Storage, Security,
+# Identity, …) unless the app truly starts a new group.
+category: My Category
+
+# App kind:
+#   helm      remote Helm chart (helmRepoName/URL/Chart below, or a
+#             local chart directory in a bundle)
+#   manifest  plain Kubernetes manifests, kubectl apply
+#   kustomize overlay (rendered with kubectl kustomize, then applied)
+#   cni|lb    provisioning-managed components (selected at cluster
+#             creation, never installed per-cluster)
+#   oidc      identity-provider definition for managed clusters
+#             (Dex/Keycloak/…): selectable in the create-cluster OIDC
+#             section and Cluster Settings, renders `fields:` below,
+#             never installed onto a cluster
+type: helm
+
+# One-paragraph summary shown in the catalog grid and detail dialog.
+description: One or two sentences describing what this app does.
+
+# Namespace used when the install dialog leaves the namespace blank
+# (otherwise "default").
+defaultNamespace: my-app
+
+# --- dependencies (optional) ----------------------------------------------
+# Hard requirements: catalog ids auto-installed before this app.
+# "a|b" means either alternative satisfies the requirement.
+#required:
+#  - ingress-nginx|traefik
+#
+# Soft suggestions: shown as warnings in the install dialog, never
+# auto-installed.
+#suggests:
+#  - grafana
+
+# --- custom fields (any app type) -------------------------------------------
+# Typed configuration fields (`key`, `label`, `type`, `placeholder`,
+# `default`, `required`, `options`) rendered as inputs wherever the
+# app is configured:
+# - installable apps: the install dialog renders them; entered values
+#   reach the values template as `.Fields.<key>` — reference them in
+#   `values:` like `password: {{ .Fields.adminPassword | quote }}`
+#   (the `quote` template helper YAML-quotes the value; number fields
+#   render unquoted, e.g. `replicas: {{ .Fields.replicaCount }}`).
+# - oidc provider apps: the create-cluster OIDC section / Cluster
+#   Settings render them per selected provider; `issuerUrl` (must be
+#   declared, required) and `clientId` map onto the cluster's
+#   apiserver OIDC config, every other field is stored on the cluster
+#   record as providerFields.
+# Field types: text, password, number, select (with `options`).
+#fields:
+#  - key: issuerUrl
+#    label: Issuer URL
+#    type: text
+#    required: true
+#    placeholder: https://dex.example.com
+#  - key: clientId
+#    label: Client ID
+#    type: text
+#    default: harbormaster
+#  - key: ldapHost
+#    label: LDAP host
+#    type: text
+#    placeholder: ad.example.com:389
+
+# --- Helm coordinates (type: helm only) ------------------------------------
+# Short alias the repository is registered under at install time
+# (defaults to the app id when empty); also keys mirror/override
+# settings for the repository URL.
+helmRepoName: myrepo
+# Helm repository index URL the chart is fetched from.
+helmRepoURL: https://charts.example.com
+# Chart reference as "<repo>/<chart>".
+helmChart: myrepo/my-app
+
+# --- provisioning script (type: cni only) ----------------------------------
+# Shell script run over SSH on the primary control plane during
+# cluster provisioning ({{.PodCIDR}} is substituted). Leave unset
+# for all other types.
+#installScript: |
+#  set -e
+#  kubectl apply -f https://example.com/manifest.yaml
+
+# --- catalog-source assets (builtin entries only) --------------------------
+# Icon source, in priority order: iconURL is downloaded at generation
+# time (PNG/JPEG bytes are stored as icon.png); falls back to iconFile
+# (path relative to scripts/), then to a generated letter tile in
+# iconColor. For uploaded bundles, ship icon.png instead.
+iconURL: https://example.com/my-app-logo.png
+iconColor: "#3b82f6"
+
+# --- default Helm values (type: helm) ---------------------------------------
+# Written to values.yaml next to app.yaml; preloaded into the install
+# dialog and Go-template rendered at install time — `{{ .Domain }}`,
+# `{{ .Name }}`, `{{ .Nodes }}` refer to the target cluster.
+values: |
+  replicaCount: 1
+
+# --- catalog documentation ---------------------------------------------------
+# Written to README.md next to app.yaml and rendered (markdown) in the
+# app detail dialog. If omitted, a default README with package details
+# is generated from the fields above.
+readme: |
+  # My App
+
+  **My App** does useful things.
+
+  ## Good to know
+
+  - Anything important the operator should know before installing.

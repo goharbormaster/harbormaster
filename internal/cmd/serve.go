@@ -1,0 +1,173 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/backend"
+	"github.com/goharbormaster/harbormaster/internal/config"
+	"github.com/goharbormaster/harbormaster/internal/settings"
+)
+
+func RunServe(args []string) error {
+	cfg := config.FromEnv()
+
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "HTTP listen address (e.g. :8080)")
+	fs.StringVar(&cfg.StoreDSN, "store", cfg.StoreDSN, "Entity store DSN for all stores (settings, clusters, users, groups, domains, jobs, tokens, bare-metal hosts): file path, postgres://..., or mysql://...")
+	fs.StringVar(&cfg.DataDir, "data-dir", cfg.DataDir, "Data directory holding apps/, kubeconfigs/, plugins/ and relative store paths")
+	fs.StringVar(&cfg.LogLevel, "log-level", cfg.LogLevel, "Log level (debug, info, warn, error)")
+	fs.StringVar(&cfg.AuthToken, "auth-token", cfg.AuthToken, "Bearer token for API/CLI auth (prefer env HARBORMASTER_TOKEN)")
+	fs.StringVar(&cfg.AuthUsername, "auth-username", cfg.AuthUsername, "Login username for the Web UI (env HARBORMASTER_AUTH_USERNAME)")
+	fs.StringVar(&cfg.AuthPassword, "auth-password", cfg.AuthPassword, "Login password for the Web UI (prefer env HARBORMASTER_AUTH_PASSWORD)")
+	fs.StringVar(&cfg.QuartermasterKey, "quartermaster-key", cfg.QuartermasterKey, "Quartermaster credential-vault master key, 32 bytes base64/hex — REQUIRED unless --quartermaster-key-file or env HARBORMASTER_QUARTERMASTER_KEY is set (prefer env; flags are visible in the process list)")
+	fs.StringVar(&cfg.QuartermasterKeyFile, "quartermaster-key-file", cfg.QuartermasterKeyFile, "File holding the Quartermaster credential-vault master key (hex/base64) — alternative to --quartermaster-key / env HARBORMASTER_QUARTERMASTER_KEY_FILE")
+	fs.BoolVar(&cfg.InsecureSSHHostKey, "insecure-ssh-hostkey", cfg.InsecureSSHHostKey, "Skip SSH host-key verification (lab only; prefer a populated known_hosts)")
+	fs.StringVar(&cfg.OIDCIssuerURL, "oidc-issuer-url", cfg.OIDCIssuerURL, "OIDC issuer URL, e.g. https://keycloak.example.com/realms/harbormaster (env HARBORMASTER_OIDC_ISSUER_URL)")
+	fs.StringVar(&cfg.OIDCClientID, "oidc-client-id", cfg.OIDCClientID, "OIDC client ID (env HARBORMASTER_OIDC_CLIENT_ID; secret via env only)")
+	fs.StringVar(&cfg.OIDCRedirectURL, "oidc-redirect-url", cfg.OIDCRedirectURL, "OIDC redirect URL (default: <scheme>://<host>/auth/callback)")
+	fs.StringVar(&cfg.DefaultRole, "default-role", cfg.DefaultRole, "Role for authenticated users without a mapped group (env HARBORMASTER_DEFAULT_ROLE)")
+	fs.StringVar(&cfg.TokenRole, "token-role", cfg.TokenRole, "Role for the bearer token (env HARBORMASTER_TOKEN_ROLE, default admin)")
+	detached := envBoolFlag("HARBORMASTER_DETACHED")
+	fs.BoolVar(&detached, "detached", detached, "Run in the background: re-exec detached, log to <data-dir>/harbormaster.log, wait for /healthz")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if detached && os.Getenv(detachedChildEnv) != "1" {
+		return runDetached(args)
+	}
+	cfg.Normalize()
+
+	// Persisted settings (managed via the Settings UI) override
+	// env/flag values for the sections they specify. They live on
+	// the selected store backend (settings.OpenStore): the
+	// settings.json file for JSON DSNs, the hm_settings table for
+	// SQL DSNs — the startup DSN (env/flag) locates them.
+	loadedSettings := false
+	settingsStore, err := settings.OpenStore(cfg.StoreDSN, settings.Path(cfg.DataDir))
+	if err != nil {
+		return err
+	}
+	defer settingsStore.Close()
+	if st, exists, err := settingsStore.Load(); err != nil {
+		return err
+	} else if exists {
+		bootstrapDSN := cfg.StoreDSN
+		st.ApplyToConfig(&cfg)
+		if settingsStore.SQL() {
+			// SQL bootstrap DSN is authoritative for every store;
+			// a persisted storage.storeDSN must not relocate them.
+			cfg.StoreDSN = bootstrapDSN
+		}
+		cfg.Normalize()
+		loadedSettings = true
+	}
+
+	if err := validateServeAuth(cfg); err != nil {
+		return err
+	}
+
+	initLogger(cfg.LogLevel)
+	if loadedSettings {
+		backendName := "json"
+		if settingsStore.SQL() {
+			backendName = "sql"
+		}
+		slog.Info("loaded persisted settings", "backend", backendName, "path", settings.Path(cfg.DataDir))
+	}
+
+	if cfg.InsecureSSHHostKey {
+		setInsecureSSHHostKey()
+	}
+
+	cfg.Version = Version
+	webSrv, err := backend.NewServer(cfg)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := webSrv.Close(); closeErr != nil {
+			slog.Error("failed to close cluster store", "error", closeErr)
+		}
+	}()
+
+	slog.SetDefault(slog.New(webSrv.WrapLogger(slog.Default().Handler())))
+
+	httpSrv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           webSrv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	// /api/shutdown drains in-flight requests instead of exiting abruptly.
+	webSrv.SetShutdownFunc(func() {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+		defer cancel()
+		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+			slog.Error("graceful shutdown failed", "error", err)
+		}
+	})
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("starting HarborMaster server",
+			"version", Version,
+			"addr", cfg.Addr,
+			"store", maskDSN(cfg.StoreDSN),
+			"dataDir", cfg.DataDir,
+			"authEnabled", cfg.AuthEnabled(),
+		)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		slog.Info("shutting down HarborMaster server...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownTimeout)
+		defer cancel()
+		return httpSrv.Shutdown(shutdownCtx)
+	}
+}
+
+// validateServeAuth enforces the unauthenticated-server rule: an unauthenticated server
+// may only bind loopback interfaces. Binding :8080 (all interfaces) or a
+// LAN IP without credentials is refused with guidance.
+func validateServeAuth(cfg config.Config) error {
+	// Password floor for the env local admin: refuse trivially short
+	// passwords outright, warn below the recommended length. (12+
+	// chars — or a long generated passphrase — is the expectation;
+	// managed users are held to a hard 12-char minimum in auth.)
+	if cfg.AuthPassword != "" {
+		if len(cfg.AuthPassword) < 8 {
+			return fmt.Errorf("HARBORMASTER_AUTH_PASSWORD is too short (min 8 characters; 12+ recommended)")
+		}
+		if len(cfg.AuthPassword) < 12 {
+			slog.Warn("HARBORMASTER_AUTH_PASSWORD is shorter than the recommended 12 characters")
+		}
+	}
+	if cfg.AuthEnabled() {
+		return nil
+	}
+	if cfg.IsLoopbackAddr() {
+		slog.Warn("authentication is DISABLED; binding loopback only. Set HARBORMASTER_TOKEN or HARBORMASTER_AUTH_USERNAME/HARBORMASTER_AUTH_PASSWORD to require login")
+		return nil
+	}
+	return fmt.Errorf("refusing to serve on non-loopback address %q without authentication: set HARBORMASTER_TOKEN or HARBORMASTER_AUTH_USERNAME + HARBORMASTER_AUTH_PASSWORD (or bind 127.0.0.1)", cfg.Addr)
+}

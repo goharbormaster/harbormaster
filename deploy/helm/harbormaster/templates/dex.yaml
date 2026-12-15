@@ -1,0 +1,68 @@
+{{- if .Values.dex.enabled }}
+{{- $configYaml := required "dex.configYaml is required when dex.enabled=true (full Dex configuration; see docs/oidc-clusters.md)" .Values.dex.configYaml }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "harbormaster.fullname" . }}-dex
+  labels:
+    {{- include "harbormaster.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dex
+data:
+  config.yaml: |-
+{{ $configYaml | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "harbormaster.fullname" . }}-dex
+  labels:
+    {{- include "harbormaster.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dex
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "harbormaster.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: dex
+  template:
+    metadata:
+      labels:
+        {{- include "harbormaster.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: dex
+    spec:
+      containers:
+        - name: dex
+          image: "{{ .Values.dex.image.repository }}:{{ .Values.dex.image.tag }}"
+          imagePullPolicy: {{ .Values.dex.image.pullPolicy }}
+          args: ["serve", "/etc/dex/config.yaml"]
+          ports:
+            - containerPort: {{ .Values.dex.servicePort }}
+              name: http
+          resources:
+            {{- toYaml .Values.dex.resources | nindent 12 }}
+          volumeMounts:
+            - name: dex-config
+              mountPath: /etc/dex
+              readOnly: true
+      volumes:
+        - name: dex-config
+          configMap:
+            name: {{ include "harbormaster.fullname" . }}-dex
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "harbormaster.fullname" . }}-dex
+  labels:
+    {{- include "harbormaster.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dex
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "harbormaster.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: dex
+  ports:
+    - port: {{ .Values.dex.servicePort }}
+      targetPort: http
+      name: http
+{{- end }}

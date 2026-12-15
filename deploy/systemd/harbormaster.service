@@ -1,0 +1,34 @@
+[Unit]
+Description=HarborMaster — Kubernetes cluster lifecycle and application manager
+Documentation=https://github.com/goharbormaster/harbormaster
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=harbormaster
+Group=harbormaster
+WorkingDirectory=/opt/harbormaster
+EnvironmentFile=-/etc/harbormaster/harbormaster.env
+# Data (cluster store, kubeconfigs, uploaded plugins/apps, settings.json)
+# lives in the data dir; /opt/harbormaster (the working directory) holds
+# the binary plus the bundled app catalog (apps/) and plugins, which
+# seed the data dir on first start when it has none yet.
+Environment=HARBORMASTER_DATA_DIR=/var/lib/harbormaster
+# SSH host-key verification fails closed without a locatable
+# known_hosts (ProtectHome hides the service user's home).
+Environment=HARBORMASTER_SSH_KNOWN_HOSTS=/var/lib/harbormaster/.ssh/known_hosts
+ExecStart=/opt/harbormaster/harbormaster serve --addr 127.0.0.1:8080
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+
+# Hardening (relax ReadWritePaths only if you customize paths).
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/harbormaster
+
+[Install]
+WantedBy=multi-user.target

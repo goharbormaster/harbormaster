@@ -1,0 +1,24 @@
+* text=auto eol=lf
+
+# Binary assets never get line-ending conversion
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.so binary
+*.exe binary
+*.dll binary
+*.tgz binary
+*.tar.gz binary
+*.zip binary
+*.gz binary
+*.db binary
+*.sqlite binary

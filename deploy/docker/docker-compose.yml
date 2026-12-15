@@ -1,0 +1,75 @@
+# Local integration-test databases for the SQL cluster store.
+# Throwaway credentials for local testing only — never use elsewhere.
+#
+#   docker compose -f deploy/docker/docker-compose.yml up -d postgres mysql
+#   HM_TEST_PG_DSN='postgres://hm:hmtest@127.0.0.1:55432/hm?sslmode=disable' \
+#   HM_TEST_MYSQL_DSN='hm:hmtest@tcp(127.0.0.1:53306)/hm' \
+#   go test -tags=integration ./internal/storage/stores/ -run Integration -v
+#
+# HarborMaster itself (profile "app", not started by the default
+# test-database workflow above):
+#
+#   HARBORMASTER_AUTH_PASSWORD='choose-a-long-password' \
+#   HARBORMASTER_QUARTERMASTER_KEY="$(openssl rand -hex 32)" \
+#     docker compose -f deploy/docker/docker-compose.yml --profile app up -d --build harbormaster
+#   # UI/API on http://127.0.0.1:8080 (login: admin / the password above)
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hm
+      POSTGRES_PASSWORD: hmtest
+      POSTGRES_DB: hm
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hm -d hm"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_USER: hm
+      MYSQL_PASSWORD: hmtest
+      MYSQL_ROOT_PASSWORD: hmroot
+      MYSQL_DATABASE: hm
+    ports:
+      - "53306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uhm", "-phmtest"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  harbormaster:
+    profiles: ["app"]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:local
+    environment:
+      HARBORMASTER_ADDR: ":8080"
+      HARBORMASTER_AUTH_USERNAME: ${HARBORMASTER_AUTH_USERNAME:-admin}
+      # Required (min 8 chars, 12+ recommended): the server refuses
+      # to bind :8080 without authentication.
+      HARBORMASTER_AUTH_PASSWORD: ${HARBORMASTER_AUTH_PASSWORD:-}
+      # Required: Quartermaster credential-vault master key (32 bytes,
+      # base64 or hex) — the server refuses to start without it.
+      HARBORMASTER_QUARTERMASTER_KEY: ${HARBORMASTER_QUARTERMASTER_KEY:-}
+      HARBORMASTER_SSH_KNOWN_HOSTS: /data/.ssh/known_hosts
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - harbormaster-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  harbormaster-data:

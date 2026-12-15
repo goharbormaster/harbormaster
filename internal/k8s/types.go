@@ -1,0 +1,96 @@
+package k8s
+
+import (
+	"context"
+	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/model"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+)
+
+type Client struct {
+	ClusterClient *kubernetes.Clientset
+	DynamicClient dynamic.Interface
+	ClusterRecord model.ClusterRecord
+	Context       context.Context
+}
+
+type APIResourceInfo struct {
+	Group      string `json:"group"`
+	Version    string `json:"version"`
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Namespaced bool   `json:"namespaced"`
+	IsCustom   bool   `json:"isCustom"`
+}
+
+type NodeDetail struct {
+	Name             string `json:"name"`
+	Status           string `json:"status"`
+	Roles            string `json:"roles"`
+	InternalIP       string `json:"internalIP"`
+	Unschedulable    bool   `json:"unschedulable"`
+	KubeletVersion   string `json:"kubeletVersion"`
+	OSImage          string `json:"osImage"`
+	ContainerRuntime string `json:"containerRuntime"`
+	CPUCapacity      string `json:"cpuCapacity"`
+	MemoryCapacity   string `json:"memoryCapacity"`
+	Age              string `json:"age"`
+}
+
+type ClusterOverview struct {
+	ServerVersion      string            `json:"serverVersion"`
+	Platform           string            `json:"platform"`
+	APIServer          string            `json:"apiServer"`
+	APIServerEndpoints []string          `json:"apiServerEndpoints"`
+	ReadyzStatus       string            `json:"readyzStatus"`
+	Healthy            bool              `json:"healthy"`
+	Nodes              []NodeDetail      `json:"nodes"`
+	Namespaces         []string          `json:"namespaces"`
+	Resources          []APIResourceInfo `json:"resources"`
+	FetchedAt          time.Time         `json:"fetchedAt"`
+	Metrics            ClusterMetrics    `json:"metrics"`
+}
+
+type ObjectItem struct {
+	Name      string         `json:"name"`
+	Namespace string         `json:"namespace,omitempty"`
+	Kind      string         `json:"kind"`
+	Group     string         `json:"group,omitempty"`
+	Version   string         `json:"version,omitempty"`
+	Resource  string         `json:"resource,omitempty"`
+	Age       string         `json:"age"`
+	Status    string         `json:"status,omitempty"`
+	Raw       map[string]any `json:"raw"`
+}
+
+type WorkloadLogsResult struct {
+	Pods       []string `json:"pods"`
+	Selected   string   `json:"selectedPod"`
+	Containers []string `json:"containers"`
+	Logs       string   `json:"logs"`
+}
+
+type ClusterMetrics struct {
+	Source        string  `json:"source"`
+	CPUUsedCores  float64 `json:"cpuUsedCores"`
+	CPUTotalCores float64 `json:"cpuTotalCores"`
+	CPUPercent    float64 `json:"cpuPercent"`
+	MemUsedBytes  int64   `json:"memUsedBytes"`
+	MemTotalBytes int64   `json:"memTotalBytes"`
+	MemPercent    float64 `json:"memPercent"`
+	RunningPods   int     `json:"runningPods"`
+	TotalPods     int     `json:"totalPods"`
+}
+
+type kubeletNodeStats struct {
+	Node struct {
+		CPU struct {
+			UsageNanoCores uint64 `json:"usageNanoCores"`
+		} `json:"cpu"`
+		Memory struct {
+			WorkingSetBytes uint64 `json:"workingSetBytes"`
+		} `json:"memory"`
+	} `json:"node"`
+}

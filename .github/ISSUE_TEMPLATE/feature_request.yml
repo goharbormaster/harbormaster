@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an enhancement for HarborMaster
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check [existing issues](https://github.com/goharbormaster/harbormaster/issues)
+        first — your use case may already be tracked or partly covered.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that is hard or impossible today? (The problem, not yet the solution.)
+      placeholder: |
+        I deploy clusters to Proxmox weekly, but every time I have to …
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: What would solve the problem, from your point of view (UI flow, CLI flags, API shape…).
+      placeholder: |
+        It would help if the deploy dialog could …
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, related tools, or other approaches you ruled out.
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Links, references to similar features in other tools, mockups, or anything else relevant.

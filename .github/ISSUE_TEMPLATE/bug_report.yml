@@ -1,0 +1,55 @@
+name: Bug report
+description: Report a reproducible problem with HarborMaster
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please check [existing issues](https://github.com/goharbormaster/harbormaster/issues)
+        first, and fill in the sections below — steps to reproduce are the most valuable part.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened, and what did you expect to happen?
+      placeholder: |
+        Krash when clicking Deploy…
+        Expected: the cluster provisioning starts.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Exact steps, including the drydock plugin and cluster definition if relevant.
+      placeholder: |
+        1. Create a cluster with …
+        2. Click …
+        3. Observe …
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        Relevant server log lines (redact secrets/tokens) and, for cluster-operation failures,
+        the job log from the cluster page. Attach files via the editor if they are long.
+      render: shell
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: HarborMaster version (or git commit), OS/arch, deployment method, drydock plugin + version.
+      placeholder: "HarborMaster 1.0.0 (Docker), linux/amd64, vmware-workstation drydock"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag & drop screenshots into this box if they help explain the problem.
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Anything else relevant (cluster size, CNI, recent config changes).

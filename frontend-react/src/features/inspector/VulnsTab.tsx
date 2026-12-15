@@ -1,0 +1,669 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, CircleCheck, ScanSearch } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useT } from "@/i18n";
+import { usePermission, PERMS } from "@/lib/perms";
+import { api, ApiError } from "@/lib/api";
+import type { AppJobStatus } from "@/lib/apps";
+import { cn } from "@/lib/utils";
+
+const SEVERITY_STYLE: Record<string, string> = {
+  CRITICAL: "var(--danger)",
+  HIGH: "color-mix(in oklch, var(--danger) 65%, var(--warn))",
+  MEDIUM: "var(--warn)",
+  LOW: "var(--primary)",
+  UNKNOWN: "var(--muted)",
+};
+
+interface VulnUsage {
+  namespace?: string;
+  workload?: string;
+  pod?: string;
+  container?: string;
+}
+
+interface VulnFinding {
+  id?: string;
+  severity?: string;
+  pkgName?: string;
+  pkgPath?: string;
+  target?: string;
+  installedVersion?: string;
+  fixedVersion?: string;
+  title?: string;
+  description?: string;
+  cvssScore?: number;
+  cvssSource?: string;
+  cvssVector?: string;
+  publishedDate?: string;
+  lastModifiedDate?: string;
+  primaryLink?: string;
+  references?: string[];
+}
+
+interface VulnImage {
+  image?: string;
+  ref?: string;
+  imageId?: string;
+  error?: string;
+  counts?: Record<string, number>;
+  usages?: VulnUsage[];
+  vulnerabilities?: VulnFinding[];
+}
+
+interface VulnCounts {
+  total?: number;
+  critical?: number;
+  high?: number;
+  medium?: number;
+  low?: number;
+  unknown?: number;
+}
+
+interface VulnResult {
+  scanned?: boolean;
+  scannedAt?: string;
+  imagesScanned?: number;
+  imagesWithVulns?: number;
+  binaryAvailable?: boolean;
+  binaryVersion?: string;
+  binarySource?: string;
+  error?: string;
+  totals?: VulnCounts;
+  autoScanIntervalMinutes?: number;
+  items?: VulnImage[];
+}
+
+const AUTO_SCAN_OPTIONS = [
+  { value: "0", labelKey: "settings.off" },
+  { value: "30", labelKey: "settings.30.minutes" },
+  { value: "60", labelKey: "settings.1.hour" },
+  { value: "360", labelKey: "vuln.6.hours" },
+  { value: "1440", labelKey: "vuln.24.hours" },
+] as const;
+
+function errMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    try {
+      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
+      return parsed.error ?? parsed.message ?? fallback;
+    } catch {
+      return err.body || fallback;
+    }
+  }
+  return fallback;
+}
+
+function SevBadge({ severity }: { severity?: string }) {
+  const sev = String(severity || "UNKNOWN").toUpperCase();
+  const bg = SEVERITY_STYLE[sev] || SEVERITY_STYLE.UNKNOWN;
+  return (
+    <span
+      className="inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold"
+      style={{
+        background: `color-mix(in oklch, ${bg} 16%, transparent)`,
+        border: `1px solid color-mix(in oklch, ${bg} 45%, transparent)`,
+        color: bg,
+      }}
+    >
+      {sev}
+    </span>
+  );
+}
+
+function usagesLabel(usages: VulnUsage[] | undefined): string[] {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const u of usages || []) {
+    const key = `${u.namespace || ""}/${u.workload || u.pod || ""}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      parts.push(key);
+    }
+  }
+  return parts;
+}
+
+function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-1.5 grid grid-cols-[170px_1fr] gap-x-3.5 text-sm">
+      <strong>{label}</strong>
+      <span className="break-words">{children}</span>
+    </div>
+  );
+}
+
+/**
+ * Image Vulnerabilities tab (legacy inspector/vulnerabilities.js
+ * parity): Trivy results per unique image with severity counts,
+ * image findings modal with CVE detail drill-down, manual scan +
+ * tracked-job polling (incl. ticker-started scan toast), and the
+ * per-cluster auto-scan interval combobox.
+ */
+export function VulnsTab({ refLabel }: { refLabel: string }) {
+  const { t } = useT();
+  const canWriteVulns = usePermission(PERMS.resourcesWrite);
+  const queryClient = useQueryClient();
+  const [polling, setPolling] = useState(false);
+  const [stageText, setStageText] = useState<string | null>(null);
+  const [modalImageIdx, setModalImageIdx] = useState<number | null>(null);
+  const [modalVuln, setModalVuln] = useState<VulnFinding | null>(null);
+  const notifiedRef = useRef(false);
+  const pollTimerRef = useRef<number | undefined>(undefined);
+
+  const resultsQuery = useQuery<VulnResult>({
+    queryKey: ["vuln-results", refLabel],
+    queryFn: () =>
+      api.get<VulnResult>(`/api/clusters/${encodeURIComponent(refLabel)}/vulnerabilities`),
+  });
+  const result = resultsQuery.data;
+
+  const stopPolling = () => {
+    if (pollTimerRef.current) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = undefined;
+    }
+    setPolling(false);
+    setStageText(null);
+  };
+
+  const startPolling = (alreadyNotified: boolean) => {
+    stopPolling();
+    notifiedRef.current = alreadyNotified;
+    setPolling(true);
+    pollTimerRef.current = window.setInterval(async () => {
+      try {
+        const st = await api.get<AppJobStatus>(
+          `/api/clusters/${encodeURIComponent(refLabel)}/apps/status`,
+        );
+        if (!st || st.state === "running") {
+          if (st?.stage) {
+            setStageText(t("vuln.scanning.stage", { stage: st.stage }));
+          }
+          if (st && !notifiedRef.current) {
+            notifiedRef.current = true;
+            toast.success(t("vuln.vulnerability.scan.started.progress.in.the"));
+          }
+          return;
+        }
+        stopPolling();
+        if (st.state === "failed") {
+          toast.error(
+            t("vuln.vulnerability.scan.failed.message", {
+              message: (st as any).error || (st as any).stage || "",
+            }),
+          );
+        } else if (st.state === "completed") {
+          toast.success(t("vuln.vulnerability.scan.completed"));
+        }
+        void queryClient.invalidateQueries({ queryKey: ["vuln-results", refLabel] });
+      } catch {
+        /* keep polling on transient errors */
+      }
+    }, 3000);
+  };
+
+  useEffect(() => () => stopPolling(), []);
+
+  // Resume watching a still-running scan on mount.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const st = await api.get<AppJobStatus>(
+          `/api/clusters/${encodeURIComponent(refLabel)}/apps/status`,
+        );
+        if (!cancelled && st?.state === "running") startPolling(false);
+      } catch {
+        /* best effort */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refLabel]);
+
+  const scanMutation = useMutation({
+    mutationFn: async () =>
+      api.post(`/api/clusters/${encodeURIComponent(refLabel)}/vulnerabilities/scan`),
+    onSuccess: () => {
+      toast.success(t("vuln.vulnerability.scan.started.progress.in.the"));
+      setStageText(t("vuln.scanning.images.with.trivy.first.scan"));
+      startPolling(true);
+    },
+    onError: (err) => toast.error(errMessage(err, t("vuln.failed.to.start.vulnerability.scan"))),
+  });
+
+  const autoScanMutation = useMutation({
+    mutationFn: async (minutes: number) =>
+      api.post<{ intervalMinutes?: number }>(
+        `/api/clusters/${encodeURIComponent(refLabel)}/vulnerabilities/auto-scan`,
+        { intervalMinutes: minutes },
+      ),
+    onSuccess: (resp) => {
+      toast.success(t("vuln.auto.scan.interval.updated"));
+      queryClient.setQueryData<VulnResult>(["vuln-results", refLabel], (prev) =>
+        prev ? { ...prev, autoScanIntervalMinutes: resp?.intervalMinutes ?? prev.autoScanIntervalMinutes } : prev,
+      );
+    },
+    onError: (err) => {
+      toast.error(errMessage(err, t("vuln.failed.to.update.auto.scan.interval")));
+      void queryClient.invalidateQueries({ queryKey: ["vuln-results", refLabel] });
+    },
+  });
+
+  const statusText = (() => {
+    if (stageText) return stageText;
+    if (!result) return "";
+    if (!result.scanned) {
+      return result.binaryAvailable
+        ? t("vuln.trivy.ready.no.scan.results.yet.version.source", {
+            version: result.binaryVersion || "",
+            source: result.binarySource || "",
+          })
+        : t("vuln.trivy.will.be.downloaded.automatically.on");
+    }
+    let text = t("vuln.last.scan.image.s.scanned.trivy.when.images", {
+      when: result.scannedAt || "—",
+      images: result.imagesScanned || 0,
+      version: result.binaryVersion || "",
+      source: result.binarySource || "",
+    });
+    if (result.error) text += ` · ${t("vuln.error.message", { message: result.error })}`;
+    return text;
+  })();
+
+  const totals = result?.totals || {};
+  const chips: [string, number, string | undefined][] = [
+    [t("vuln.total.vulnerabilities"), totals.total || 0, undefined],
+    [t("vuln.critical"), totals.critical || 0, "CRITICAL"],
+    [t("vuln.high"), totals.high || 0, "HIGH"],
+    [t("vuln.medium"), totals.medium || 0, "MEDIUM"],
+    [t("vuln.low"), totals.low || 0, "LOW"],
+    [t("update.unknown"), totals.unknown || 0, "UNKNOWN"],
+    [t("vuln.images.with.vulnerabilities"), result?.imagesWithVulns || 0, undefined],
+  ];
+
+  const modalImage = modalImageIdx !== null ? (result?.items || [])[modalImageIdx] : undefined;
+
+  const countCell = (n: number) =>
+    n > 0 ? <strong>{n}</strong> : <span className="text-muted-foreground">0</span>;
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-semibold">{t("vuln.image.vulnerabilities")}</h3>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="vuln-auto-scan">{t("vuln.auto.scan.interval")}</Label>
+          <Select
+            disabled={!canWriteVulns}
+            value={String(result?.autoScanIntervalMinutes || 0)}
+            items={AUTO_SCAN_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+            onValueChange={(v) => {
+              if (v !== null) autoScanMutation.mutate(Number(v));
+            }}
+          >
+            <SelectTrigger id="vuln-auto-scan" className="w-36" aria-label={t("vuln.auto.scan.interval")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AUTO_SCAN_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {t(o.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {canWriteVulns ? (
+            <Button
+              disabled={polling || scanMutation.isPending}
+              onClick={() => scanMutation.mutate()}
+            >
+              <ScanSearch className="mr-1 h-4 w-4" />
+              Scan images
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {t("vuln.automatic.scans.run.in.the.background")}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {t("vuln.every.unique.container.image.used.by")}
+      </p>
+      {statusText ? <p className="mt-2 text-sm text-muted-foreground">{statusText}</p> : null}
+
+      {result?.scanned ? (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {chips.map(([label, value, sev]) => (
+            <span
+              key={label}
+              className="rounded-full px-2 py-0.5 text-xs font-semibold"
+              style={{
+                background: sev ? SEVERITY_STYLE[sev] : "var(--muted)",
+                color: sev ? "var(--primary-foreground)" : "var(--text)",
+              }}
+            >
+              {label}: {value}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-3 rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("vuln.image")}</TableHead>
+              <TableHead>{t("vuln.used.by")}</TableHead>
+              <TableHead className="text-right">{t("vuln.critical")}</TableHead>
+              <TableHead className="text-right">{t("vuln.high")}</TableHead>
+              <TableHead className="text-right">{t("vuln.medium")}</TableHead>
+              <TableHead className="text-right">{t("vuln.low")}</TableHead>
+              <TableHead className="text-right">{t("vuln.total")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {resultsQuery.isPending ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-muted-foreground">
+                  {t("vuln.loading.vulnerability.scan.results")}
+                </TableCell>
+              </TableRow>
+            ) : resultsQuery.isError ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-muted-foreground">
+                  {errMessage(resultsQuery.error, t("vuln.failed.to.load.vulnerability.scan.results"))}
+                </TableCell>
+              </TableRow>
+            ) : !result?.scanned ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-muted-foreground">
+                  {t("vuln.no.scan.results.yet.click.scan")}
+                </TableCell>
+              </TableRow>
+            ) : !(result.items || []).length ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-muted-foreground">
+                  {t("vuln.no.container.images.found.in.this")}
+                </TableCell>
+              </TableRow>
+            ) : (
+              result.items!.map((item, idx) => {
+                const workloads = usagesLabel(item.usages);
+                const usedBy = workloads.length ? workloads.join(", ") : "—";
+                const usagesTitle = (item.usages || [])
+                  .map((u) => `${u.namespace || ""}/${u.pod || ""} (${u.container || ""})`)
+                  .join(", ");
+                const digest =
+                  item.imageId && item.imageId.includes("@") ? item.imageId.split("@").pop() : "";
+                const counts = item.counts || {};
+                return (
+                  <TableRow
+                    key={idx}
+                    className="cursor-pointer"
+                    title={usagesTitle}
+                    onClick={() => {
+                      setModalImageIdx(idx);
+                      setModalVuln(null);
+                    }}
+                  >
+                    <TableCell>
+                      <strong>{item.image || item.ref || "—"}</strong>
+                      {digest ? (
+                        <>
+                          <br />
+                          <code className="text-xs text-muted-foreground">{digest.slice(0, 19)}…</code>
+                        </>
+                      ) : null}
+                      {item.error ? (
+                        <>
+                          <br />
+                          <span className="text-xs" style={{ color: "var(--danger)" }}>
+                            {t("vuln.scan.failed.message", { message: item.error })}
+                          </span>
+                        </>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{usedBy}</TableCell>
+                    <TableCell className="text-right">{item.error ? "—" : countCell(counts.critical || 0)}</TableCell>
+                    <TableCell className="text-right">{item.error ? "—" : countCell(counts.high || 0)}</TableCell>
+                    <TableCell className="text-right">{item.error ? "—" : countCell(counts.medium || 0)}</TableCell>
+                    <TableCell className="text-right">{item.error ? "—" : countCell(counts.low || 0)}</TableCell>
+                    <TableCell className="text-right">{item.error ? "—" : countCell(counts.total || 0)}</TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      <Dialog
+        open={modalImageIdx !== null && !!modalImage}
+        onOpenChange={(next) => {
+          if (!next) {
+            setModalImageIdx(null);
+            setModalVuln(null);
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>
+              {modalVuln
+                ? modalVuln.id || t("vuln.vulnerability.details")
+                : modalImage?.image || modalImage?.ref || t("vuln.image.vulnerabilities.2")}
+            </DialogTitle>
+          </DialogHeader>
+          {modalImage ? (
+            modalVuln ? (
+              <VulnDetail vuln={modalVuln} onBack={() => setModalVuln(null)} />
+            ) : (
+              <ImageList item={modalImage} onOpenVuln={setModalVuln} />
+            )
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ImageList({
+  item,
+  onOpenVuln,
+}: {
+  item: VulnImage;
+  onOpenVuln: (v: VulnFinding) => void;
+}) {
+  const { t } = useT();
+  const usages = (item.usages || []).map((u) =>
+    `${u.namespace || ""}/${u.workload || u.pod || ""} · ${u.pod || ""} (${u.container || ""})`,
+  );
+  const counts = item.counts || {};
+  const vulns = item.vulnerabilities || [];
+
+  return (
+    <div>
+      <div className="mb-3 text-sm text-muted-foreground">
+        <div>
+          <strong>{t("vuln.image")}:</strong> <code>{item.image || "—"}</code>
+        </div>
+        {item.imageId ? (
+          <div className="break-all">
+            <strong>{t("vuln.image.id")}:</strong> <code>{item.imageId}</code>
+          </div>
+        ) : null}
+        <div>
+          <strong>{t("vuln.used.by.2")}:</strong>
+          <br />
+          {usages.length ? usages.map((u, i) => <div key={i}>{u}</div>) : "—"}
+        </div>
+      </div>
+      {item.error ? (
+        <p className="text-sm" style={{ color: "var(--danger)" }}>
+          {t("vuln.scan.failed.message", { message: item.error })}
+        </p>
+      ) : !vulns.length ? (
+        <p className="flex items-center gap-1.5 text-sm">
+          <CircleCheck className="size-4 shrink-0 text-[var(--success)]" />
+          {t("vuln.no.vulnerabilities.found.in.this.image")}
+        </p>
+      ) : (
+        <>
+          <p className="mb-2.5 text-sm text-muted-foreground">
+            {t("vuln.vulnerabilities.critical.high.medium.low.unknown.total.critical", {
+              total: counts.total || 0,
+              critical: counts.critical || 0,
+              high: counts.high || 0,
+              medium: counts.medium || 0,
+              low: counts.low || 0,
+              unknown: counts.unknown || 0,
+            })}
+          </p>
+          <div className="rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("vuln.severity")}</TableHead>
+                  <TableHead>{t("vuln.vulnerability")}</TableHead>
+                  <TableHead>{t("vuln.package")}</TableHead>
+                  <TableHead>{t("vuln.installed")}</TableHead>
+                  <TableHead>{t("vuln.fixed.in")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {vulns.map((v, idx) => (
+                  <TableRow key={idx}>
+                    <TableCell>
+                      <SevBadge severity={v.severity} />
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="font-mono"
+                        onClick={() => onOpenVuln(v)}
+                      >
+                        {v.id || "—"}
+                      </Button>
+                    </TableCell>
+                    <TableCell>
+                      {v.pkgName || "—"}
+                      {v.pkgPath ? (
+                        <>
+                          <br />
+                          <span className="text-xs text-muted-foreground">{v.pkgPath}</span>
+                        </>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{v.installedVersion || "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">{v.fixedVersion || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function VulnDetail({ vuln, onBack }: { vuln: VulnFinding; onBack: () => void }) {
+  const { t } = useT();
+  const cvss = vuln.cvssScore
+    ? `${t("vuln.cvss.score.source", { score: String(vuln.cvssScore), source: vuln.cvssSource || "" })}${vuln.cvssVector ? ` · ${vuln.cvssVector}` : ""}`
+    : "";
+  const refs = [vuln.primaryLink, ...(vuln.references || [])].filter(Boolean) as string[];
+
+  return (
+    <div>
+      <Button variant="outline" size="sm" className="mb-3.5 gap-1" onClick={onBack}>
+        <ArrowLeft className="h-3.5 w-3.5" />
+        {t("vuln.back.to.vulnerabilities")}
+      </Button>
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
+        <strong className="text-base">{vuln.id || "—"}</strong>
+        <SevBadge severity={vuln.severity} />
+      </div>
+      <FieldRow label={t("vuln.title")}>{vuln.title || "—"}</FieldRow>
+      <FieldRow label={t("vuln.description")}>
+        <span className="whitespace-pre-wrap">{vuln.description || "—"}</span>
+      </FieldRow>
+      <FieldRow label={t("vuln.package")}>
+        {vuln.pkgName || "—"}
+        {vuln.pkgPath ? (
+          <>
+            <br />
+            <span className="text-xs text-muted-foreground">{vuln.pkgPath}</span>
+          </>
+        ) : null}
+        {vuln.target ? (
+          <>
+            <br />
+            <span className="text-xs text-muted-foreground">{vuln.target}</span>
+          </>
+        ) : null}
+      </FieldRow>
+      <FieldRow label={t("vuln.installed.version")}>{vuln.installedVersion || "—"}</FieldRow>
+      <FieldRow label={t("vuln.fixed.in")}>{vuln.fixedVersion || t("vuln.no.fix.available")}</FieldRow>
+      {cvss ? <FieldRow label={t("vuln.cvss")}>{cvss}</FieldRow> : null}
+      <FieldRow label={t("vuln.published")}>{vuln.publishedDate || "—"}</FieldRow>
+      <FieldRow label={t("vuln.last.modified")}>{vuln.lastModifiedDate || "—"}</FieldRow>
+      {vuln.primaryLink ? (
+        <FieldRow label={t("vuln.primary.link")}>
+          <a
+            href={vuln.primaryLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-all text-primary hover:underline"
+          >
+            {vuln.primaryLink}
+          </a>
+        </FieldRow>
+      ) : null}
+      {refs.length ? (
+        <FieldRow label={t("vuln.references")}>
+          {refs.map((u) => (
+            <div key={u}>
+              <a
+                href={u}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="break-all text-primary hover:underline"
+              >
+                {u}
+              </a>
+            </div>
+          ))}
+        </FieldRow>
+      ) : null}
+    </div>
+  );
+}

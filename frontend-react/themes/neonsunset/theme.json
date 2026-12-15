@@ -1,0 +1,8 @@
+{
+  "label": "Neon Sunset",
+  "icon": "🌅",
+  "author": "HarborMaster",
+  "version": "1.0.0",
+  "description": "Hot pink and lagoon cyan over deep purple dusk, with a sunset-stripe console backdrop, in dark and light variants.",
+  "modes": ["dark", "light"]
+}

@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/goharbormaster/harbormaster/main/schemas/harbor.schema.json",
+  "title": "HarborMaster fleet spec (harbor.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": { "const": 1 },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodeAutoscaler": { "$ref": "#/$defs/globalAutoscaler" },
+        "appRepositories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "source"],
+            "properties": {
+              "name": { "type": "string" },
+              "source": { "type": "string" },
+              "path": { "type": "string" },
+              "branch": { "type": "string" }
+            }
+          }
+        },
+        "updates": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "checkIntervalMinutes": { "type": "integer", "minimum": 0 } }
+        },
+        "pluto": { "$ref": "#/$defs/tool" },
+        "trivy": { "$ref": "#/$defs/tool" }
+      }
+    },
+    "domains": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "description": { "type": "string" },
+          "users": { "type": "array", "items": { "type": "string" } },
+          "groups": { "type": "array", "items": { "type": "string" } },
+          "localGroups": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "clusters": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/cluster" }
+    },
+    "apps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cluster", "app"],
+        "properties": {
+          "cluster": { "type": "string" },
+          "app": { "type": "string" },
+          "namespace": { "type": "string" },
+          "release": { "type": "string" },
+          "values": { "type": "string" },
+          "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "globalAutoscaler": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "scaleDownEnabled": { "type": "boolean" },
+        "pendingThresholdMinutes": { "type": "integer", "minimum": 0 },
+        "cooldownMinutes": { "type": "integer", "minimum": 0 },
+        "scaleUpUtilizationPercent": { "type": "integer", "minimum": 0 },
+        "scaleDownUtilizationPercent": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binPath": { "type": "string" },
+        "allowDownload": { "type": "boolean" }
+      }
+    },
+    "pool": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 0 },
+        "cpu": { "type": "integer", "minimum": 0 },
+        "ram": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "id": { "type": "string" },
+        "platform": { "type": "string" },
+        "domain": { "type": "string" },
+        "conn": { "type": "object", "additionalProperties": { "type": "string" } },
+        "additional": { "type": "object", "additionalProperties": { "type": "string" } },
+        "pools": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "controlPlane": { "$ref": "#/$defs/pool" },
+            "worker": { "$ref": "#/$defs/pool" },
+            "lb": { "$ref": "#/$defs/pool" }
+          }
+        },
+        "existingNodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ip", "role"],
+            "properties": {
+              "name": { "type": "string" },
+              "ip": { "type": "string" },
+              "role": { "enum": ["control-plane", "cp", "worker", "lb", ""] }
+            }
+          }
+        },
+        "kubeconfig": { "type": "string" },
+        "provision": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kubernetesVersion": { "type": "string" },
+            "cni": { "type": "string" },
+            "cniManifest": { "type": "string" },
+            "cri": { "type": "string" },
+            "criFields": { "type": "object", "additionalProperties": { "type": "string" } },
+            "controlVIP": { "type": "string" },
+            "podCIDR": { "type": "string" },
+            "netInterface": { "type": "string" },
+            "kubeVIPImage": { "type": "string" },
+            "sshUser": { "type": "string" },
+            "sshPassword": { "type": "string" },
+            "sshKey": { "type": "string" },
+            "insecureHostKey": { "type": "boolean" }
+          }
+        },
+        "nodeAutoscaler": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minWorkers": { "type": "integer", "minimum": 0 },
+            "maxWorkers": { "type": "integer", "minimum": 0 },
+            "scaleDownEnabled": { "type": "boolean" },
+            "pendingThresholdMinutes": { "type": "integer", "minimum": 0 },
+            "cooldownMinutes": { "type": "integer", "minimum": 0 },
+            "scaleUpUtilizationPercent": { "type": "integer", "minimum": 0 },
+            "scaleDownUtilizationPercent": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "oidc": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "issuerUrl": { "type": "string" },
+            "clientId": { "type": "string" },
+            "usernameClaim": { "type": "string" },
+            "groupsClaim": { "type": "string" },
+            "providerAppId": { "type": "string" },
+            "providerFields": { "type": "object", "additionalProperties": { "type": "string" } }
+          }
+        },
+        "webhookAuth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "url": { "type": "string" },
+            "insecureSkipTlsVerify": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  }
+}

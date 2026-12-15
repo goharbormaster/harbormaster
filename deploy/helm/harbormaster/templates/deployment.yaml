@@ -1,0 +1,301 @@
+{{- if and .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) -}}
+{{- fail "HarborMaster is single-instance only (in-memory sessions/jobs): autoscaling.enabled=true with replicaCount > 1 is not supported. Set replicaCount to 1 (or disable autoscaling)." -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "harbormaster.fullname" . }}
+  labels:
+    {{- include "harbormaster.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "harbormaster.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- range $key, $value := .Values.podAnnotations }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end }}
+      labels:
+        {{- include "harbormaster.labels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      serviceAccountName: {{ include "harbormaster.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: harbormaster
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          env:
+            - name: HARBORMASTER_ADDR
+              value: {{ .Values.config.addr | quote }}
+            - name: HARBORMASTER_DATA_DIR
+              value: {{ .Values.config.dataDir | quote }}
+            - name: HARBORMASTER_LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: HARBORMASTER_STORE
+              value: {{ .Values.config.storeDSN | default (printf "%s/harbormaster.db" .Values.config.dataDir) | quote }}
+            - name: HARBORMASTER_TOKEN_ROLE
+              value: {{ .Values.config.tokenRole | quote }}
+            {{- if .Values.config.defaultRole }}
+            - name: HARBORMASTER_DEFAULT_ROLE
+              value: {{ .Values.config.defaultRole | quote }}
+            {{- end }}
+            {{- if not .Values.config.insecureSSHHostKey }}
+            # SSH host-key verification fails closed without a
+            # locatable known_hosts; keep it on the data volume.
+            - name: HARBORMASTER_SSH_KNOWN_HOSTS
+              value: {{ printf "%s/.ssh/known_hosts" .Values.config.dataDir | quote }}
+            {{- end }}
+            {{- if .Values.config.insecureSSHHostKey }}
+            - name: HARBORMASTER_SSH_INSECURE_HOSTKEY
+              value: "true"
+            {{- end }}
+            {{- with .Values.config.adminGroups }}
+            - name: HARBORMASTER_ADMIN_GROUPS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.config.operatorGroups }}
+            - name: HARBORMASTER_OPERATOR_GROUPS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- with .Values.config.viewerGroups }}
+            - name: HARBORMASTER_VIEWER_GROUPS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- if .Values.config.groupRolesJSON }}
+            - name: HARBORMASTER_GROUP_ROLES_JSON
+              value: {{ .Values.config.groupRolesJSON | quote }}
+            {{- end }}
+            {{- if .Values.config.rolesJSON }}
+            - name: HARBORMASTER_ROLES_JSON
+              value: {{ .Values.config.rolesJSON | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.issuerURL }}
+            - name: HARBORMASTER_OIDC_ISSUER_URL
+              value: {{ .Values.config.oidc.issuerURL | quote }}
+            - name: HARBORMASTER_OIDC_CLIENT_ID
+              value: {{ .Values.config.oidc.clientID | quote }}
+            {{- if .Values.config.oidc.redirectURL }}
+            - name: HARBORMASTER_OIDC_REDIRECT_URL
+              value: {{ .Values.config.oidc.redirectURL | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.scopes }}
+            - name: HARBORMASTER_OIDC_SCOPES
+              value: {{ join "," .Values.config.oidc.scopes | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.groupsClaim }}
+            - name: HARBORMASTER_OIDC_GROUPS_CLAIM
+              value: {{ .Values.config.oidc.groupsClaim | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.usernameClaim }}
+            - name: HARBORMASTER_OIDC_USERNAME_CLAIM
+              value: {{ .Values.config.oidc.usernameClaim | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.prompt }}
+            - name: HARBORMASTER_OIDC_PROMPT
+              value: {{ .Values.config.oidc.prompt | quote }}
+            {{- end }}
+            {{- if .Values.config.oidc.requireMappedRole }}
+            - name: HARBORMASTER_OIDC_REQUIRE_MAPPED_ROLE
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.config.ldap.url }}
+            - name: HARBORMASTER_LDAP_URL
+              value: {{ .Values.config.ldap.url | quote }}
+            {{- if .Values.config.ldap.bindDN }}
+            - name: HARBORMASTER_LDAP_BIND_DN
+              value: {{ .Values.config.ldap.bindDN | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.baseDN }}
+            - name: HARBORMASTER_LDAP_BASE_DN
+              value: {{ .Values.config.ldap.baseDN | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.userFilter }}
+            - name: HARBORMASTER_LDAP_USER_FILTER
+              value: {{ .Values.config.ldap.userFilter | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.usernameAttr }}
+            - name: HARBORMASTER_LDAP_USERNAME_ATTR
+              value: {{ .Values.config.ldap.usernameAttr | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.emailAttr }}
+            - name: HARBORMASTER_LDAP_EMAIL_ATTR
+              value: {{ .Values.config.ldap.emailAttr | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.groupAttr }}
+            - name: HARBORMASTER_LDAP_GROUP_ATTR
+              value: {{ .Values.config.ldap.groupAttr | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.groupBaseDN }}
+            - name: HARBORMASTER_LDAP_GROUP_BASE_DN
+              value: {{ .Values.config.ldap.groupBaseDN | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.groupFilter }}
+            - name: HARBORMASTER_LDAP_GROUP_FILTER
+              value: {{ .Values.config.ldap.groupFilter | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.groupNameAttr }}
+            - name: HARBORMASTER_LDAP_GROUP_NAME_ATTR
+              value: {{ .Values.config.ldap.groupNameAttr | quote }}
+            {{- end }}
+            {{- if .Values.config.ldap.useStartTLS }}
+            - name: HARBORMASTER_LDAP_USE_STARTTLS
+              value: "true"
+            {{- end }}
+            {{- if .Values.config.ldap.insecureSkipVerify }}
+            - name: HARBORMASTER_LDAP_INSECURE_SKIP_VERIFY
+              value: "true"
+            {{- end }}
+            {{- if .Values.config.ldap.requireMappedRole }}
+            - name: HARBORMASTER_LDAP_REQUIRE_MAPPED_ROLE
+              value: "true"
+            {{- end }}
+            {{- end }}
+            {{- if .Values.config.repositories.imageRegistryMirror }}
+            - name: HARBORMASTER_IMAGE_REGISTRY_MIRROR
+              value: {{ .Values.config.repositories.imageRegistryMirror | quote }}
+            {{- end }}
+            {{- if .Values.config.repositories.defaultKubeVIPImage }}
+            - name: HARBORMASTER_DEFAULT_KUBEVIP_IMAGE
+              value: {{ .Values.config.repositories.defaultKubeVIPImage | quote }}
+            {{- end }}
+            # Secrets (optional: empty values are fine, the keys may be absent)
+            - name: HARBORMASTER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_TOKEN
+                  optional: true
+            {{- if eq (include "harbormaster.generateInitialAdmin" .) "true" }}
+            - name: HARBORMASTER_AUTH_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.initialAdminSecretName" . }}
+                  key: username
+                  optional: true
+            - name: HARBORMASTER_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.initialAdminSecretName" . }}
+                  key: password
+                  optional: true
+            {{- else }}
+            - name: HARBORMASTER_AUTH_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_AUTH_USERNAME
+                  optional: true
+            - name: HARBORMASTER_AUTH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_AUTH_PASSWORD
+                  optional: true
+            {{- end }}
+            - name: HARBORMASTER_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_OIDC_CLIENT_SECRET
+                  optional: true
+            - name: HARBORMASTER_LDAP_BIND_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_LDAP_BIND_PASSWORD
+                  optional: true
+            {{- range .Values.env }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.config.dataDir }}
+            {{- if .Values.securityContext.readOnlyRootFilesystem }}
+            - name: tmp
+              mountPath: /tmp
+            {{- end }}
+            {{- if .Values.settings }}
+            - name: settings
+              mountPath: {{ printf "%s/settings.json" .Values.config.dataDir }}
+              subPath: settings.json
+              readOnly: true
+            {{- end }}
+            {{- if .Values.pluginsHostPath }}
+            - name: plugins
+              mountPath: {{ printf "%s/plugins" .Values.config.dataDir }}
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "harbormaster.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        {{- if .Values.securityContext.readOnlyRootFilesystem }}
+        - name: tmp
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.settings }}
+        - name: settings
+          configMap:
+            name: {{ include "harbormaster.fullname" . }}-settings
+        {{- end }}
+        {{- if .Values.pluginsHostPath }}
+        - name: plugins
+          hostPath:
+            path: {{ .Values.pluginsHostPath }}
+            type: DirectoryOrCreate
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

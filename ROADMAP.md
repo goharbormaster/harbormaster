@@ -1,0 +1,90 @@
+# HarborMaster Roadmap
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/icons/logo-128-dark.png">
+    <img src="assets/logos/icons/logo-128.png" width="72" alt="HarborMaster logo">
+  </picture>
+</p>
+
+Features planned for future releases, ordered by impact and
+dependency. Items ship only when they keep the core promise intact:
+one binary, no agent on managed clusters, no required SaaS/account.
+
+## Now — next releases
+
+- **Azure and GCP reference drydocks** — ARM API with AAD
+  client-credentials tokens and Compute API with service-account
+  JWT/OAuth2, stdlib-only following the EC2 pattern. Plus
+  multi-placement follow-ups for existing drydocks: libvirt
+  multi-URI/hypervisor targeting and Incus cluster-member
+  targeting.
+- **Session persistence** — login sessions stored in the selected
+  entity store so restarts and upgrades no longer log everyone
+  out. Prerequisite for active-passive HA.
+- **Velero scheduling + restore wizard** — scheduled Velero Backup
+  CRs as jobs per cluster, with a restore form fed from listed
+  backups and job-history visibility.
+- **Signed plugin index** — Ed25519 signing over the static plugin
+  index/checksums (`index/plugins.json`), on top of the shipped
+  by-name installs, so `drydock install <name>` can verify what it
+  downloads end-to-end.
+
+## Next — following releases
+
+- **HarborMaster-as-Code wider surface**: remaining
+  settings sections (app repositories + sync, updates/Pluto/Trivy
+  already covered in the apply subset, repositories/mirrors),
+  RBAC groups/roles export-import with lockout safety rails,
+  bare-metal host records (credentials by env ref only), opt-in
+  prune, and per-cluster apply locking via the job manager.
+- **HarborMaster-as-Code continuous sync (GitOps mode)**: optional
+  server-side sync agent polling the Settings → As-Code source
+  (interval/branch/path), auto-plan with per-repo apply policy,
+  drift badges in the UI, and ApplicationSet-style targeting (one
+  app/template across clusters by domain/label) with upgrade waves
+  that halt on Degraded health.
+- **Fleet view**: cross-cluster posture page (versions, health,
+  outdated apps, open criticals) with upgrade waves and bulk
+  actions across imported clusters.
+- **Policy pack**: bundled Gatekeeper/Kubewarden templates shipped
+  as catalog bundles, with admission-violation visibility in the
+  inspector tabs; Sonobuoy-style inspection reports via the
+  pinned-binary job pattern.
+- **Observability bundle**: one-click Prometheus/Grafana/Loki stack
+  from the catalog wired into the Overview tab (metrics beyond
+  sparklines, alert rules for cluster health) — no in-server TSDB.
+- **Active-passive HA**: leader election via Postgres advisory
+  lock (SQL store) / file lock (JSON store) with standby takeover,
+  on top of session persistence.
+- **Cost & quota views**: per-namespace resource requests/limits
+  and node-capacity allocation charts from existing inspect data,
+  expressed in units, not currency.
+
+## Later — research / demand-gated
+
+- **HarborMaster-as-Code research items**: policy-bundle
+  visibility and cost/quota hints from spec; Cluster API-backed
+  provisioning behind the drydock contract — only if demand shows.
+- **Hosted clouds (EKS/AKS/GKE)**: needs a "managed drydock"
+  contract mode (no VMs to create, API-driven control planes);
+  proofs by demand.
+- **K3s edge mode**: alternate provisioner bootstrap path reusing
+  the drydock fleet for small/edge clusters.
+- **GPU node pools**: device-plugin catalog bundle + sizing fields
+  in the deploy forms; per-node schemas already pass fields
+  through.
+- **Active-active multi-replica**: needs a store-backed
+  running-job registry so any replica can answer job control.
+- **Terraform/OpenTofu adapter drydock** (one stack per cluster
+  behind the drydock contract) and a HarborMaster-as-Code
+  Terraform provider — research only; native `apply` remains the
+  recommended path.
+- **KubeVirt** (VMs as pods in an existing cluster) and real
+  bare-metal provisioning (Redfish/IPMI + PXE) — watch/research,
+  not scheduled.
+- **Desktop companion** (Tauri shell reusing the web UI) — only
+  if demand shows; the web UI stays canonical.
+- **AI-assisted log triage** as an opt-in, local-first experiment
+  (summarize failed jobs; no data leaves the deployment by
+  default).

@@ -1,0 +1,177 @@
+package k8s
+
+import (
+	"context"
+	"encoding/json"
+	"sync/atomic"
+
+	"golang.org/x/sync/errgroup"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+const (
+	metricsServerNodesPath    = "/apis/metrics.k8s.io/v1beta1/nodes"
+	maxConcurrentStatsQueries = 8
+)
+
+// collectClusterMetrics gathers cluster CPU/memory usage and pod counts using a 3-tier fallback:
+// 1. metrics-server API
+// 2. Kubelet /stats/summary proxy across nodes (in parallel)
+// 3. Static pod resource requests
+func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node) ClusterMetrics {
+	totalCores, totalMemBytes := calculateClusterCapacity(nodes)
+	totalPods, runningPods, reqCores, reqMemBytes := c.collectPodSummaryAndRequests(ctx)
+
+	metrics := ClusterMetrics{
+		Source:        "pod-requests",
+		CPUTotalCores: totalCores,
+		MemTotalBytes: totalMemBytes,
+		CPUUsedCores:  reqCores,
+		MemUsedBytes:  reqMemBytes,
+		TotalPods:     totalPods,
+		RunningPods:   runningPods,
+	}
+
+	if usedCores, usedMem, ok := c.queryMetricsServer(ctx); ok {
+		metrics.Source = "metrics-server"
+		metrics.CPUUsedCores = usedCores
+		metrics.MemUsedBytes = usedMem
+	} else if usedCores, usedMem, ok := c.queryKubeletStatsParallel(ctx, nodes); ok {
+		metrics.Source = "kubelet-live"
+		metrics.CPUUsedCores = usedCores
+		metrics.MemUsedBytes = usedMem
+	}
+
+	if totalCores > 0 {
+		metrics.CPUPercent = (metrics.CPUUsedCores / totalCores) * 100.0
+	}
+	if totalMemBytes > 0 {
+		metrics.MemPercent = (float64(metrics.MemUsedBytes) / float64(totalMemBytes)) * 100.0
+	}
+
+	return metrics
+}
+
+func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMemBytes int64) {
+	var totalCPU, totalMem resource.Quantity
+	for _, n := range nodes {
+		if cpu, ok := n.Status.Capacity[corev1.ResourceCPU]; ok {
+			totalCPU.Add(cpu)
+		}
+		if mem, ok := n.Status.Capacity[corev1.ResourceMemory]; ok {
+			totalMem.Add(mem)
+		}
+	}
+	return float64(totalCPU.MilliValue()) / 1000.0, totalMem.Value()
+}
+
+func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, runningPods int, reqCores float64, reqMemBytes int64) {
+	podList, err := c.ClusterClient.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return 0, 0, 0, 0
+	}
+
+	var reqCPU, reqMem resource.Quantity
+	totalPods = len(podList.Items)
+
+	for _, p := range podList.Items {
+		if p.Status.Phase == corev1.PodSucceeded || p.Status.Phase == corev1.PodFailed {
+			continue
+		}
+		if p.Status.Phase == corev1.PodRunning {
+			runningPods++
+		}
+		for _, container := range p.Spec.Containers {
+			if cpu, ok := container.Resources.Requests[corev1.ResourceCPU]; ok {
+				reqCPU.Add(cpu)
+			}
+			if mem, ok := container.Resources.Requests[corev1.ResourceMemory]; ok {
+				reqMem.Add(mem)
+			}
+		}
+	}
+
+	return totalPods, runningPods, float64(reqCPU.MilliValue()) / 1000.0, reqMem.Value()
+}
+
+func (c *Client) queryMetricsServer(ctx context.Context) (usedCores float64, usedMemBytes int64, ok bool) {
+	rawMetrics, err := c.ClusterClient.RESTClient().
+		Get().
+		AbsPath(metricsServerNodesPath).
+		DoRaw(ctx)
+	if err != nil {
+		return 0, 0, false
+	}
+
+	var parsed struct {
+		Items []struct {
+			Usage struct {
+				CPU    string `json:"cpu"`
+				Memory string `json:"memory"`
+			} `json:"usage"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rawMetrics, &parsed); err != nil || len(parsed.Items) == 0 {
+		return 0, 0, false
+	}
+
+	var liveCPU, liveMem resource.Quantity
+	for _, item := range parsed.Items {
+		if q, parseErr := resource.ParseQuantity(item.Usage.CPU); parseErr == nil {
+			liveCPU.Add(q)
+		}
+		if q, parseErr := resource.ParseQuantity(item.Usage.Memory); parseErr == nil {
+			liveMem.Add(q)
+		}
+	}
+
+	return float64(liveCPU.MilliValue()) / 1000.0, liveMem.Value(), true
+}
+
+func (c *Client) queryKubeletStatsParallel(ctx context.Context, nodes []corev1.Node) (usedCores float64, usedMemBytes int64, ok bool) {
+	if len(nodes) == 0 {
+		return 0, 0, false
+	}
+
+	var (
+		totalNanoCores  atomic.Uint64
+		totalWorkingSet atomic.Uint64
+		respondingNodes atomic.Int32
+	)
+
+	g, groupCtx := errgroup.WithContext(ctx)
+	g.SetLimit(maxConcurrentStatsQueries)
+
+	for _, n := range nodes {
+		nodeName := n.Name
+		g.Go(func() error {
+			rawStats, err := c.ClusterClient.CoreV1().RESTClient().
+				Get().
+				Resource("nodes").
+				Name(nodeName).
+				SubResource("proxy", "stats", "summary").
+				DoRaw(groupCtx)
+			if err != nil {
+				return nil // Best-effort per node; do not cancel remaining nodes
+			}
+
+			var stats kubeletNodeStats
+			if json.Unmarshal(rawStats, &stats) == nil && (stats.Node.CPU.UsageNanoCores > 0 || stats.Node.Memory.WorkingSetBytes > 0) {
+				totalNanoCores.Add(stats.Node.CPU.UsageNanoCores)
+				totalWorkingSet.Add(stats.Node.Memory.WorkingSetBytes)
+				respondingNodes.Add(1)
+			}
+			return nil
+		})
+	}
+
+	_ = g.Wait()
+
+	if respondingNodes.Load() == 0 {
+		return 0, 0, false
+	}
+
+	return float64(totalNanoCores.Load()) / 1_000_000_000.0, int64(totalWorkingSet.Load()), true
+}

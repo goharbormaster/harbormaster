@@ -1,0 +1,8 @@
+{
+  "label": "Default",
+  "icon": "🌙",
+  "author": "HarborMaster",
+  "version": "1.0.0",
+  "description": "Kubernetes blue and cyan on navy/slate, matched to the h10r logo - the HarborMaster default in dark and light variants.",
+  "modes": ["dark", "light"]
+}

@@ -1,0 +1,13 @@
+# gitleaks configuration — see https://github.com/gitleaks/gitleaks
+title = "harbormaster"
+
+[allowlist]
+description = "Redacted examples and stock chart defaults in builtin apps"
+paths = [
+  '''cluster\.example\.json$''',
+  '''apps/builtin/''',
+  '''scripts/apps\.yaml$''',
+  '''go\.(mod|sum)$''',
+  # Throwaway local-test credentials in docker-compose.yml (documented in-file).
+  '''docker-compose\.yml$''',
+]

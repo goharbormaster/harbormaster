@@ -1,0 +1,66 @@
+# HarborMaster-as-Code example fleet spec.
+# Usage:
+#   harbormaster validate -f examples/harbor.example.yaml
+#   harbormaster plan     -f examples/harbor.example.yaml
+#   VMWARE_PASSWORD=... SSH_PASSWORD=... harbormaster apply -f examples/harbor.example.yaml
+# Full format: docs/as-code.md (schema: schemas/harbor.schema.json)
+
+version: 1
+
+settings:
+  nodeAutoscaler:
+    enabled: true
+    scaleDownEnabled: true
+    pendingThresholdMinutes: 3
+    cooldownMinutes: 5
+  appRepositories:
+    - name: team-apps
+      source: "https://github.com/org/hm-apps.git"
+      path: apps
+
+domains:
+  - name: prod
+    description: Production fleet
+    groups: [prod-admins]
+
+clusters:
+  # Exactly one source per cluster: platform (drydock), existingNodes, or kubeconfig.
+  - name: edge-01                 # unique per file; pin `id:` to disambiguate duplicates
+    platform: vmware-workstation
+    domain: prod
+    conn:                         # secrets by ${ENV} reference only — never values
+      baseURL: "http://127.0.0.1:8697"
+      password: "${VMWARE_PASSWORD}"
+    pools:
+      controlPlane: { count: 1, cpu: 2, ram: 2048 }
+      worker: { count: 3, cpu: 2, ram: 4096 }
+      lb: { count: 0 }
+    provision:
+      kubernetesVersion: "v1.35"
+      cni: calico
+      cri: containerd
+      sshUser: admin
+      sshPassword: "${SSH_PASSWORD}"   # used when apply creates the cluster
+    nodeAutoscaler:
+      enabled: true
+      minWorkers: 1
+      maxWorkers: 6
+
+  # Import an existing cluster from a kubeconfig file on the apply runner.
+  # - name: imported-01
+  #   kubeconfig: ./imported-01.kubeconfig.yaml
+
+  # Deploy onto already-existing VMs (no drydock).
+  # - name: bare-01
+  #   existingNodes:
+  #     - { name: bare-01-cp-01, ip: 10.0.0.10, role: control-plane }
+  #     - { name: bare-01-w-01, ip: 10.0.0.11, role: worker }
+  #   provision: { sshUser: root, sshPassword: "${SSH_PASSWORD}" }
+
+apps:
+  - cluster: edge-01
+    app: grafana
+    namespace: monitoring
+    release: grafana
+    # values: ./values/grafana.yaml   # runner-local Helm values (relative to this file)
+    # fields: { adminPassword: "${GRAFANA_PASSWORD}" }

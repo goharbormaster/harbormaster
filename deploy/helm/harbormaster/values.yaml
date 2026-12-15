@@ -1,0 +1,226 @@
+# HarborMaster Helm values. Secrets belong in `secrets` (rendered into a
+# Secret) or an externally managed `existingSecret` — never commit real
+# credentials to values files in git.
+
+replicaCount: 1
+
+image:
+  # Published by .github/workflows/docker.yml on pushes/tags.
+  repository: ghcr.io/goharbormaster/harbormaster
+  # tag defaults to the chart appVersion when empty
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  fsGroup: 10001
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  # Root filesystem is read-only; writable paths are the data volume
+  # (<dataDir>, incl. plugins) and the emptyDir mounted at /tmp in
+  # deployment.yaml (rendered only when this is true).
+  readOnlyRootFilesystem: true
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: harbormaster.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: harbormaster-tls
+      hosts:
+        - harbormaster.example.com
+
+# Non-secret runtime configuration (rendered as env vars).
+config:
+  addr: ":8080"
+  dataDir: /data
+  logLevel: info
+  # Entity store DSN for ALL stores incl. settings (empty = JSON files under
+  # dataDir; postgres://... or mysql://... = SQL tables, created automatically)
+  storeDSN: ""
+  tokenRole: admin
+  defaultRole: ""
+  insecureSSHHostKey: false
+  adminGroups: []
+  operatorGroups: []
+  viewerGroups: []
+  groupRolesJSON: ""
+  rolesJSON: ""
+  oidc:
+    issuerURL: ""
+    clientID: ""
+    redirectURL: ""
+    scopes: []
+    groupsClaim: ""
+    usernameClaim: ""
+    prompt: ""
+    requireMappedRole: false
+  ldap:
+    url: ""
+    bindDN: ""
+    baseDN: ""
+    userFilter: ""
+    usernameAttr: ""
+    emailAttr: ""
+    groupAttr: ""
+    groupBaseDN: ""
+    groupFilter: ""
+    groupNameAttr: ""
+    useStartTLS: false
+    insecureSkipVerify: false
+    requireMappedRole: false
+  repositories:
+    helmRepositories: []
+    imageRegistryMirror: ""
+    defaultKubeVIPImage: ""
+
+# Secrets (rendered into a Secret unless `existingSecret` is set).
+# Keys map to env: authToken -> HARBORMASTER_TOKEN, etc.
+secrets:
+  authToken: ""
+  authUsername: ""
+  authPassword: ""
+  oidcClientSecret: ""
+  ldapBindPassword: ""
+  # Quartermaster credential-vault master key (32 bytes, base64 or
+  # hex) — REQUIRED unless supplied via env[] or existingSecret.
+  quartermasterKey: ""
+
+# Name of a pre-existing Secret with keys:
+# HARBORMASTER_TOKEN, HARBORMASTER_AUTH_USERNAME,
+# HARBORMASTER_AUTH_PASSWORD, HARBORMASTER_OIDC_CLIENT_SECRET,
+# HARBORMASTER_LDAP_BIND_PASSWORD, HARBORMASTER_QUARTERMASTER_KEY
+existingSecret: ""
+
+# Initial local admin user (password login). Unless a password is
+# supplied via secrets.authPassword (or credentials come from
+# existingSecret), the chart generates a random password into a
+# `<fullname>-initial-admin-secret` Secret — created on install and
+# reused (via lookup) on upgrades — and the Deployment reads the
+# initial admin credentials from it. Fetch the login password with:
+#   kubectl -n <ns> get secret <fullname>-initial-admin-secret \
+#     -o jsonpath='{.data.password}' | base64 -d
+admin:
+  username: admin
+  # Set false to disable generation (e.g. OIDC-only deployments or
+  # credentials supplied via secrets/existingSecret).
+  generatePassword: true
+
+# Optional raw settings.json content (map) mounted at <dataDir>/settings.json.
+# Takes precedence over env config at startup for the fields it sets.
+settings: null
+
+# Persistence for the data dir (cluster store, kubeconfigs, plugins,
+# custom apps). Strongly recommended for any non-ephemeral install.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  size: 2Gi
+
+# Optional hostPath (or any extra volumes via extraVolumes) mounted at
+# <dataDir>/plugins for community drydock binaries.
+pluginsHostPath: ""
+
+# RBAC for managing the cluster HarborMaster itself runs in (in-cluster mode).
+# manageOwnCluster grants a ClusterRole able to inspect/manage workloads,
+# CRDs, nodes (cordon/drain patch), evictions and RBAC objects — this is
+# broadly scoped; only enable it when HarborMaster should manage its host
+# cluster (register it with kubeconfig: "incluster").
+rbac:
+  create: true
+  manageOwnCluster: false
+  # fullClusterAdmin additionally grants the wildcard rule
+  # (apiGroups ["*"], resources ["*"]) — i.e. true cluster-admin.
+  # Off unless explicitly needed; the enumerated rules above already
+  # cover HarborMaster's in-cluster management paths.
+  fullClusterAdmin: false
+  # extraRules appended to the ClusterRole
+  extraRules: []
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+# HarborMaster is single-instance only: sessions and jobs are kept
+# in-memory, so running more than one replica loses/corrupts state.
+# Keep autoscaling disabled (and replicaCount at 1); deployment.yaml
+# fails rendering when autoscaling.enabled is true AND
+# replicaCount > 1. The HPA itself is kept for chart compatibility —
+# do not set minReplicas/maxReplicas above 1.
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+# Optional bundled Dex identity provider (OIDC) for cluster access:
+# enable to deploy Dex alongside HarborMaster, then point both the
+# HarborMaster OIDC settings and managed clusters' apiserver
+# --oidc-issuer-url at dex.issuerUrl. Provide the full Dex config
+# via dex.configYaml (connectors incl. LDAP/GitHub, static clients,
+# storage). See docs/oidc-clusters.md for a worked example
+# (Dex LDAP connector).
+dex:
+  enabled: false
+  image:
+    repository: ghcr.io/dexidp/dex
+    tag: "v2.41.0"
+    pullPolicy: IfNotPresent
+  servicePort: 5556
+  # Full Dex configuration (config.yaml). Required when enabled.
+  # Minimal example (memory storage resets on restart; fine for labs):
+  #   issuer: https://dex.example.com
+  #   storage: {type: memory, config: {}}
+  #   web: {http: 0.0.0.0:5556}
+  #   oauth2: {skipApprovalScreen: true}
+  #   staticClients:
+  #     - id: harbormaster
+  #       redirectURIs: ["https://harbormaster.example.com/auth/callback"]
+  #       name: HarborMaster
+  #       secret: CHANGE_ME
+  #   connectors: []  # add LDAP/GitHub/etc here
+  configYaml: ""
+  resources:
+    limits: {cpu: 300m, memory: 256Mi}
+    requests: {cpu: 50m, memory: 128Mi}
+
+# extra environment variables [{name, value}]
+env: []
+
+extraVolumes: []
+extraVolumeMounts: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
