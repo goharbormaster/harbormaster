@@ -1,0 +1,25 @@
+name: Dependabot auto-merge
+
+# Merges Dependabot patch/minor PRs automatically once the required
+# CI checks pass (branch rulesets still gate the merge). Major
+# version bumps always stay manual.
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dependabot/fetch-metadata@v2
+        id: meta
+      - name: Auto-merge patch & minor updates
+        if: contains(fromJSON('["patch", "minor"]'), steps.meta.outputs.update-type)
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
