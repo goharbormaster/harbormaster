@@ -141,6 +141,34 @@ with live logs.
   community against the public SDK; see
   [docs/drydocks.md](docs/drydocks.md) to build your own.
 
+### Installing drydocks and barrelmen
+
+Drydocks (provisioning) and barrelmen (alerting) install from their
+GitHub releases — SHA-256-verified — with one CLI command each (needs
+the `drydocks:manage` / `barrelmen:manage` permission):
+
+```bash
+# Drydock by repo slug, or by bare name via the plugin index:
+harbormaster drydock install goharbormaster/drydock-vmware-workstation
+harbormaster drydock install proxmox
+harbormaster drydock list
+
+# Barrelman by repo slug, or by bare name via the plugin index:
+harbormaster barrelman install goharbormaster/barrelmen-telegram
+harbormaster barrelman install email
+harbormaster barrelman list
+```
+
+Installed plugins appear in the Drydocks and Barrelmen views. Drydock
+connection settings are filled in per cluster (create form / Cluster
+Settings); barrelmen are configured per scope (Settings → Barrelmen,
+domain detail, or a cluster's Barrelmen tab). You can also upload a
+plugin binary from either view, or build your own with the templates
+in [`drydock-template`](https://github.com/goharbormaster/drydock-template)
+and [`barrelmen-template`](https://github.com/goharbormaster/barrelmen-template)
+— see [docs/drydocks.md](docs/drydocks.md) and
+[docs/barrelmen.md](docs/barrelmen.md).
+
 ## Architecture
 
 ```mermaid
