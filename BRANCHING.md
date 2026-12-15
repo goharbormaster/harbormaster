@@ -37,11 +37,11 @@ gitGraph
     commit id: "theme work"
     commit id: "polish"
     checkout main
-    merge feat/neonsunset-theme id: "PR squash"
+    merge feat/neonsunset-theme id: "PR squash #101"
     branch fix/create-phantom
     commit id: "fix"
     checkout main
-    merge fix/create-phantom id: "PR squash"
+    merge fix/create-phantom id: "PR squash #102"
     commit id: "1.1.0" tag: "v1.1.0"
     checkout release/1.0
     cherry-pick id: "fix"
