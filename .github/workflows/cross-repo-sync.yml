@@ -1,0 +1,240 @@
+name: Cross-repo sync
+
+# Propagates the canonical shared files in .github/sync/templates/ (on this
+# repo) into every plugin/template repository as reviewable PRs. Source of
+# truth is this repo; targets never edit the synced files directly — change
+# the templates here instead. See .github/sync/README.md.
+#
+# Auth: a GitHub App (goharbormaster-sync) installed on the target repos.
+# The default GITHUB_TOKEN cannot cross repositories, so the run mints an
+# installation token from the SYNC_APP_ID / SYNC_APP_PRIVATE_KEY secrets.
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Mondays 09:00 UTC
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Repository to sync (all = every plugin/template repo)"
+        type: choice
+        default: all
+        options:
+          - all
+          - drydock-vmware-workstation
+          - drydock-proxmox
+          - drydock-hetzner
+          - drydock-mock
+          - drydock-incus
+          - drydock-docker
+          - drydock-vsphere
+          - drydock-libvirt
+          - drydock-openstack
+          - drydock-ec2
+          - barrelmen-telegram
+          - barrelman-email
+          - barrelmen-webhook
+          - drydock-template
+          - barrelmen-template
+      dry_run:
+        description: "Report drift only — do not push branches or open PRs"
+        type: boolean
+        default: false
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync ${{ matrix.repo }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Manual runs can target a single repo; scheduled runs sync the fleet.
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.target == 'all' || inputs.target == matrix.repo
+    concurrency:
+      group: cross-repo-sync-${{ matrix.repo }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - repo: drydock-vmware-workstation
+            kind: drydock
+            kind_cap: Drydock
+            label: VMware Workstation drydock
+            short: vmware-workstation
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-vmware-workstation
+          - repo: drydock-proxmox
+            kind: drydock
+            kind_cap: Drydock
+            label: Proxmox VE drydock
+            short: proxmox
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-proxmox
+          - repo: drydock-hetzner
+            kind: drydock
+            kind_cap: Drydock
+            label: Hetzner Cloud drydock
+            short: hetzner
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-hetzner
+          - repo: drydock-mock
+            kind: drydock
+            kind_cap: Drydock
+            label: Mock drydock
+            short: mock
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-mock
+          - repo: drydock-incus
+            kind: drydock
+            kind_cap: Drydock
+            label: Incus drydock
+            short: incus
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-incus
+          - repo: drydock-docker
+            kind: drydock
+            kind_cap: Drydock
+            label: Docker drydock
+            short: docker
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-docker
+          - repo: drydock-vsphere
+            kind: drydock
+            kind_cap: Drydock
+            label: vSphere drydock
+            short: vsphere
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-vsphere
+          - repo: drydock-libvirt
+            kind: drydock
+            kind_cap: Drydock
+            label: Libvirt drydock
+            short: libvirt
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-libvirt
+          - repo: drydock-openstack
+            kind: drydock
+            kind_cap: Drydock
+            label: OpenStack drydock
+            short: openstack
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-openstack
+          - repo: drydock-ec2
+            kind: drydock
+            kind_cap: Drydock
+            label: EC2 drydock
+            short: ec2
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: harbormaster-ec2
+          - repo: barrelmen-telegram
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Telegram barrelman
+            short: telegram
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelman-telegram
+          - repo: barrelman-email
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Email barrelman
+            short: email
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelman-email
+          - repo: barrelmen-webhook
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Webhook barrelman
+            short: webhook
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelman-webhook
+          - repo: drydock-template
+            kind: drydock
+            kind_cap: Drydock
+            label: Template drydock
+            short: template-drydock
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: drydock-template
+          - repo: barrelmen-template
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Template barrelman
+            short: template-barrelman
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelmen-template
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          # Must run before any checkout below.
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - name: Mint GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.SYNC_APP_ID }}
+          private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+      - name: Checkout harbormaster (templates)
+        uses: actions/checkout@v4
+        with:
+          repository: goharbormaster/harbormaster
+          token: ${{ github.token }}
+          path: source
+          fetch-depth: 1
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          repository: goharbormaster/${{ matrix.repo }}
+          token: ${{ steps.app.outputs.token }}
+          path: target
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Render shared files
+        env:
+          SYNC_TEMPLATES_DIR: ${{ github.workspace }}/source/.github/sync/templates
+          TARGET_DIR: ${{ github.workspace }}/target
+          LABEL: ${{ matrix.label }}
+          SHORT: ${{ matrix.short }}
+          CHECKOUT_DIR: ${{ matrix.checkout_dir }}
+          EXT: ${{ matrix.ext }}
+          ASSET_PREFIX: ${{ matrix.asset_prefix }}
+          KIND: ${{ matrix.kind }}
+          KIND_CAP: ${{ matrix.kind_cap }}
+        run: bash source/.github/sync/apply.sh
+      - name: Open sync PR if drifted
+        env:
+          TARGET_DIR: ${{ github.workspace }}/target
+          REPO_SLUG: ${{ matrix.repo }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          APP_ID: ${{ steps.app.outputs.app-id }}
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash source/.github/sync/open-pr.sh
