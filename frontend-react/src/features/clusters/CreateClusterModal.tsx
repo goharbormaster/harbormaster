@@ -865,7 +865,7 @@ function CreateClusterModalInner({
                               rows={2}
                               disabled={!!row.sshKeyQuartermasterId}
                               value={row.sshKey ?? ""}
-                              placeholder={t("common.ssh.private.key")}
+                              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
                               aria-label={t("common.ssh.private.key")}
                               spellCheck={false}
                               className="min-w-0 flex-1 font-mono text-xs"
