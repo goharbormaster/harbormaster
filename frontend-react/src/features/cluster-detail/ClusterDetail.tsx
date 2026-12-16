@@ -52,6 +52,7 @@ import {
   type InspectData,
 } from "@/lib/inspect";
 import { statusLabelKey } from "@/lib/cluster";
+import type { CatalogApp } from "@/lib/apps";
 
 const REFRESH_STORAGE_KEY = "km_inspector_refresh_ms";
 const REFRESH_OPTIONS = [
@@ -253,6 +254,13 @@ export function ClusterDetail() {
     retry: false,
   });
 
+  // Catalog apps (cached ["apps"] query) resolve the CRI/CNI app IDs
+  // stored on the provision config to their display names.
+  const appsQuery = useQuery<CatalogApp[]>({
+    queryKey: ["apps"],
+    queryFn: () => api.get<CatalogApp[]>("/api/apps"),
+  });
+
   const running = !isExternal && jobStatus?.state === "running";
   // App-install jobs own the persistent app-log sink; any other
   // running job (deploy/destroy/...) must show its own live logs.
@@ -438,6 +446,16 @@ export function ClusterDetail() {
   // casings like ClusterSettingsTab does.
   const prov: any =
     (cluster.config as any)?.provision || (cluster.config as any)?.Provision || {};
+  const appNameById = (id: string) =>
+    (appsQuery.data ?? []).find((a) => a.id === id)?.name;
+  const criId: string = prov.CRI || "containerd";
+  const criValue = isExternal ? "—" : appNameById(criId) || criId;
+  const cniId: string = prov.CNI || "flannel";
+  const cniValue = isExternal
+    ? "—"
+    : cniId === "custom"
+      ? t("common.custom.manifest.url.yaml")
+      : appNameById(cniId) || cniId;
   const action = normalizeStatus(jobStatus?.action);
   const state = normalizeStatus(jobStatus?.state) || "idle";
   const isCompleted = state === "completed";
@@ -629,6 +647,12 @@ export function ClusterDetail() {
             ? "external • imported kubeconfig"
             : `${cluster.platform} • ${prov.PodCIDR || "10.244.0.0/16"}`}
         </ConfigTile>
+      </div>
+
+      {/* Runtime strip */}
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <ConfigTile label={t("common.cri.container.runtime")}>{criValue}</ConfigTile>
+        <ConfigTile label={t("common.cni.network.plugin")}>{cniValue}</ConfigTile>
       </div>
 
       {/* Progress */}
