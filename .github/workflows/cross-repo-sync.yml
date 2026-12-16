@@ -201,6 +201,10 @@ jobs:
         with:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
+          # Scope the installation token to this job's target repo —
+          # by default it would only cover the workflow's own repo.
+          owner: goharbormaster
+          repositories: ${{ matrix.repo }}
       - name: Checkout harbormaster (templates)
         if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         uses: actions/checkout@v4
