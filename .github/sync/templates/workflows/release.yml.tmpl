@@ -69,6 +69,7 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: <<ASSET_PREFIX>> ${{ inputs.tag || github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
-            dist/*
-            checksums.txt
+            <<CHECKOUT_DIR>>/dist/*
+            <<CHECKOUT_DIR>>/checksums.txt
