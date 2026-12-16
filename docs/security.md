@@ -334,11 +334,25 @@ only, for every role including admins. Deleting an entry that is
 still referenced by cluster SSH config, a node, or a bare-metal host
 is refused (409) until the reference is removed.
 
-SSH forms (create cluster, per-node rows, cluster Settings,
-bare-metal hosts) can either type a secret inline (stored plaintext
-as before — see the limitation below) or pick a Quartermaster entry;
-the server decrypts only at operation time and never persists the
-resolved plaintext. The webhook cluster-token signing key is also
+SSH forms can either type a secret inline (stored plaintext as
+before — see the limitation below) or pick a Quartermaster entry
+(password and private-key pickers are filtered by entry kind). The
+pickers appear in exactly these places:
+
+- **Create cluster** dialog — the cluster-global SSH password/key,
+  and per-node SSH on existing-node rows set to *SSH: node*
+- **Cluster Settings** tab — the cluster-global SSH password/key
+  (add-node and other VM operations inherit the cluster SSH config,
+  including its references; there is no separate picker in the
+  add-node dialog)
+- **Nodes → Bare metal** panel — per-host SSH password/key when
+  adding a host with host SSH credentials, and when editing a
+  host's saved credentials
+
+The server decrypts only at operation time and never persists the
+resolved plaintext. No other form consumes entries yet: drydock and
+barrelman secret fields, and the OIDC/LDAP secrets in settings, are
+still typed inline (see the limitation below). The webhook cluster-token signing key is also
 custodied in Quartermaster as a system record (`system/webhook-signing-key`,
 imported once from the legacy `<data-dir>/credentials/webhook-signing.key`
 file at startup, then loaded from Quartermaster); system records cannot

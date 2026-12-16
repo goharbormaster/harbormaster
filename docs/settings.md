@@ -197,9 +197,10 @@ data directory (see [ha.md](ha.md)).
 
 - **Quartermaster** credentials are managed from the top-level
   **Quartermaster** view (header nav), not a Settings tab: create
-  SSH passwords, private keys and other secrets once, then
-  reference them by name from SSH forms (values are write-only and
-  can never be read back). See
+  SSH password/private-key entries once, then pick them by name in
+  the SSH forms (values are write-only and can never be read back;
+  generic-secret/api-token entries can be stored today but no form
+  consumes them yet). See
   [security.md](security.md#quartermaster).
 - **Barrelmen** — alerting plugins (built-in log sink plus RPC
   barrelmen): enable toggle, per-barrelman connection fields and
