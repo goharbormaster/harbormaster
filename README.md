@@ -23,6 +23,7 @@ controller, and a separate autoscaler.**
   <img src="https://img.shields.io/badge/tailwindcss-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
   <img src="https://img.shields.io/badge/docker-2496ED?logo=docker&logoColor=white" alt="Docker">
   <img src="https://img.shields.io/badge/helm-0F1689?logo=helm&logoColor=white" alt="Helm">
+  <a href="#contributors"><img src="https://img.shields.io/badge/all_contributors-0-orange.svg?style=flat-square" alt="All Contributors"></a>
 </p>
 
 HarborMaster is a self-hosted Kubernetes control plane in a single Go
@@ -340,6 +341,18 @@ Autoscaler state and scale events live in the UI (Cluster Settings →
 Node Autoscaler) and in job history — `harbormaster status` streams
 the scale job's logs in the terminal. Full reference:
 [`docs/cli.md`](docs/cli.md).
+
+## Contributors
+
+<!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+
+<!-- ALL-CONTRIBUTORS-LIST:END -->
+
+This project follows the [all-contributors](https://github.com/all-contributors/all-contributors) specification. Contributions of any kind welcome!
 
 ## Roadmap
 

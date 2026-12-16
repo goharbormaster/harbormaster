@@ -1,0 +1,85 @@
+# Path-based PR labels (actions/labeler v5). A file can match
+# several labels; Dependabot PRs pick up `dependencies` from the
+# lockfile/manifest paths below.
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "README.md"
+          - "INSTALL.md"
+          - "CHANGELOG.md"
+          - "changelogs/**"
+          - "SECURITY.md"
+          - "SUPPORT.md"
+          - "CONTRIBUTING.md"
+          - "CODE_OF_CONDUCT.md"
+          - "NOTICE.md"
+          - "RELEASES.md"
+          - "ROADMAP.md"
+          - "BRANCHING.md"
+          - "AGENTS.md"
+
+frontend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "frontend-react/src/**"
+          - "frontend-react/public/**"
+          - "frontend-react/index.html"
+          - "frontend-react/vite.config.ts"
+          - "frontend-react/package.json"
+
+backend:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/**"
+          - "cmd/**"
+          - "pkg/**"
+
+drydock:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/drydocks/**"
+          - "pkg/plugins/**"
+
+barrelmen:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/barrelmen/**"
+          - "pkg/plugins/**"
+
+quartermaster:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/quartermaster/**"
+          - "internal/model/quartermaster.go"
+
+storage:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "internal/storage/**"
+          - "internal/settings/**"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+          - "Makefile"
+
+docker:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "deploy/docker/**"
+
+helm:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "deploy/helm/**"
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "go.mod"
+          - "go.sum"
+          - "frontend-react/package.json"
+          - "frontend-react/package-lock.json"
