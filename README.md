@@ -41,8 +41,8 @@ the core.
 pre-release verification on 2026-12-16 (builds, tests, vulnerability
 scans, Helm/Docker smoke tests); freshly tagged and released
 privately on 2026-12-16 from current `main` (including the
-provisioner package-lock fixes), repositories go public on
-command —
+provisioner package-lock fixes); all repositories are public as
+of 2026-12-16 —
 see [RELEASES.md](RELEASES.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.

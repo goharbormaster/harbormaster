@@ -11,8 +11,8 @@ Helm lint/render, Docker image build + fresh-volume smoke,
 clean-room first-start smoke). The initial release was cut fresh
 privately on 2026-12-16 from current `main` (after an earlier
 private tag/release were deleted the same day), including the
-provisioner package-lock fixes; all repositories exist (private)
-and go public on command — see
+provisioner package-lock fixes; all repositories are public as of
+2026-12-16 — see
 [Cutting a release](#cutting-a-release).
 
 ## Versioning
