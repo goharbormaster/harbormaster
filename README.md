@@ -347,6 +347,14 @@ the scale job's logs in the terminal. Full reference:
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
 <!-- prettier-ignore-start -->
 <!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/JoePeach88"><img src="https://avatars.githubusercontent.com/u/37154508?v=4&size=100" width="100px" height="100px" alt="Egor"/><br /><sub><b>Egor</b></sub></a><br /><a href="https://github.com/goharbormaster/harbormaster/commits?author=JoePeach88" title="Code">💻</a> <a href="https://github.com/goharbormaster/harbormaster/commits?author=JoePeach88" title="Documentation">📖</a> <a href="#infra-JoePeach88" title="Infrastructure (Hosting, Build-Tools, etc)">🚇</a> <a href="#maintenance-JoePeach88" title="Maintenance">🚧</a></td>
+    </tr>
+  </tbody>
+</table>
+
 <!-- markdownlint-restore -->
 <!-- prettier-ignore-end -->
 
