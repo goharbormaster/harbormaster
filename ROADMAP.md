@@ -13,10 +13,22 @@ one binary, no agent on managed clusters, no required SaaS/account.
 
 ## Now — next releases
 
-- **Azure and GCP reference drydocks** — ARM API with AAD
-  client-credentials tokens and Compute API with service-account
-  JWT/OAuth2, stdlib-only following the EC2 pattern. Plus
-  multi-placement follow-ups for existing drydocks: libvirt
+- **New plugin fleet for the next release** — seven reference
+  plugins built from the drydock/barrelman templates with the usual
+  fake-server tests, SHA-256 repos, CI/release workflows, rulesets,
+  topics, plugin-index entries, and cross-repo sync coverage:
+  - `drydock-azure` — Azure ARM REST with AAD client-credentials
+    tokens, stdlib-only following the EC2 pattern.
+  - `drydock-gcp` — GCP Compute Engine REST with service-account
+    JWT/OAuth2 exchange, stdlib-only.
+  - `drydock-kubevirt` — VMs as pods in an existing cluster:
+    watch/power/state operations via the Kubernetes API from the
+    first release (create/delete explicitly unsupported).
+  - `barrelmen-slack` — Slack incoming webhook/Bot API delivery.
+  - `barrelmen-discord` — Discord webhook delivery.
+  - `barrelmen-syslog` — RFC 3164/5424 over UDP/TCP.
+  - `barrelmen-pagerduty` — PagerDuty Events API v2 incidents.
+- **Multi-placement follow-ups** for existing drydocks: libvirt
   multi-URI/hypervisor targeting and Incus cluster-member
   targeting.
 - **Session persistence** — login sessions stored in the selected
@@ -80,9 +92,8 @@ one binary, no agent on managed clusters, no required SaaS/account.
   behind the drydock contract) and a HarborMaster-as-Code
   Terraform provider — research only; native `apply` remains the
   recommended path.
-- **KubeVirt** (VMs as pods in an existing cluster) and real
-  bare-metal provisioning (Redfish/IPMI + PXE) — watch/research,
-  not scheduled.
+- **Real bare-metal provisioning** (Redfish/IPMI + PXE) —
+  research, not scheduled.
 - **Desktop companion** (Tauri shell reusing the web UI) — only
   if demand shows; the web UI stays canonical.
 - **AI-assisted log triage** as an opt-in, local-first experiment
