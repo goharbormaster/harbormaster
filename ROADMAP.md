@@ -41,6 +41,24 @@ one binary, no agent on managed clusters, no required SaaS/account.
   index/checksums (`index/plugins.json`), on top of the shipped
   by-name installs, so `drydock install <name>` can verify what it
   downloads end-to-end.
+- **Extend Quartermaster coverage** — carry encrypted credential
+  references beyond SSH passwords/keys to every remaining secret:
+  - **Plugin secrets**: a `credential` schema field type for
+    drydock connection/additional/per-node fields and barrelman
+    configs (global/domain/cluster scopes), resolved server-side
+    at operation/delivery time, with delete-refusal scanning
+    plugin configs too.
+  - **Settings secrets**: OIDC client secret and LDAP bind
+    password as references instead of plaintext in settings.
+  - **Generated secrets**: per-cluster webhook secrets and OIDC
+    refresh tokens move from the legacy credential files into
+    vault system records (signing-key custody already shipped).
+  - **Vault ergonomics**: expiry/rotation reminders, and per-user
+    vaults if demand shows.
+  - **External quartermasters**: reference-only entries resolved
+    through external custodians (Vault KV v2 first, then cloud
+    secret managers / Kubernetes Secrets), transparently alongside
+    internal entries.
 
 ## Next — following releases
 
