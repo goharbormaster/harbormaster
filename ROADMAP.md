@@ -116,6 +116,15 @@ one binary, no agent on managed clusters, no required SaaS/account.
   research, not scheduled.
 - **Desktop companion** (Tauri shell reusing the web UI) — only
   if demand shows; the web UI stays canonical.
-- **AI-assisted log triage** as an opt-in, local-first experiment
-  (summarize failed jobs; no data leaves the deployment by
-  default).
+- **AI-assisted cluster operations** as an opt-in, local-first
+  experiment (no data leaves the deployment by default; external
+  model endpoints only if the operator configures one, with
+  secrets/kubeconfigs redacted first):
+  - **Log triage** — summarize failed jobs, point at the likely
+    cause and the next diagnostic step.
+  - **Cluster creation assist** — preflight help while drafting a
+    cluster: check topology/version/CNI/CRI/drydock combinations,
+    flag risky choices, suggest sizing from the existing fleet.
+  - **Deployment assist** — during deploy/upgrade, explain the
+    current step and any failure in plain terms and propose
+    remediation for operator approval (never autonomous changes).
