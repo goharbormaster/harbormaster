@@ -49,6 +49,10 @@ node_modules/
 # Local highload test results (not shipped, not committed)
 /HLRESULTS.md
 
+# Python (tooling scripts)
+__pycache__/
+*.py[cod]
+
 # OS / IDE
 .DS_Store
 .idea/
