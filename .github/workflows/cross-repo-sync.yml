@@ -55,9 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Manual runs can target a single repo; scheduled runs sync the fleet.
-    if: >-
-      github.event_name == 'schedule' ||
-      inputs.target == 'all' || inputs.target == matrix.repo
+    # The filter lives on each step (not the job): the matrix context is
+    # not available in a job-level `if`, which runs before expansion.
     concurrency:
       group: cross-repo-sync-${{ matrix.repo }}
       cancel-in-progress: false
@@ -187,6 +186,7 @@ jobs:
             asset_prefix: barrelmen-template
     steps:
       - name: Init git for SHA-256
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         run: |
           # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
           # that ('mismatched algorithms'). Cover both config names
@@ -195,12 +195,14 @@ jobs:
           git config --global init.defaultObjectFormat sha256
           git config --global init.defaultHash sha256
       - name: Mint GitHub App token
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         id: app
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
       - name: Checkout harbormaster (templates)
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         uses: actions/checkout@v4
         with:
           repository: goharbormaster/harbormaster
@@ -208,6 +210,7 @@ jobs:
           path: source
           fetch-depth: 1
       - name: Checkout target repository
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         uses: actions/checkout@v4
         with:
           repository: goharbormaster/${{ matrix.repo }}
@@ -216,6 +219,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: true
       - name: Render shared files
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         env:
           SYNC_TEMPLATES_DIR: ${{ github.workspace }}/source/.github/sync/templates
           TARGET_DIR: ${{ github.workspace }}/target
@@ -228,6 +232,7 @@ jobs:
           KIND_CAP: ${{ matrix.kind_cap }}
         run: bash source/.github/sync/apply.sh
       - name: Open sync PR if drifted
+        if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         env:
           TARGET_DIR: ${{ github.workspace }}/target
           REPO_SLUG: ${{ matrix.repo }}
