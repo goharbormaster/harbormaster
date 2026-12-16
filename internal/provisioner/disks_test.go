@@ -48,7 +48,9 @@ func TestBuildDiskPrepScript(t *testing.T) {
 		"MOUNTPOINTS",
 		// tool installation per distro
 		"apt_get install -y",
-		"zypper --non-interactive install -y",
+		"wait_pkg_lock()",
+		"pkg_install $need",
+		"zypper_run install -y $need",
 		// LVM paths
 		"pvcreate",
 		"vgextend",

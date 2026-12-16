@@ -32,14 +32,40 @@ configure_containerd() {
 	sudo systemctl enable --now containerd
 }
 
+dpkg_lock_free() {
+	if command -v fuser >/dev/null 2>&1; then
+		if sudo fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1; then
+			return 1
+		fi
+		return 0
+	fi
+	for pid in $(pgrep -f 'unattended-upgrad[e]' 2>/dev/null); do
+		if [ "$pid" != "$$" ]; then
+			return 1
+		fi
+	done
+	return 0
+}
+
 wait_dpkg_lock() {
 	# Fresh clones run unattended-upgrades on first boot, holding the
 	# dpkg frontend lock for minutes; apt-get then aborts with exit
 	# 100 ("Could not get lock ... held by process ... unattended-upgr").
+	# The holder is a Python process, so name-only pgrep -x checks
+	# miss it (comm reads "python3"): ask fuser who holds the lock
+	# when available, else match the full command line (pgrep -f,
+	# bracketed so we never match this script's own shell).
 	for _ in $(seq 1 60); do
-		if command -v fuser >/dev/null 2>&1; then
-			sudo fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || return 0
-		elif ! pgrep -x unattended-upgr >/dev/null 2>&1 && ! pgrep -x unattended-upgrade >/dev/null 2>&1; then
+		if dpkg_lock_free; then
+			return 0
+		fi
+		sleep 5
+	done
+	# Still locked after ~5 minutes: stop unattended-upgrades so its
+	# apt child can finish and release the lock, then wait briefly.
+	sudo systemctl stop unattended-upgrades >/dev/null 2>&1 || true
+	for _ in $(seq 1 12); do
+		if dpkg_lock_free; then
 			return 0
 		fi
 		sleep 5
@@ -49,6 +75,35 @@ wait_dpkg_lock() {
 apt_get() {
 	wait_dpkg_lock
 	sudo DEBIAN_FRONTEND=noninteractive LC_ALL=C apt-get "$@"
+}
+
+wait_pkg_lock() {
+	# dnf waits on its own lock, but yum exits fast ("another copy of
+	# yum is running") and zypper refuses to start under a held zypp
+	# lock. Wait out a concurrent dnf/yum/zypper (dnf-automatic or a
+	# PackageKit backend) before invoking ours.
+	for _ in $(seq 1 24); do
+		busy=""
+		for proc in dnf dnf-automatic yum zypper; do
+			if pgrep -x "$proc" >/dev/null 2>&1; then
+				busy=1
+			fi
+		done
+		if [ -z "$busy" ]; then
+			return 0
+		fi
+		sleep 5
+	done
+}
+
+pkg_install() {
+	wait_pkg_lock
+	sudo "$PKG_MGR" install -y "$@"
+}
+
+zypper_run() {
+	wait_pkg_lock
+	sudo zypper --non-interactive "$@"
 }
 
 if ! command -v kubeadm >/dev/null 2>&1 || ! command -v conntrack >/dev/null 2>&1 || ! command -v socat >/dev/null 2>&1 || ! systemctl list-unit-files | grep -q '{{.RuntimeService}}'; then
@@ -82,7 +137,7 @@ if ! command -v kubeadm >/dev/null 2>&1 || ! command -v conntrack >/dev/null 2>&
 			command -v dnf >/dev/null 2>&1 || PKG_MGR="yum"
 			sudo setenforce 0 2>/dev/null || true
 			sudo sed -i 's/^SELINUX=enforcing$/SELINUX=permissive/' /etc/selinux/config 2>/dev/null || true
-			sudo "$PKG_MGR" install -y conntrack-tools socat iproute curl ca-certificates device-mapper-persistent-data lvm2
+			pkg_install conntrack-tools socat iproute curl ca-certificates device-mapper-persistent-data lvm2
 
 			DOCKER_REPO="{{.DockerCentOSRepo}}"
 			if [ "${ID:-}" = "fedora" ]; then
@@ -90,7 +145,7 @@ if ! command -v kubeadm >/dev/null 2>&1 || ! command -v conntrack >/dev/null 2>&
 			fi
 			sudo curl -fsSL "$DOCKER_REPO" -o /etc/yum.repos.d/docker-ce.repo
 
-			{{if not .CRIInstallScript}}sudo "$PKG_MGR" install -y containerd.io || sudo "$PKG_MGR" install -y containerd
+			{{if not .CRIInstallScript}}pkg_install containerd.io || pkg_install containerd
 			configure_containerd{{end}}
 
 			cat <<EOF | sudo tee /etc/yum.repos.d/kubernetes.repo >/dev/null
@@ -102,17 +157,17 @@ gpgcheck=1
 gpgkey={{.RpmRepo}}repodata/repomd.xml.key
 exclude=kubelet kubeadm kubectl cri-tools kubernetes-cni
 EOF
-			sudo "$PKG_MGR" install -y kubelet kubeadm kubectl --disableexcludes=kubernetes
+			pkg_install kubelet kubeadm kubectl --disableexcludes=kubernetes
 			sudo systemctl enable kubelet
 			;;
 
 		*suse*|*opensuse*|*sles*)
-			sudo zypper --non-interactive refresh
-			sudo zypper --non-interactive install -y {{if not .CRIInstallScript}}containerd {{end}}conntrack-tools socat iproute2 curl ca-certificates
+			zypper_run refresh
+			zypper_run install -y {{if not .CRIInstallScript}}containerd {{end}}conntrack-tools socat iproute2 curl ca-certificates
 			{{if not .CRIInstallScript}}configure_containerd{{end}}
 
-			sudo zypper --non-interactive addrepo -f "{{.RpmRepo}}" kubernetes || true
-			sudo zypper --non-interactive --gpg-auto-import-keys install -y kubelet kubeadm kubectl
+			zypper_run addrepo -f "{{.RpmRepo}}" kubernetes || true
+			zypper_run --gpg-auto-import-keys install -y kubelet kubeadm kubectl
 			sudo systemctl enable kubelet
 			;;
 

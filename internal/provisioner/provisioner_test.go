@@ -65,7 +65,13 @@ func TestInstallScriptWaitsForDpkgLock(t *testing.T) {
 	}
 	for _, want := range []string{
 		"wait_dpkg_lock()",
+		"dpkg_lock_free()",
 		"/var/lib/dpkg/lock-frontend",
+		"pgrep -f 'unattended-upgrad[e]'",
+		"systemctl stop unattended-upgrades",
+		"wait_pkg_lock()",
+		"pkg_install kubelet kubeadm kubectl",
+		"zypper_run install -y",
 		"apt_get update -y",
 		"apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg containerd",
 		"apt_get install -y kubelet kubeadm kubectl",
