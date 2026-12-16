@@ -4,13 +4,16 @@
 // embedded a copy of this generator as a here-doc/temp file. Output
 // format is byte-compatible with the old generator:
 //
-//	go run ./cmd/tools/makebuiltinapps [-offline] [-check]
+//	go run ./cmd/tools/makebuiltinapps [-offline] [-check] [-apps id1,id2] [id1 ...]
 //	scripts/make_builtin_apps.sh        (wrapper)
 //	scripts/make_builtin_apps.ps1       (wrapper)
 //
 // -offline keeps existing icon.png files instead of downloading iconURLs
 // (and falls back to generated icons for missing ones).
 // -check compares generated text files with disk and exits non-zero on drift.
+// -apps (repeatable and/or comma-separated) and positional app IDs build
+// or check only the named apps; with no selection every app is built.
+// -list prints the catalog app IDs and exits.
 package main
 
 import (
@@ -88,12 +91,28 @@ type catalogFile struct {
 	Apps []appSpec `yaml:"apps" json:"apps"`
 }
 
+type stringListFlag []string
+
+func (s *stringListFlag) String() string { return strings.Join(*s, ",") }
+
+func (s *stringListFlag) Set(v string) error {
+	for _, part := range strings.Split(v, ",") {
+		if id := strings.TrimSpace(part); id != "" {
+			*s = append(*s, id)
+		}
+	}
+	return nil
+}
+
 func main() {
 	input := flag.String("input", "scripts/apps.yaml", "catalog definition file")
 	outDir := flag.String("out", "apps/builtin", "output directory")
 	scriptDir := flag.String("script-dir", "", "base dir for relative iconFile paths (default: input file's directory)")
 	offline := flag.Bool("offline", false, "do not download icons; keep existing icon.png or generate fallback")
 	check := flag.Bool("check", false, "compare generated files with disk; exit 1 on drift (writes nothing)")
+	listFlag := flag.Bool("list", false, "list catalog app IDs and exit")
+	var appsFlag stringListFlag
+	flag.Var(&appsFlag, "apps", "app ID(s) to build/check (repeatable or comma-separated; also accepted as positional args; default: all apps)")
 	flag.Parse()
 
 	if *scriptDir == "" {
@@ -113,16 +132,30 @@ func main() {
 		fatal(fmt.Errorf("parsing YAML: %w", err))
 	}
 
-	if *check {
-		if err := checkCatalog(catalog, *outDir); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+	if *listFlag {
+		for _, app := range catalog.Apps {
+			if id := strings.TrimSpace(app.ID); id != "" {
+				fmt.Println(id)
+			}
 		}
-		fmt.Printf("catalog in sync (%d apps)\n", len(catalog.Apps))
 		return
 	}
 
-	for _, app := range catalog.Apps {
+	selectedApps, err := selectApps(catalog.Apps, appsFlag, flag.Args())
+	if err != nil {
+		fatal(err)
+	}
+
+	if *check {
+		if err := checkCatalog(catalogFile{Apps: selectedApps}, *outDir); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("catalog in sync (%d apps)\n", len(selectedApps))
+		return
+	}
+
+	for _, app := range selectedApps {
 		if err := writeApp(app, *outDir, *scriptDir, *offline); err != nil {
 			fatal(err)
 		}
@@ -133,6 +166,46 @@ func main() {
 func fatal(err error) {
 	fmt.Fprintln(os.Stderr, err)
 	os.Exit(1)
+}
+
+// selectApps filters the catalog by app ID. Flag values (-apps, already
+// split on commas by stringListFlag) and positional args (also split
+// here, so `makebuiltinapps prometheus,grafana` works) are combined; an
+// empty selection returns every app, preserving catalog order. Unknown
+// IDs are an error so typos never silently build nothing.
+func selectApps(apps []appSpec, flagged, positional []string) ([]appSpec, error) {
+	wanted := make(map[string]bool)
+	for _, raw := range append(append([]string{}, flagged...), positional...) {
+		for _, part := range strings.Split(raw, ",") {
+			if id := strings.TrimSpace(part); id != "" {
+				wanted[id] = true
+			}
+		}
+	}
+	if len(wanted) == 0 {
+		return apps, nil
+	}
+	known := make(map[string]bool, len(apps))
+	for _, app := range apps {
+		known[strings.TrimSpace(app.ID)] = true
+	}
+	var unknown []string
+	for id := range wanted {
+		if !known[id] {
+			unknown = append(unknown, id)
+		}
+	}
+	if len(unknown) > 0 {
+		sort.Strings(unknown)
+		return nil, fmt.Errorf("unknown app id(s): %s (run with -list to see available ids)", strings.Join(unknown, ", "))
+	}
+	selected := make([]appSpec, 0, len(wanted))
+	for _, app := range apps {
+		if wanted[strings.TrimSpace(app.ID)] {
+			selected = append(selected, app)
+		}
+	}
+	return selected, nil
 }
 
 func manifestFor(app appSpec) manifestOut {
