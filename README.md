@@ -42,6 +42,11 @@ scans, Helm/Docker smoke tests); tagged and released privately on
 2026-12-16, repositories go public on command —
 see [RELEASES.md](RELEASES.md).
 
+> **Note:** HarborMaster is currently maintained by a single human.
+> Fixes and releases are applied as soon as possible on a best-effort
+> basis — there is no SLA and no commercial support (see
+> [SUPPORT.md](SUPPORT.md)).
+
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
