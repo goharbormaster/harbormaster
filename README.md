@@ -39,9 +39,10 @@ the core.
 
 **Status:** v1.0.0 “Maiden Voyage” is code-complete and passed
 pre-release verification on 2026-12-16 (builds, tests, vulnerability
-scans, Helm/Docker smoke tests); the earlier private tag/release
-were deleted so the initial release is cut fresh from current
-`main`, repositories go public on command —
+scans, Helm/Docker smoke tests); freshly tagged and released
+privately on 2026-12-16 from current `main` (including the
+provisioner package-lock fixes), repositories go public on
+command —
 see [RELEASES.md](RELEASES.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.

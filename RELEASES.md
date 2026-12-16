@@ -8,10 +8,11 @@ How HarborMaster versions are cut and published.
 pre-release verification on 2026-12-16** (Go build/vet/tests,
 frontend typecheck/build + npm audit, govulncheck 0 reachable,
 Helm lint/render, Docker image build + fresh-volume smoke,
-clean-room first-start smoke). The earlier private `v1.0.0` tag
-and GitHub Release were deleted on 2026-12-16 so the initial
-release can be cut fresh from current `main`; all repositories
-exist (private) and go public on command — see
+clean-room first-start smoke). The initial release was cut fresh
+privately on 2026-12-16 from current `main` (after an earlier
+private tag/release were deleted the same day), including the
+provisioner package-lock fixes; all repositories exist (private)
+and go public on command — see
 [Cutting a release](#cutting-a-release).
 
 ## Versioning
