@@ -7,8 +7,28 @@ env:
   GIT_DEFAULT_HASH: sha256
 
 on:
+  # Docs-only changes (markdown, docs/, changelogs/, root assets,
+  # contributor metadata) skip CI: no app code is affected, so the
+  # Go/SQL/frontend/helm jobs would only burn minutes. Any app-file
+  # change in the same push/PR still triggers the full suite.
   push:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "docs/**"
+      - "changelogs/**"
+      - "assets/**"
+      - ".all-contributorsrc"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "docs/**"
+      - "changelogs/**"
+      - "assets/**"
+      - ".all-contributorsrc"
+      - "LICENSE"
 
 permissions:
   contents: read
