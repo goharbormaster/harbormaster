@@ -43,11 +43,13 @@ one binary, no agent on managed clusters, no required SaaS/account.
   downloads end-to-end.
 - **Extend Quartermaster coverage** — carry encrypted credential
   references beyond SSH passwords/keys to every remaining secret:
-  - **Plugin secrets**: a `credential` schema field type for
-    drydock connection/additional/per-node fields and barrelman
-    configs (global/domain/cluster scopes), resolved server-side
-    at operation/delivery time, with delete-refusal scanning
-    plugin configs too.
+  - **Plugin secrets (drydocks and barrelmen alike)**: a
+    `credential` schema field type, resolved server-side at
+    operation/delivery time, with delete-refusal scanning plugin
+    configs too:
+    - *Drydocks* — connection, additional and per-node fields.
+    - *Barrelmen* — channel configs in all three scopes
+      (global/domain/cluster), including test sends.
   - **Settings secrets**: OIDC client secret and LDAP bind
     password as references instead of plaintext in settings.
   - **Generated secrets**: per-cluster webhook secrets and OIDC
