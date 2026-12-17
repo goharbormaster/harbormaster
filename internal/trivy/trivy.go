@@ -25,6 +25,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -43,6 +44,56 @@ const (
 )
 
 var resolveMu sync.Mutex
+
+// Live state of a Trivy binary download, polled by the Settings UI so
+// its download button can render real progress. Only one download
+// runs at a time (the Settings button is disabled while it runs).
+var (
+	downloadActive     atomic.Bool
+	downloadDownloaded atomic.Int64
+	downloadTotal      atomic.Int64
+)
+
+// Progress is the live state of a Trivy binary download.
+type Progress struct {
+	Active     bool  `json:"active"`
+	Downloaded int64 `json:"downloaded"`
+	Total      int64 `json:"total"` // 0 when the server sends no Content-Length
+}
+
+// DownloadProgress reports the live progress of the current (or last)
+// Trivy download. Total is 0 while the size is unknown.
+func DownloadProgress() Progress {
+	return Progress{
+		Active:     downloadActive.Load(),
+		Downloaded: downloadDownloaded.Load(),
+		Total:      downloadTotal.Load(),
+	}
+}
+
+func beginDownloadProgress() {
+	downloadActive.Store(true)
+	downloadDownloaded.Store(0)
+	downloadTotal.Store(0)
+}
+
+func endDownloadProgress() {
+	downloadActive.Store(false)
+}
+
+// progressWriter counts bytes written so the download loop can update
+// the shared progress state.
+type progressWriter struct {
+	w io.Writer
+}
+
+func (p progressWriter) Write(b []byte) (int, error) {
+	n, err := p.w.Write(b)
+	if n > 0 {
+		downloadDownloaded.Add(int64(n))
+	}
+	return n, err
+}
 
 // ErrNotAvailable reports that no Trivy binary could be located or
 // downloaded. The message is user-facing (install hints included).
@@ -267,6 +318,8 @@ func assetName(version, goos, goarch string) (string, error) {
 }
 
 func downloadLatest(ctx context.Context, cacheDir string) (Resolved, error) {
+	beginDownloadProgress()
+	defer endDownloadProgress()
 	client := &http.Client{}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseRepo, nil)
@@ -387,8 +440,15 @@ func downloadToFile(ctx context.Context, client *http.Client, url string, dst io
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("%w: downloading Trivy: HTTP %d", ErrNotAvailable, resp.StatusCode)
 	}
+	if resp.ContentLength > 0 {
+		total := resp.ContentLength
+		if total > maxDownloadBytes {
+			total = maxDownloadBytes
+		}
+		downloadTotal.Store(total)
+	}
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(dst, h), io.LimitReader(resp.Body, maxDownloadBytes)); err != nil {
+	if _, err := io.Copy(io.MultiWriter(progressWriter{dst}, h), io.LimitReader(resp.Body, maxDownloadBytes)); err != nil {
 		return "", fmt.Errorf("%w: downloading Trivy: %v", ErrNotAvailable, err)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

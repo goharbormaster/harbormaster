@@ -113,6 +113,12 @@ func (m *Manager) PlutoBinaryInfo() (available bool, version, source string) {
 	return st.Available, st.Version, st.Source
 }
 
+// PlutoDownloadProgress reports the live progress of a Pluto binary
+// download (Settings → Pluto button), for the UI's progress ring.
+func (m *Manager) PlutoDownloadProgress() pluto.Progress {
+	return pluto.DownloadProgress()
+}
+
 // DownloadPluto downloads the latest Pluto release into the cache
 // (Settings → Pluto button). An explicitly configured binary path
 // short-circuits to that binary; the env kill-switch still blocks

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Loader2, Plus, X } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -113,6 +113,13 @@ interface BinaryStatus {
   version?: string;
   source?: string;
   path?: string;
+}
+
+/** Live byte counters of a running Pluto/Trivy binary download. */
+interface DownloadProgress {
+  active?: boolean;
+  downloaded?: number;
+  total?: number;
 }
 
 interface BarrelmanRuleShape {
@@ -322,6 +329,8 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
   const [plutoStatus, setPlutoStatus] = useState<BinaryStatus | null>(null);
   const [trivyStatus, setTrivyStatus] = useState<BinaryStatus | null>(null);
   const [downloading, setDownloading] = useState<"pluto" | "trivy" | null>(null);
+  // Polled while a download runs so its button can show real progress.
+  const [downloadProgress, setDownloadProgress] = useState<Partial<Record<"pluto" | "trivy", DownloadProgress>>>({});
 
   const canWrite = hasPermission(me, PERMS.settingsWrite);
   const canReadUsers = hasPermission(me, PERMS.usersRead);
@@ -419,6 +428,29 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       cancelled = true;
     };
   }, [tab]);
+
+  // While a binary download runs, poll its byte counters so the button's
+  // progress ring reflects the real download instead of spinning blindly.
+  useEffect(() => {
+    if (!downloading) return;
+    let cancelled = false;
+    const kind = downloading;
+    const tick = async () => {
+      try {
+        const p = await api.get<DownloadProgress>(`/api/${kind}/download/progress`);
+        if (!cancelled) setDownloadProgress((prev) => ({ ...prev, [kind]: p }));
+      } catch {
+        /* keep the last known progress */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 400);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      setDownloadProgress((prev) => ({ ...prev, [kind]: undefined }));
+    };
+  }, [downloading]);
 
   const setSection = <K extends keyof SettingsShape>(section: K, value: SettingsShape[K]) =>
     setForm((prev) => ({ ...prev, [section]: value }));
@@ -1234,6 +1266,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               onAllowChange={(v) => setSection("pluto", { ...form.pluto, allowDownload: v })}
               status={plutoStatus}
               downloading={downloading === "pluto"}
+              progress={downloadProgress.pluto}
               onDownload={() => void downloadBinary("pluto")}
             />
           ) : null}
@@ -1247,6 +1280,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               onAllowChange={(v) => setSection("trivy", { ...form.trivy, allowDownload: v })}
               status={trivyStatus}
               downloading={downloading === "trivy"}
+              progress={downloadProgress.trivy}
               onDownload={() => void downloadBinary("trivy")}
             />
           ) : null}
@@ -1393,6 +1427,7 @@ function BinaryPanel({
   onAllowChange,
   status,
   downloading,
+  progress,
   onDownload,
 }: {
   kind: "pluto" | "trivy";
@@ -1402,10 +1437,17 @@ function BinaryPanel({
   onAllowChange: (v: boolean) => void;
   status: BinaryStatus | null;
   downloading: boolean;
+  progress?: DownloadProgress;
   onDownload: () => void;
 }) {
   const { t } = useT();
   const isPluto = kind === "pluto";
+  // Real percentage when the server reported a Content-Length, else null
+  // (the ring falls back to an indeterminate spinner).
+  const percent =
+    progress && progress.total && progress.total > 0
+      ? Math.min(100, Math.round(((progress.downloaded || 0) / progress.total) * 100))
+      : null;
   const statusText = status?.available
     ? status.version
       ? isPluto
@@ -1464,14 +1506,21 @@ function BinaryPanel({
       />
       <div className="mt-3.5 flex items-center gap-2">
         <Button variant="outline" disabled={downloading} onClick={onDownload}>
-          {downloading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-          {downloading
-            ? isPluto
-              ? t("settings.downloading.pluto")
-              : t("settings.downloading.trivy")
-            : isPluto
-              ? t("settings.download.latest.pluto")
-              : t("settings.download.latest.trivy")}
+          {downloading ? (
+            <>
+              <CircularProgress
+                value={percent ?? 0}
+                indeterminate={percent === null}
+                className="mr-1.5 h-4 w-4"
+              />
+              {isPluto ? t("settings.downloading.pluto") : t("settings.downloading.trivy")}
+              {percent !== null ? ` ${percent}%` : ""}
+            </>
+          ) : isPluto ? (
+            t("settings.download.latest.pluto")
+          ) : (
+            t("settings.download.latest.trivy")
+          )}
         </Button>
         <span className="text-xs text-muted-foreground">
           {isPluto
@@ -1479,19 +1528,51 @@ function BinaryPanel({
             : t("settings.fetches.the.newest.trivy.release.into")}
         </span>
       </div>
-      {downloading ? (
-        <div
-          className="mt-2 h-1.5 w-56 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label={isPluto ? t("settings.downloading.pluto") : t("settings.downloading.trivy")}
-        >
-          <div
-            className="h-full w-2/5 rounded-full bg-primary"
-            style={{ animation: "hm-progress-slide 1.2s ease-in-out infinite" }}
-          />
-        </div>
-      ) : null}
     </div>
+  );
+}
+
+/** Small circular progress ring shown inside the binary download buttons. */
+function CircularProgress({
+  value,
+  indeterminate,
+  className,
+}: {
+  value: number;
+  indeterminate?: boolean;
+  className?: string;
+}) {
+  const radius = 8;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, value));
+  return (
+    <svg viewBox="0 0 20 20" className={className} aria-hidden="true">
+      <circle cx="10" cy="10" r={radius} fill="none" strokeWidth="2.5" className="stroke-muted-foreground/30" />
+      {indeterminate ? (
+        <circle
+          cx="10"
+          cy="10"
+          r={radius}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference * 0.3} ${circumference}`}
+          className="origin-center animate-spin stroke-current"
+        />
+      ) : (
+        <circle
+          cx="10"
+          cy="10"
+          r={radius}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${(circumference * clamped) / 100} ${circumference}`}
+          transform="rotate(-90 10 10)"
+          className="stroke-current transition-[stroke-dasharray] duration-300"
+        />
+      )}
+    </svg>
   );
 }
 
