@@ -59,6 +59,7 @@ gitGraph
     cherry-pick id: "fix"
     branch fix/patch-only
     commit id: "patch fix"
+    checkout release/1.0
     merge fix/patch-only id: "PR squash #103"
     commit id: "patch" tag: "v1.0.1"
 ```
