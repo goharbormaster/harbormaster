@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/redis/go-redis/v9"
 )
 
 // ErrNotFound is returned (wrapped) by Get when a cluster does not exist.
@@ -137,6 +138,24 @@ type SQLDomainStore struct {
 }
 
 type SQLBareMetalHostStore struct {
+	driver string
+	db     *sql.DB
+	tuning SQLTuning
+	shared bool
+}
+
+type JSONSessionStore struct {
+	mu       sync.RWMutex
+	filePath string
+	sessions map[string]model.Session // by ID
+}
+
+type RedisSessionStore struct {
+	client    *redis.Client
+	keyPrefix string
+}
+
+type SQLSessionStore struct {
 	driver string
 	db     *sql.DB
 	tuning SQLTuning

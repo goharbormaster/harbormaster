@@ -400,7 +400,10 @@ func (s *Service) UpdateUser(ctx context.Context, id string, in UserInput) (mode
 		return model.UserAccount{}, fmt.Errorf("store user: %w", err)
 	}
 	if existing.Disabled {
-		s.deleteSessionsForSubject(ManagedSubject(id))
+		// SessionIdentity re-validates disabled users per request, so a
+		// persistence failure here is not fatal: startup restore drops
+		// leftovers.
+		_ = s.deleteSessionsForSubject(ManagedSubject(id))
 	}
 	return sanitizeUser(existing), nil
 }
@@ -475,7 +478,10 @@ func (s *Service) DeleteUser(ctx context.Context, actorSubject, id string) error
 	if err := s.userStore.Delete(ctx, id); err != nil {
 		return fmt.Errorf("delete user: %w", err)
 	}
-	s.deleteSessionsForSubject(ManagedSubject(id))
+	// SessionIdentity re-validates deleted users per request, so a
+	// persistence failure here is not fatal: startup restore drops
+	// leftovers.
+	_ = s.deleteSessionsForSubject(ManagedSubject(id))
 	s.recountManagedUsers(ctx)
 	return nil
 }

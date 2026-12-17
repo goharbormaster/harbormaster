@@ -36,6 +36,12 @@ import { cn } from "@/lib/utils";
 interface SettingsShape {
   server?: { addr?: string; logLevel?: string };
   storage?: { storeDSN?: string; jobsRetentionDays?: number | null };
+  sessions?: {
+    ttlMinutes?: number;
+    redisURL?: string;
+    redisKeyPrefix?: string;
+    redisPingTimeoutSeconds?: number;
+  };
   auth?: {
     tokenRole?: string;
     defaultRole?: string;
@@ -177,6 +183,7 @@ const OIDC_PRESETS: Record<string, { issuerPlaceholder: string; scopes: string; 
 const TABS = [
   { id: "server", labelKey: "common.server.logging" },
   { id: "auth", labelKey: "common.authentication.roles" },
+  { id: "sessions", labelKey: "settings.user.sessions" },
   { id: "oidc", labelKey: "settings.oidc.provider.sso" },
   { id: "ldap", labelKey: "settings.ldap.directory" },
   { id: "users", labelKey: "common.users.groups" },
@@ -481,6 +488,13 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         scaleDownUtilizationPercent:
           parseInt(String(form.nodeAutoscaler?.scaleDownUtilizationPercent ?? DEFAULT_NODE_AUTOSCALER.scaleDownUtilizationPercent), 10) || 0,
       },
+      sessions: {
+        ttlMinutes: parseInt(String(form.sessions?.ttlMinutes ?? 720), 10) || 0,
+        redisURL: (form.sessions?.redisURL || "").trim(),
+        redisKeyPrefix: (form.sessions?.redisKeyPrefix || "").trim(),
+        redisPingTimeoutSeconds:
+          parseInt(String(form.sessions?.redisPingTimeoutSeconds ?? 5), 10) || 0,
+      },
       metrics: { enabled: Boolean(form.metrics?.enabled) },
       barrelmen: {
         enabled: Boolean(form.barrelmen?.enabled),
@@ -759,6 +773,62 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
                     placeholder='{"auditor":["clusters:read","apps:read"]}'
                     aria-label={t("settings.custom.roles.json.role.permissions")}
                     onChange={(e) => setSection("auth", { ...form.auth, rolesJSON: e.target.value })}
+                  />
+                </Field>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === "sessions" ? (
+            <div className="grid gap-4">
+              <div className="rounded-lg border p-3">
+                <div className="mb-1 text-sm font-semibold">
+                  {t("settings.sessions.title")}
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {t("settings.sessions.body")}
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("settings.sessions.ttl")} hint={t("settings.sessions.ttl.hint")}>
+                  <NumberInput
+                    min={1}
+                    step={1}
+                    value={form.sessions?.ttlMinutes ?? ""}
+                    placeholder="720"
+                    aria-label={t("settings.sessions.ttl")}
+                    onChange={(v) => setSection("sessions", { ...form.sessions, ttlMinutes: v })}
+                  />
+                </Field>
+                <Field label={t("settings.sessions.redis.ping")} badge hint={t("settings.sessions.redis.ping.hint")}>
+                  <NumberInput
+                    min={0}
+                    step={1}
+                    value={form.sessions?.redisPingTimeoutSeconds ?? ""}
+                    placeholder="5"
+                    aria-label={t("settings.sessions.redis.ping")}
+                    onChange={(v) =>
+                      setSection("sessions", { ...form.sessions, redisPingTimeoutSeconds: v })
+                    }
+                  />
+                </Field>
+                <Field label={t("settings.sessions.redis.url")} badge hint={t("settings.sessions.redis.url.hint")}>
+                  <Input
+                    type="password"
+                    value={form.sessions?.redisURL || ""}
+                    placeholder="redis://127.0.0.1:6379/0"
+                    aria-label={t("settings.sessions.redis.url")}
+                    onChange={(e) => setSection("sessions", { ...form.sessions, redisURL: e.target.value })}
+                  />
+                </Field>
+                <Field label={t("settings.sessions.redis.prefix")} badge hint={t("settings.sessions.redis.prefix.hint")}>
+                  <Input
+                    value={form.sessions?.redisKeyPrefix || ""}
+                    placeholder="hm:session:"
+                    aria-label={t("settings.sessions.redis.prefix")}
+                    onChange={(e) =>
+                      setSection("sessions", { ...form.sessions, redisKeyPrefix: e.target.value })
+                    }
                   />
                 </Field>
               </div>

@@ -32,6 +32,10 @@ authoritative for every store — restart with the new
 | `HARBORMASTER_DATA_DIR` | Base dir for store, `settings.json`, kubeconfigs, apps, plugins, themes, credentials | `.` |
 | `HARBORMASTER_STORE` | Entity store for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts, credentials): file path, `postgres://…`, `mysql://…` (tables are created automatically) | `harbormaster.db` under the data dir |
 | `HARBORMASTER_QUARTERMASTER_KEY` | Quartermaster master key (32 bytes, base64 or hex) — **required** (or `--quartermaster-key` / `--quartermaster-key-file` flags, or `HARBORMASTER_QUARTERMASTER_KEY_FILE`); the server refuses to start without a key. Inject it from your secret manager and back it up together with the Quartermaster data. | — (required) |
+| `HARBORMASTER_REDIS_URL` | Optional Redis/Valkey URL (`redis://…`, `rediss://…` for TLS) for **login sessions**; also editable in Settings → User Sessions (restart required). Empty = sessions use the entity store | — |
+| `HARBORMASTER_SESSION_TTL` | Login-session lifetime (Go duration); also in Settings → User Sessions (applies to new sessions) | `12h` |
+| `HARBORMASTER_REDIS_KEY_PREFIX` | Key prefix for session keys in a shared Redis | `hm:session:` |
+| `HARBORMASTER_REDIS_PING_TIMEOUT` | Startup Redis connectivity check timeout | `5s` |
 | `HARBORMASTER_STORE_SQL_MAX_OPEN_CONNS` / `_MAX_IDLE_CONNS` | SQL pool sizing (one shared pool for all SQL entity stores) | `15` / `5` |
 | `HARBORMASTER_JOBS_RETENTION_DAYS` | Job-history retention in days (older records pruned; also in Settings → Server & Logging); `0` = unlimited | `30` |
 | `HARBORMASTER_STORE_SQL_CONN_MAX_LIFETIME` / `_PING_TIMEOUT` / `_QUERY_TIMEOUT` | SQL connection max lifetime / startup ping / per-query timeouts (Go durations) | `30m` / `10s` / `15s` |

@@ -18,9 +18,11 @@ including what is *not* supported yet — so you can plan around it.
   The data directory additionally holds `kubeconfigs/`,
   `credentials/` (OIDC broker credentials + webhook signing key),
   `plugins/`, `avatars/` and cloned app repositories.
-- **In-memory by design:** login sessions and *running* jobs live in
-  process memory. A restart therefore means users log in again, and
-  a job that was running at shutdown is marked `failed` on the next
+- **Sessions persist; running jobs do not:** login sessions are
+  stored in the selected entity store (or an optional Redis when
+  `HARBORMASTER_REDIS_URL` is set), so restarts and upgrades keep
+  users signed in, while *running* jobs live in process memory: a
+  job that was running at shutdown is marked `failed` on the next
   start (its persisted record says so explicitly). Completed job
   history, clusters, users, settings — everything in the store —
   survives untouched.

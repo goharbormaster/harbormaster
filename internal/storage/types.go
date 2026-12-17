@@ -93,6 +93,18 @@ type QuartermasterStore interface {
 	Close() error
 }
 
+// SessionStore persists login sessions (model.Session) in the same
+// backend as clusters (sessions.json / hm_sessions table), so restarts
+// and upgrades keep users signed in. Identity is opaque JSON owned by
+// internal/auth.
+type SessionStore interface {
+	List(ctx context.Context) ([]model.Session, error)
+	Put(ctx context.Context, sess model.Session) error
+	Delete(ctx context.Context, id string) error
+	DeleteExpired(ctx context.Context, now time.Time) error
+	Close() error
+}
+
 // JobStore persists background-job history (see model.JobRecord) in the
 // same backend as clusters (jobs.json / jobs table). List returns one
 // page (newest first) plus the total match count for pagination.

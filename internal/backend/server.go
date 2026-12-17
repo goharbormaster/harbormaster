@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -43,6 +44,9 @@ type Server struct {
 	userStore  storage.UserStore
 	groupStore storage.GroupStore
 	jobStore   storage.JobStore
+	// sessionStore persists login sessions (entity store, or Redis when
+	// HARBORMASTER_REDIS_URL is set); shared across auth rebuilds.
+	sessionStore storage.SessionStore
 	// storeBackend is the unified entity-store backend (selected by
 	// the store DSN); owns the shared SQL pool when SQL-backed.
 	storeBackend *storage.Backend
@@ -196,6 +200,19 @@ func NewServer(cfg config.Config) (*Server, error) {
 	userStore := storeBackend.Users
 	groupStore := storeBackend.Groups
 	jobStore := storeBackend.Jobs
+	// Redis is optional (HARBORMASTER_REDIS_URL): when configured, sessions
+	// live there; otherwise in the selected entity store.
+	sessionStore := storeBackend.Sessions
+	var redisSessionStore storage.SessionStore
+	if strings.TrimSpace(cfg.RedisURL) != "" {
+		redisSessionStore, err = storage.NewRedisSessionStore(cfg.RedisURL, cfg.RedisKeyPrefix, cfg.RedisPingTimeout)
+		if err != nil {
+			_ = storeBackend.Close()
+			_ = h.Close()
+			return nil, fmt.Errorf("initialize redis session store: %w", err)
+		}
+		sessionStore = redisSessionStore
+	}
 	settingsStore, err := settings.OpenStore(cfg.StoreDSN, settings.Path(cfg.DataDir))
 	if err != nil {
 		_ = storeBackend.Close()
@@ -214,6 +231,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 		auth.WithTokenStore(tokenStore),
 		auth.WithUserStore(userStore),
 		auth.WithGroupStore(groupStore),
+		auth.WithSessionStore(sessionStore),
 	)
 	if err != nil {
 		_ = settingsStore.Close()
@@ -250,7 +268,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 		slog.Warn("load cluster signing key for quartermaster import failed", "error", kerr)
 	}
 
-	srv := &Server{h: h, cfg: cfg, auth: authSvc, quartermaster: quartermasterSvc, tokenStore: tokenStore, userStore: userStore, groupStore: groupStore, jobStore: jobStore, storeBackend: storeBackend, settingsStore: settingsStore, credStore: credStore, updateChecker: newUpdateChecker(), httpMetrics: newHTTPMetricsCollector(), loginThrottle: newLoginThrottle()}
+	srv := &Server{h: h, cfg: cfg, auth: authSvc, quartermaster: quartermasterSvc, tokenStore: tokenStore, userStore: userStore, groupStore: groupStore, jobStore: jobStore, sessionStore: sessionStore, storeBackend: storeBackend, settingsStore: settingsStore, credStore: credStore, updateChecker: newUpdateChecker(), httpMetrics: newHTTPMetricsCollector(), loginThrottle: newLoginThrottle()}
 	h.SetOIDCCredentials(credStore)
 	// Persist every job lifecycle transition to the history store, then
 	// reconcile leftovers from a previous process (stale "running"
@@ -316,6 +334,9 @@ func (s *Server) Close() error {
 	}
 	if s.jobStore != nil {
 		errs = append(errs, s.jobStore.Close())
+	}
+	if s.sessionStore != nil {
+		errs = append(errs, s.sessionStore.Close())
 	}
 	if s.h != nil {
 		errs = append(errs, s.h.Close())

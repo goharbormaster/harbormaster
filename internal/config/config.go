@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
 )
@@ -31,6 +32,14 @@ const (
 	// DefaultUpdateCheckIntervalMinutes is the default GitHub release
 	// check cadence for the update badge; 0 disables checking.
 	DefaultUpdateCheckIntervalMinutes = 30
+
+	// DefaultSessionTTL is the login-session lifetime before a session
+	// must be renewed by signing in again.
+	DefaultSessionTTL = 12 * time.Hour
+	// DefaultRedisKeyPrefix namespaces session keys in a shared Redis.
+	DefaultRedisKeyPrefix = "hm:session:"
+	// DefaultRedisPingTimeout bounds the startup Redis connectivity check.
+	DefaultRedisPingTimeout = 5 * time.Second
 )
 
 // Config is the resolved runtime configuration.
@@ -39,6 +48,22 @@ type Config struct {
 	StoreDSN string
 	DataDir  string
 	LogLevel string
+
+	// RedisURL is an optional operator-provided Redis/Valkey URL
+	// (redis:// or rediss:// for TLS; HARBORMASTER_REDIS_URL). When
+	// set, login sessions persist there instead of the entity store.
+	// Empty = no Redis (the default): sessions use the selected
+	// entity store (JSON file or Postgres/MySQL).
+	RedisURL string
+	// RedisKeyPrefix namespaces session keys in a shared Redis
+	// (HARBORMASTER_REDIS_KEY_PREFIX; default hm:session:).
+	RedisKeyPrefix string
+	// RedisPingTimeout bounds the startup Redis connectivity check
+	// (HARBORMASTER_REDIS_PING_TIMEOUT; default 5s).
+	RedisPingTimeout time.Duration
+	// SessionTTL is the login-session lifetime
+	// (HARBORMASTER_SESSION_TTL; default 12h; Settings → User Sessions).
+	SessionTTL time.Duration
 
 	// JobsRetentionDays bounds persisted job-history records (older
 	// records are pruned); 0 = unlimited.
@@ -211,6 +236,9 @@ func Default() Config {
 		UpdateCheckIntervalMinutes: DefaultUpdateCheckIntervalMinutes,
 		PlutoAllowDownload:         true,
 		TrivyAllowDownload:         true,
+		SessionTTL:                 DefaultSessionTTL,
+		RedisKeyPrefix:             DefaultRedisKeyPrefix,
+		RedisPingTimeout:           DefaultRedisPingTimeout,
 	}
 }
 
@@ -222,6 +250,22 @@ func FromEnv() Config {
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_STORE")); v != "" {
 		cfg.StoreDSN = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_REDIS_URL")); v != "" {
+		cfg.RedisURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_REDIS_KEY_PREFIX")); v != "" {
+		cfg.RedisKeyPrefix = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_REDIS_PING_TIMEOUT")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			cfg.RedisPingTimeout = d
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_SESSION_TTL")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			cfg.SessionTTL = d
+		}
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DATA_DIR")); v != "" {
 		cfg.DataDir = v

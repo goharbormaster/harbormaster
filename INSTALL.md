@@ -114,7 +114,7 @@ Notes that apply to both:
 
 ### Sizing
 
-One server instance (sessions and running jobs are in-memory).
+One server instance (running jobs are in-memory; sessions persist in the store).
 Guidance measured with the highload sweep (JSON store; re-runnable
 via `go test -tags highload ./internal/backend/ -run TestHighload`).
 These are automated-test measurements on synthetic data, not
