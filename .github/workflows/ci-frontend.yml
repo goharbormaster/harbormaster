@@ -16,14 +16,8 @@ permissions:
   contents: read
 
 on:
-  # Stack-based: only frontend-react changes run this workflow.
-  # push is limited to long-lived branches so PR branches do not run
-  # twice (push + pull_request on the same commits).
-  push:
-    branches: [main, "release/**"]
-    paths:
-      - "frontend-react/**"
-      - ".github/workflows/ci-frontend.yml"
+  # PR-only: branch pushes do not run CI; tag pushes run the release
+  # workflows.
   pull_request:
     paths:
       - "frontend-react/**"
@@ -33,6 +27,7 @@ jobs:
   frontend:
     name: Frontend (typecheck + build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # NOTE: no job-level defaults.run.working-directory — it would also
     # apply to the pre-checkout SHA-256 init step, whose directory does
     # not exist yet and fails before checkout even runs.
@@ -52,7 +47,18 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend-react/package-lock.json
+      # setup-node caches npm's tarballs; this caches the extracted tree
+      # so a warm run skips `npm ci` entirely. Keyed on the lock file.
+      - name: restore node_modules
+        id: npm-modules
+        uses: actions/cache@v4
+        with:
+          path: frontend-react/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend-react/package-lock.json') }}
+          restore-keys: |
+            node-modules-${{ runner.os }}-
       - name: install
+        if: steps.npm-modules.outputs.cache-hit != 'true'
         working-directory: frontend-react
         run: npm ci --no-audit --no-fund
       - name: typecheck
