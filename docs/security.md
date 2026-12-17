@@ -21,8 +21,10 @@ tries them (token first, then local password, managed users, LDAP):
   bio, edited from the header profile menu) persists in
   `settings.json` (`localUser`) and applies live; username/password
   stay env-only. Login sets an `HttpOnly`, `SameSite=Lax` session
-  cookie (12 h, in-memory; a restart logs everyone out). The login
-  screen is shown when `GET /api/auth/me` returns `401`.
+  cookie (12 h; sessions persist in the selected entity store, or
+  in Redis when `HARBORMASTER_REDIS_URL` is configured, so a restart
+  keeps users signed in). The login screen is shown when
+  `GET /api/auth/me` returns `401`.
 - **Managed users** — database users administered in
   **Settings → Users & Groups** (`/api/users` + `/api/groups`): own
   username/email + bcrypt password (login accepts either identifier,

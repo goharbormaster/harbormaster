@@ -13,6 +13,11 @@ one binary, no agent on managed clusters, no required SaaS/account.
 
 ## Now — next releases
 
+- **Versioned DB migrations** (current release, 1.1.0) — replace the
+  per-store `CREATE TABLE IF NOT EXISTS` startup DDL with one migration
+  runner plus a `schema_migrations` ledger (baseline = today's schema,
+  advisory lock against concurrent starts, forward-only, Postgres and
+  MySQL integration tests).
 - **New plugin fleet for the next release** — seven reference
   plugins built from the drydock/barrelman templates with the usual
   fake-server tests, SHA-256 repos, CI/release workflows, rulesets,

@@ -71,14 +71,24 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
           notes="changelogs/${version}.md"
           if [ ! -f "$notes" ]; then
-            echo "::error::changelog not found: $notes"
+            # release candidates (vX.Y.Z-rc.N) reuse the base changelog
+            notes="changelogs/${base}.md"
+          fi
+          if [ ! -f "$notes" ]; then
+            echo "::error::changelog not found: changelogs/${version}.md or changelogs/${base}.md"
             exit 1
           fi
           # Drop the "# HarborMaster x.y.z" heading and the
           # "**Release date:**" line (the release title carries both).
           grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
+          # Release candidates get a banner on top of the notes.
+          if [[ "$version" == *-* ]]; then
+            { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
+            mv merged-notes.md release-notes.md
+          fi
           # Release title: only major releases (x.0.0) carry the line's
           # codename, taken from the changelog heading
           # ("# HarborMaster x.0.0 — Codename"). Minor/patch releases
@@ -94,6 +104,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: ${{ steps.prepare.outputs.name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           fail_on_unmatched_files: true
           files: dist/*
           body_path: release-notes.md
