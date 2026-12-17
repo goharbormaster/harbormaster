@@ -1,0 +1,60 @@
+name: CI Frontend
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+# Cancel superseded PR runs (new commits on the same PR); branch/tag
+# pushes and publishes are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+on:
+  # Stack-based: only frontend-react changes run this workflow.
+  push:
+    paths:
+      - "frontend-react/**"
+      - ".github/workflows/ci-frontend.yml"
+  pull_request:
+    paths:
+      - "frontend-react/**"
+      - ".github/workflows/ci-frontend.yml"
+
+jobs:
+  frontend:
+    name: Frontend (typecheck + build)
+    runs-on: ubuntu-latest
+    # NOTE: no job-level defaults.run.working-directory — it would also
+    # apply to the pre-checkout SHA-256 init step, whose directory does
+    # not exist yet and fails before checkout even runs.
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - name: install
+        working-directory: frontend-react
+        run: npm ci --no-audit --no-fund
+      - name: typecheck
+        working-directory: frontend-react
+        run: npm run typecheck
+      - name: build
+        working-directory: frontend-react
+        run: npm run build

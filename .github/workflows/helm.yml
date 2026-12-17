@@ -57,6 +57,11 @@ jobs:
             --set config.oidc.clientID=harbormaster \
             --set config.ldap.url=ldaps://ldap.example.com:636 \
             --set config.ldap.baseDN=dc=example,dc=com > /dev/null
+      - name: Render (settings + no persistence)
+        run: |
+          helm template deploy/helm/harbormaster \
+            --set settings.server.logLevel=debug \
+            --set persistence.enabled=false > /dev/null
       - name: Package chart
         run: |
           mkdir -p dist-chart

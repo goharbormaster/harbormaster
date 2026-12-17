@@ -1,0 +1,69 @@
+name: CI Gitleaks
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+# Cancel superseded PR runs (new commits on the same PR); branch/tag
+# pushes and publishes are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+on:
+  # Secret scan runs on any non-docs change (cheap, whole-tree).
+  push:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "docs/**"
+      - "changelogs/**"
+      - "assets/**"
+      - ".all-contributorsrc"
+      - "LICENSE"
+  pull_request:
+    paths-ignore:
+      - "*.md"
+      - "**/*.md"
+      - "docs/**"
+      - "changelogs/**"
+      - "assets/**"
+      - ".all-contributorsrc"
+      - "LICENSE"
+
+jobs:
+  gitleaks:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The gitleaks GitHub Action requires a paid license for org
+      # repos; run the pinned OSS binary directly instead (checksum
+      # verified, filesystem scan — no git-history object-format
+      # assumptions on this SHA-256 repo).
+      - name: Install gitleaks (pinned, checksum-verified)
+        run: |
+          GITLEAKS_VERSION=8.28.0
+          cd /tmp
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "linux_x64.tar.gz$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" > gitleaks.sha256
+          sha256sum -c gitleaks.sha256
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks version
+      - name: Scan working tree for secrets
+        run: /tmp/gitleaks detect --source . --no-git --config .gitleaks.toml --redact
