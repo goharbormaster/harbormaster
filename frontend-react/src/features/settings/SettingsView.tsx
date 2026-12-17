@@ -253,7 +253,7 @@ function GroupSelect({
   ariaLabel: string;
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select value={value} onValueChange={(v) => { if (v !== null) onChange(v); }}>
       <SelectTrigger className="w-full" aria-label={ariaLabel}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
@@ -813,7 +813,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
                         />
                         <span className="text-muted-foreground" aria-hidden="true">→</span>
                         <div className="flex-1">
-                          <Select value={row.local || ""} onValueChange={(v) => update({ local: v })}>
+                          <Select value={row.local || ""} onValueChange={(v) => update({ local: v ?? "" })}>
                             <SelectTrigger className="w-full" aria-label={t("settings.group.mapping.local")}>
                               <SelectValue placeholder={t("settings.group.mapping.pick")} />
                             </SelectTrigger>
