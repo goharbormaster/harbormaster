@@ -53,6 +53,25 @@ see [RELEASES.md](RELEASES.md) and the
 ## Screenshots
 
 <p align="center">
+  <img src="assets/screenshots/demo.gif" alt="HarborMaster UI tour (animated)" width="900">
+</p>
+
+*Animated tour: clusters → apps → monitoring → barrelmen →
+quartermaster → settings → user sessions → about.*
+
+<p align="center">
+  <img src="assets/screenshots/demo-create.gif" alt="HarborMaster cluster creation (animated)" width="900">
+</p>
+
+*Cluster creation process.*
+
+<p align="center">
+  <img src="assets/screenshots/demo-manage.gif" alt="HarborMaster cluster management (animated)" width="900">
+</p>
+
+*App installation process.*
+
+<p align="center">
   <img src="assets/screenshots/clusters.png" alt="HarborMaster clusters view" width="900">
 </p>
 
