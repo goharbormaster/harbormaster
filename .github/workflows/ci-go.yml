@@ -27,7 +27,6 @@ on:
       - "go.sum"
       - "scripts/apps.yaml"
       - "frontend-react/package-lock.json"
-      - ".github/workflows/ci-go.yml"
 
 jobs:
   go:

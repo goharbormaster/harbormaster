@@ -13,11 +13,9 @@ on:
     tags: ["v*"]
     paths:
       - "deploy/helm/**"
-      - ".github/workflows/helm.yml"
   pull_request:
     paths:
       - "deploy/helm/**"
-      - ".github/workflows/helm.yml"
 
 # Cancel superseded PR runs (new commits on the same PR); branch/tag
 # pushes and publishes are never cancelled.

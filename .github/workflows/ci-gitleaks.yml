@@ -29,6 +29,7 @@ on:
       - "assets/**"
       - ".all-contributorsrc"
       - "LICENSE"
+      - ".github/workflows/**"
 
 jobs:
   gitleaks:
