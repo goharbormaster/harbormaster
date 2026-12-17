@@ -48,26 +48,7 @@ func (s *SQLSessionStore) isMySQL() bool {
 }
 
 func (s *SQLSessionStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS hm_sessions (
-		id TEXT PRIMARY KEY,
-		payload JSONB NOT NULL,
-		expiry TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS hm_sessions (
-			id VARCHAR(255) PRIMARY KEY,
-			payload LONGTEXT NOT NULL,
-			expiry TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s hm_sessions schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLSessionStore) placeholder(n int) string {

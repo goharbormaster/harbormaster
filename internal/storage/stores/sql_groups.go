@@ -58,26 +58,7 @@ func (s *SQLGroupStore) groupsTable() string {
 }
 
 func (s *SQLGroupStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS groups (
-		id TEXT PRIMARY KEY,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS ` + "`groups`" + ` (
-			id VARCHAR(255) PRIMARY KEY,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s groups schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLGroupStore) List(parentCtx context.Context) ([]model.UserGroup, error) {
