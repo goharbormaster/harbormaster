@@ -43,6 +43,9 @@ node_modules/
 # Local concept/design notes (not shipped, not committed)
 /concepts/
 
+# Local docker compose dev stand (not shipped, not committed)
+/dev-stand.yaml
+
 # Local audit report (not shipped, not committed)
 /AUDIT.md
 

@@ -107,7 +107,7 @@ cluster with the special kubeconfig value `incluster` (no kubeconfig
 file needed; the pod's ServiceAccount token is used):
 
 ```bash
-TOKEN=...  # bearer token (admin role)
+TOKEN=...  # bearer token (admin group)
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"incluster","kubeconfig":"incluster"}' \
   http://<harbormaster-host>/api/clusters/import

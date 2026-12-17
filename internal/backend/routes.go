@@ -96,7 +96,6 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/auth/tokens", handler: s.handleListTokens},
 		{pattern: "DELETE /api/auth/tokens/{id}", handler: s.handleRevokeToken},
 		// Managed directory (internal users/groups; users:read/write)
-		{pattern: "GET /api/roles", permission: auth.PermUsersRead, handler: s.handleListRoles},
 		{pattern: "GET /api/permissions", permission: auth.PermUsersRead, handler: s.handleListPermissions},
 		{pattern: "GET /api/users", permission: auth.PermUsersRead, handler: s.handleListUsers},
 		{pattern: "POST /api/users", permission: auth.PermUsersWrite, handler: s.handleCreateUser},

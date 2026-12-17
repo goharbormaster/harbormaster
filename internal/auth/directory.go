@@ -113,26 +113,6 @@ type GroupInput struct {
 	Permissions []string
 }
 
-// RoleDef is one role definition for admin UIs (group role pickers).
-type RoleDef struct {
-	Name        string       `json:"name"`
-	Permissions []Permission `json:"permissions"`
-}
-
-// RoleDefinitions returns every defined role (builtin + custom) sorted
-// by name, with permissions expanded to concrete grants.
-func (s *Service) RoleDefinitions() []RoleDef {
-	if s == nil {
-		return []RoleDef{}
-	}
-	out := make([]RoleDef, 0, len(s.roleDefs))
-	for role := range s.roleDefs {
-		out = append(out, RoleDef{Name: string(role), Permissions: s.effectivePermissions([]Role{role})})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return out
-}
-
 func validationErr(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrValidation, fmt.Sprintf(format, args...))
 }
@@ -570,6 +550,17 @@ var builtinGroups = []GroupInput{
 	{Name: "user", Description: "Built-in users (read-only)", Roles: []string{string(RoleViewer)}},
 }
 
+// isBuiltinGroup reports whether name is one of the seeded groups,
+// which are permanent (never deleted).
+func isBuiltinGroup(name string) bool {
+	for _, g := range builtinGroups {
+		if g.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // EnsureBuiltinGroups creates the builtin groups (admin, operator,
 // user) when they do not exist yet. Idempotent: existing groups —
 // including operator-customized ones with the same names — are
@@ -616,10 +607,13 @@ func (s *Service) UpdateGroup(ctx context.Context, name string, in GroupInput) (
 }
 
 // DeleteGroup removes a group and strips it from every member's
-// membership list.
+// membership list. Builtin groups (admin/operator/user) are permanent.
 func (s *Service) DeleteGroup(ctx context.Context, name string) error {
 	if s == nil || s.groupStore == nil {
 		return fmt.Errorf("%w: %q", storage.ErrGroupNotFound, name)
+	}
+	if isBuiltinGroup(name) {
+		return fmt.Errorf("%w: builtin group %q cannot be deleted", ErrValidation, name)
 	}
 	if _, err := s.groupStore.GetByID(ctx, name); err != nil {
 		return err
@@ -751,13 +745,14 @@ func (s *Service) identityForManagedUser(ctx context.Context, u model.UserAccoun
 			}
 		}
 	}
-	for _, name := range u.Groups {
-		for _, r := range s.groupRoles[name] {
+	if len(u.Groups) > 0 && len(roles) == 0 && len(directPerms) == 0 && strings.TrimSpace(s.defaultGroup) != "" {
+		fallbackRoles, fallbackDirect := s.groupGrants(ctx, []string{s.defaultGroup})
+		for _, r := range fallbackRoles {
 			add(r)
 		}
-	}
-	if len(u.Groups) > 0 && len(roles) == 0 && len(directPerms) == 0 && s.defaultRole != "" {
-		add(s.defaultRole)
+		for _, p := range fallbackDirect {
+			directPerms[p] = true
+		}
 	}
 	direct := make([]Permission, 0, len(directPerms))
 	for p := range directPerms {

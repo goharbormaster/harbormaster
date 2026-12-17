@@ -40,11 +40,11 @@ authoritative for every store — restart with the new
 | `HARBORMASTER_JOBS_RETENTION_DAYS` | Job-history retention in days (older records pruned; also in Settings → Server & Logging); `0` = unlimited | `30` |
 | `HARBORMASTER_STORE_SQL_CONN_MAX_LIFETIME` / `_PING_TIMEOUT` / `_QUERY_TIMEOUT` | SQL connection max lifetime / startup ping / per-query timeouts (Go durations) | `30m` / `10s` / `15s` |
 | `HARBORMASTER_LOG_LEVEL` | `debug\|info\|warn\|error` | `info` |
-| `HARBORMASTER_TOKEN` | Bearer token for API/CLI (role: `HARBORMASTER_TOKEN_ROLE`) | — |
+| `HARBORMASTER_TOKEN` | Bearer token for API/CLI (group: `HARBORMASTER_TOKEN_GROUP`) | — |
 | `HARBORMASTER_AUTH_USERNAME` / `_PASSWORD` | Local Web UI login (env-only, never persisted) | — |
 | `HARBORMASTER_AUTH_EMAIL` | Email alias for the local login identifier | — |
 | `HARBORMASTER_OIDC_ISSUER_URL` / `_CLIENT_ID` / `_CLIENT_SECRET` | External OIDC (discovery-based) | — |
-| `HARBORMASTER_OIDC_REDIRECT_URL` / `_SCOPES` / `_GROUPS_CLAIM` / `_USERNAME_CLAIM` / `_PROMPT` / `_REQUIRE_MAPPED_ROLE` | OIDC tuning | derived redirect, `openid profile email`, `groups`, `preferred_username`; prompt unset, require-mapped-role `false` |
+| `HARBORMASTER_OIDC_REDIRECT_URL` / `_SCOPES` / `_GROUPS_CLAIM` / `_USERNAME_CLAIM` / `_PROMPT` / `_REQUIRE_MAPPED_ROLE` | OIDC tuning | derived redirect, `openid profile email`, `groups`, `preferred_username`; prompt unset, require-mapped-group `false` |
 | `HARBORMASTER_LDAP_URL` | `ldap://`/`ldaps://` URL(s), comma-separated failover | — |
 | `HARBORMASTER_LDAP_BASE_DN` | User search base | — |
 | `HARBORMASTER_LDAP_BIND_DN` / `_BIND_PASSWORD` | Optional service account for searches | anonymous |
@@ -52,9 +52,8 @@ authoritative for every store — restart with the new
 | `HARBORMASTER_LDAP_USERNAME_ATTR` / `_EMAIL_ATTR` / `_GROUP_ATTR` | Entry attributes for username/email/groups | `uid` / `mail` / `memberOf` |
 | `HARBORMASTER_LDAP_GROUP_BASE_DN` / `_GROUP_FILTER` / `_GROUP_NAME_ATTR` | Optional group-object search (`%s` = user DN) | disabled / `(member=%s)` when enabled / `cn` |
 | `HARBORMASTER_LDAP_USE_STARTTLS` / `_INSECURE_SKIP_VERIFY` / `_REQUIRE_MAPPED_ROLE` | TLS upgrade / skip verify (lab) / deny unmapped | `false` |
-| `HARBORMASTER_ADMIN_GROUPS` / `_OPERATOR_GROUPS` / `_VIEWER_GROUPS` | Group → builtin role convenience lists (OIDC/LDAP) | — |
-| `HARBORMASTER_GROUP_ROLES_JSON` / `HARBORMASTER_ROLES_JSON` | Full group→roles / custom role→permissions JSON | — |
-| `HARBORMASTER_DEFAULT_ROLE` / `HARBORMASTER_TOKEN_ROLE` | Fallback role / token role | — / `admin` |
+| `HARBORMASTER_GROUP_MAPPINGS_JSON` / `HARBORMASTER_ROLES_JSON` | External group → managed group mapping (JSON list of `{"external":"…","local":"…"}` objects using OIDC groups-claim values or LDAP group names) / custom permission-preset JSON. Mapped users inherit the local group's permissions. Group mappings are also editable in Settings → Authentication & Groups | — |
+| `HARBORMASTER_DEFAULT_GROUP` / `HARBORMASTER_TOKEN_GROUP` | Fallback group for unmapped OIDC/LDAP users / group granted to the static bearer token (the group must hold `api:access`) | `user` / `admin` |
 | `HARBORMASTER_SSH_INSECURE_HOSTKEY` | Server-wide default: skip SSH host-key verification (lab; startup-only; clusters can override per-cluster in Cluster Settings) | `false` |
 | `HARBORMASTER_SSH_KNOWN_HOSTS` | `known_hosts` file for SSH host-key verification (TOFU) | `~/.ssh/known_hosts` |
 | `HARBORMASTER_UPDATE_CHECK_INTERVAL_MINUTES` | GitHub release-check cadence; only `0` (off), `30`, `60` are valid | `30` |
@@ -99,9 +98,9 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
 |---|---|---|
 | `server` | `addr` *(restart)*, `logLevel` | addr: restart; log: live |
 | `storage` | `storeDSN` *(restart)*, `jobsRetentionDays` | DSN: restart; retention: live |
-| `auth` | `tokenRole`, `defaultRole`, `adminGroups`, `operatorGroups`, `viewerGroups`, `groupRolesJSON`, `rolesJSON` | live (auth rebuilt, sessions carried over) |
-| `oidc` | issuer, client ID/**secret (write-only)**, redirect, scopes, groups/username claims, prompt, require-mapped-role | live (discovery validated before save) |
-| `ldap` | URL(s), bind DN/**password (write-only)**, base DN, filters, attributes, StartTLS, skip-verify, require-mapped-role | live (reachability checked before save) |
+| `auth` | `tokenGroup`, `defaultGroup`, `groupMappings` (`[{external, local}]`), `rolesJSON` | live (auth rebuilt, sessions carried over) |
+| `oidc` | issuer, client ID/**secret (write-only)**, redirect, scopes, groups/username claims, prompt, require-mapped-group | live (discovery validated before save) |
+| `ldap` | URL(s), bind DN/**password (write-only)**, base DN, filters, attributes, StartTLS, skip-verify, require-mapped-group | live (reachability checked before save) |
 | `updates` | `checkIntervalMinutes` (GitHub release-check cadence) | live |
 | `pluto` | `binPath`, `allowDownload` (Pluto binary for Update-tab scans; see [updates.md](updates.md)) | live |
 | `trivy` | `binPath`, `allowDownload` (Trivy binary for vulnerability scans; see [vulnerabilities.md](vulnerabilities.md)) | live |
@@ -141,23 +140,26 @@ data directory (see [ha.md](ha.md)).
 ## Settings UI tabs
 
 - **Server & Logging** — listen address, log level, store DSN,
-  job-history retention days, and a CLI connection card with a
-  ready-made `harbormaster config set-context` snippet for this
-  server (see [cli.md](cli.md#connecting-contexts---server--token)).
-- **Authentication & Roles** — token/default roles, group→role lists
-  and JSON overrides, custom roles.
+  job-history retention days, the Prometheus exporter toggle for
+  `GET /metrics`, and a CLI connection card with a ready-made
+  `harbormaster config set-context` snippet for this server (see
+  [cli.md](cli.md#connecting-contexts---server--token)).
+- **Authentication & Groups** — bearer token group, default group for
+  unmapped users, OIDC/LDAP → local group mapping.
+  Connection guides: [auth.md](auth.md).
 - **OIDC Provider (SSO)** — provider presets (Keycloak, Authentik,
   Dex, Zitadel, Google), issuer/client, claims, redirect URI.
 - **LDAP (Directory)** — see screenshot above; URL(s), bind account,
   user/group filters and attributes, StartTLS/skip-verify toggles.
-- **Users & Groups** — managed (database) users and groups: create/
+- **Users & Groups** — managed (database) users and groups as
+  multi-select tables (bulk remove with a confirmation): create/
   edit/disable/delete users, assign group memberships and direct
   per-permission grants (grouped checklist, `*` = full access; legacy
-  stored roles remain honored), reset passwords, and inspect/revoke
+  stored grants remain honored), reset passwords, and inspect/revoke
   each user's personal API tokens. The builtin groups `admin`,
   `operator`, and `user` are seeded at startup when missing (never
   overwritten). Visible with `users:read`; changes need `users:write`
-  (grantable to any role; applied immediately, no Save button).
+  (grantable to any group; applied immediately, no Save button).
 - **Repositories** — Helm repository URL overrides, image registry
   mirror, default kube-vip image.
 - **Drydocks** — installed drydocks plus their dynamically rendered
@@ -179,8 +181,9 @@ data directory (see [ha.md](ha.md)).
   scanner used by the cluster Vulnerabilities tab (applies live;
   download requires `drydocks:manage`; see
   [vulnerabilities.md](vulnerabilities.md#trivy-binary-provisioning)).
-- **Metrics** — Prometheus exporter toggle for `GET /metrics`
-  (off by default, applies live). When enabled it serves Prometheus
+- **Metrics** (toggle in Server & Logging) — Prometheus exporter for
+  `GET /metrics` (off by default, applies live). When enabled it serves
+  Prometheus
   text exposition: build info, uptime and Go/process runtime
   stats (goroutines, heap, GC), cluster counts by status/platform/
   domain, per-cluster info/nodes (by role and VM/bare-metal

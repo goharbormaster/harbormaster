@@ -66,7 +66,7 @@ func TestConsoleRequiredPermission(t *testing.T) {
 
 // Permission pre-checks run before any spawn, so they are safe to
 // test under `go test`: a viewer-token identity (clusters:read only,
-// via the test server's HARBORMASTER_TOKEN role) must be refused for
+// via the test server's HARBORMASTER_TOKEN group) must be refused for
 // destructive subcommands with 403 naming the required permission.
 func TestConsoleExecPermissionRejected(t *testing.T) {
 	_, handler, _ := newSettingsServer(t)

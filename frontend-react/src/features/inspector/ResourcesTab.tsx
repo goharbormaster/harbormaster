@@ -703,9 +703,9 @@ export function ResourcesTab({
           </div>
         ) : null}
 
-        <div className="max-h-[560px] overflow-auto rounded-lg border">
+        <div className="max-h-[560px] overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible">
           <Table>
-            <TableHeader className="sticky top-0 z-10 bg-card">
+            <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
               <TableRow>
                 <TableHead>{sortHeader(t("inspector.name"), "name")}</TableHead>
                 {allKinds ? <TableHead>{t("inspector.kind")}</TableHead> : null}

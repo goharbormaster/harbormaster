@@ -90,7 +90,6 @@ export function ProfileDialog({
     [t("jobs.provider"), me?.provider || ""],
     [t("jobs.subject"), me?.subject || ""],
     [t("jobs.groups"), me?.groups?.length ? me.groups.join(", ") : ""],
-    [t("ui.roles"), me?.roles?.length ? me.roles.join(", ") : ""],
     [t("jobs.permissions"), me?.permissions?.length ? me.permissions.join(", ") : ""],
   ];
 

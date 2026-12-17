@@ -14,7 +14,7 @@ func putMetricsEnabled(t *testing.T, handler http.Handler, cookies []*http.Cooki
 	payload := settings.Settings{
 		Version: 1,
 		Server:  settings.ServerSettings{Addr: "127.0.0.1:19090", LogLevel: "info"},
-		Auth:    settings.AuthSettings{TokenRole: "admin"},
+		Auth:    settings.AuthSettings{TokenGroup: "admin"},
 		Metrics: settings.MetricsSettings{Enabled: enabled},
 	}
 	body, _ := json.Marshal(payload)

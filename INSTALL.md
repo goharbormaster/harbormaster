@@ -267,7 +267,7 @@ the host cluster with kubeconfig value `incluster` (pod ServiceAccount
 token; no file needed):
 
 ```bash
-TOKEN=...  # bearer token with clusters:create (default token role: admin)
+TOKEN=...  # bearer token with clusters:create (default token group: admin)
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"incluster","kubeconfig":"incluster"}' \
   http://<harbormaster-host>/api/clusters/import

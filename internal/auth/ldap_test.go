@@ -235,11 +235,13 @@ func TestLDAPGroupNamesFromDNs(t *testing.T) {
 
 func TestNewLDAPIdentityRoles(t *testing.T) {
 	svc, err := New(config.Config{
-		DataDir:      t.TempDir(),
-		AdminGroups:  []string{"hm-admins"},
-		ViewerGroups: []string{"hm-viewers"},
-		LDAPURL:      "ldap://127.0.0.1:389",
-		LDAPBaseDN:   "dc=example,dc=com",
+		DataDir: t.TempDir(),
+		GroupMappings: []config.GroupMapping{
+			{External: "hm-admins", Local: "hm-admins"},
+			{External: "hm-viewers", Local: "hm-viewers"},
+		},
+		LDAPURL:    "ldap://127.0.0.1:389",
+		LDAPBaseDN: "dc=example,dc=com",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +249,12 @@ func TestNewLDAPIdentityRoles(t *testing.T) {
 	if !svc.LDAPEnabled() {
 		t.Fatal("service should report LDAP enabled")
 	}
-	id := svc.NewLDAPIdentity(testUserDN, "jdoe", "jdoe@example.com", []string{"hm-admins", "hm-viewers"}, "John Doe", "John", "Doe", "Engineer")
+	for name, role := range map[string]string{"hm-admins": "admin", "hm-viewers": "viewer"} {
+		if _, err := svc.CreateGroup(context.Background(), GroupInput{Name: name, Roles: []string{role}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := svc.NewLDAPIdentity(context.Background(), testUserDN, "jdoe", "jdoe@example.com", []string{"hm-admins", "hm-viewers"}, "John Doe", "John", "Doe", "Engineer")
 	if id.Provider != "ldap" || id.Subject != "ldap:"+testUserDN {
 		t.Errorf("identity = %+v", id)
 	}
@@ -257,7 +264,7 @@ func TestNewLDAPIdentityRoles(t *testing.T) {
 	if !id.HasPermission(PermSettingsWrite) || !id.HasPermission(PermClustersRead) {
 		t.Errorf("admin+viewer identity permissions = %v", id.Permissions)
 	}
-	unmapped := svc.NewLDAPIdentity(testUserDN, "jdoe", "", []string{"randoms"}, "", "", "", "")
+	unmapped := svc.NewLDAPIdentity(context.Background(), testUserDN, "jdoe", "", []string{"randoms"}, "", "", "", "")
 	if len(unmapped.Roles) != 0 {
 		t.Errorf("unmapped groups should yield no roles (no default configured), got %v", unmapped.Roles)
 	}

@@ -49,11 +49,11 @@ spec:
               value: {{ .Values.config.logLevel | quote }}
             - name: HARBORMASTER_STORE
               value: {{ .Values.config.storeDSN | default (printf "%s/harbormaster.db" .Values.config.dataDir) | quote }}
-            - name: HARBORMASTER_TOKEN_ROLE
-              value: {{ .Values.config.tokenRole | quote }}
-            {{- if .Values.config.defaultRole }}
-            - name: HARBORMASTER_DEFAULT_ROLE
-              value: {{ .Values.config.defaultRole | quote }}
+            - name: HARBORMASTER_TOKEN_GROUP
+              value: {{ .Values.config.tokenGroup | quote }}
+            {{- if .Values.config.defaultGroup }}
+            - name: HARBORMASTER_DEFAULT_GROUP
+              value: {{ .Values.config.defaultGroup | quote }}
             {{- end }}
             {{- if not .Values.config.insecureSSHHostKey }}
             # SSH host-key verification fails closed without a
@@ -65,21 +65,9 @@ spec:
             - name: HARBORMASTER_SSH_INSECURE_HOSTKEY
               value: "true"
             {{- end }}
-            {{- with .Values.config.adminGroups }}
-            - name: HARBORMASTER_ADMIN_GROUPS
-              value: {{ join "," . | quote }}
-            {{- end }}
-            {{- with .Values.config.operatorGroups }}
-            - name: HARBORMASTER_OPERATOR_GROUPS
-              value: {{ join "," . | quote }}
-            {{- end }}
-            {{- with .Values.config.viewerGroups }}
-            - name: HARBORMASTER_VIEWER_GROUPS
-              value: {{ join "," . | quote }}
-            {{- end }}
-            {{- if .Values.config.groupRolesJSON }}
-            - name: HARBORMASTER_GROUP_ROLES_JSON
-              value: {{ .Values.config.groupRolesJSON | quote }}
+            {{- if .Values.config.groupMappingsJSON }}
+            - name: HARBORMASTER_GROUP_MAPPINGS_JSON
+              value: {{ .Values.config.groupMappingsJSON | quote }}
             {{- end }}
             {{- if .Values.config.rolesJSON }}
             - name: HARBORMASTER_ROLES_JSON

@@ -36,6 +36,12 @@ func (s *Server) requireAuth(rt route, next http.HandlerFunc) http.HandlerFunc {
 			writeAuthError(w, http.StatusUnauthorized, "authentication required")
 			return
 		}
+		// The static bearer token only works for groups that hold
+		// api:access; the default admin group has it via "*".
+		if identity.Provider == "token" && !identity.HasPermission(auth.PermAPIAccess) {
+			writeAuthError(w, http.StatusForbidden, fmt.Sprintf("forbidden: requires permission %q", auth.PermAPIAccess))
+			return
+		}
 		if rt.permission != "" && !identity.HasPermission(rt.permission) {
 			writeAuthError(w, http.StatusForbidden, fmt.Sprintf("forbidden: requires permission %q", rt.permission))
 			return
@@ -61,7 +67,7 @@ func (s *Server) authenticate(r *http.Request) (*auth.Identity, bool) {
 	}
 	if token, ok := bearerToken(r); ok {
 		if svc.VerifyToken(token) {
-			return svc.TokenIdentity(), true
+			return svc.TokenIdentity(r.Context()), true
 		}
 		if identity, ok := svc.IdentityForToken(r.Context(), token); ok {
 			return identity, true
@@ -258,7 +264,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	case strings.TrimSpace(req.Token) != "":
 		// Static env token first, then per-user personal tokens.
 		if svc.VerifyToken(req.Token) {
-			identity = svc.TokenIdentity()
+			identity = svc.TokenIdentity(r.Context())
+			if !identity.HasPermission(auth.PermAPIAccess) {
+				recordFail("token", "token group lacks api:access")
+				writeAuthError(w, http.StatusForbidden, fmt.Sprintf("the bearer token group lacks the %q permission", auth.PermAPIAccess))
+				return
+			}
 		} else if personal, ok := svc.IdentityForToken(r.Context(), req.Token); ok {
 			identity = personal
 		} else {

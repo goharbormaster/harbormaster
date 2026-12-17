@@ -71,13 +71,10 @@ type SessionsSettings struct {
 }
 
 type AuthSettings struct {
-	TokenRole      string   `json:"tokenRole"`
-	DefaultRole    string   `json:"defaultRole"`
-	AdminGroups    []string `json:"adminGroups"`
-	OperatorGroups []string `json:"operatorGroups"`
-	ViewerGroups   []string `json:"viewerGroups"`
-	GroupRolesJSON string   `json:"groupRolesJSON"`
-	RolesJSON      string   `json:"rolesJSON"`
+	TokenGroup    string                `json:"tokenGroup"`
+	DefaultGroup  string                `json:"defaultGroup"`
+	GroupMappings []config.GroupMapping `json:"groupMappings"`
+	RolesJSON     string                `json:"rolesJSON"`
 }
 
 type OIDCSettings struct {
@@ -281,7 +278,7 @@ func Default() Settings {
 			ScaleUpUtilizationPercent:   model.DefaultAutoscalerScaleUpUtilPercent,
 			ScaleDownUtilizationPercent: model.DefaultAutoscalerScaleDownUtilPercent,
 		},
-		Auth: AuthSettings{TokenRole: "admin"},
+		Auth: AuthSettings{TokenGroup: "admin", DefaultGroup: "user"},
 		OIDC: OIDCSettings{
 			Scopes:        []string{"openid", "profile", "email"},
 			GroupsClaim:   "groups",
@@ -310,12 +307,9 @@ func FromConfig(cfg config.Config) Settings {
 	st.Sessions.RedisPingTimeoutSeconds = int(cfg.RedisPingTimeout.Seconds())
 	retention := cfg.JobsRetentionDays
 	st.Storage.JobsRetentionDays = &retention
-	st.Auth.TokenRole = cfg.TokenRole
-	st.Auth.DefaultRole = cfg.DefaultRole
-	st.Auth.AdminGroups = append([]string(nil), cfg.AdminGroups...)
-	st.Auth.OperatorGroups = append([]string(nil), cfg.OperatorGroups...)
-	st.Auth.ViewerGroups = append([]string(nil), cfg.ViewerGroups...)
-	st.Auth.GroupRolesJSON = cfg.GroupRolesJSON
+	st.Auth.TokenGroup = cfg.TokenGroup
+	st.Auth.DefaultGroup = cfg.DefaultGroup
+	st.Auth.GroupMappings = append([]config.GroupMapping(nil), cfg.GroupMappings...)
 	st.Auth.RolesJSON = cfg.RolesJSON
 	st.OIDC.IssuerURL = cfg.OIDCIssuerURL
 	st.OIDC.ClientID = cfg.OIDCClientID
@@ -673,23 +667,15 @@ func (s Settings) ApplyLogLevel(cfg *config.Config) {
 
 // ApplyAuth overrides RBAC mapping fields when set.
 func (s Settings) ApplyAuth(cfg *config.Config) {
-	if strings.TrimSpace(s.Auth.TokenRole) != "" {
-		cfg.TokenRole = s.Auth.TokenRole
+	if strings.TrimSpace(s.Auth.TokenGroup) != "" {
+		cfg.TokenGroup = s.Auth.TokenGroup
 	}
-	if strings.TrimSpace(s.Auth.DefaultRole) != "" {
-		cfg.DefaultRole = s.Auth.DefaultRole
+	if strings.TrimSpace(s.Auth.DefaultGroup) != "" {
+		cfg.DefaultGroup = s.Auth.DefaultGroup
 	}
-	if len(s.Auth.AdminGroups) > 0 {
-		cfg.AdminGroups = s.Auth.AdminGroups
-	}
-	if len(s.Auth.OperatorGroups) > 0 {
-		cfg.OperatorGroups = s.Auth.OperatorGroups
-	}
-	if len(s.Auth.ViewerGroups) > 0 {
-		cfg.ViewerGroups = s.Auth.ViewerGroups
-	}
-	if strings.TrimSpace(s.Auth.GroupRolesJSON) != "" {
-		cfg.GroupRolesJSON = s.Auth.GroupRolesJSON
+	// nil = field absent (keep env config); [] clears the mappings.
+	if s.Auth.GroupMappings != nil {
+		cfg.GroupMappings = s.Auth.GroupMappings
 	}
 	if strings.TrimSpace(s.Auth.RolesJSON) != "" {
 		cfg.RolesJSON = s.Auth.RolesJSON

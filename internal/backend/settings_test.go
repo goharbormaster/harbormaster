@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/config"
 	"github.com/goharbormaster/harbormaster/internal/settings"
 )
@@ -22,10 +24,23 @@ func newSettingsServer(t *testing.T) (*Server, http.Handler, string) {
 		AuthUsername: "admin",
 		AuthPassword: "s3cret",
 		AuthToken:    "viewer-token",
-		TokenRole:    "viewer",
+		TokenGroup:   "user",
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The static token is used by these tests as a viewer; it needs
+	// api:access on its group, and the live-settings test switches the
+	// token to the operator group.
+	for _, g := range []struct {
+		name string
+		role string
+	}{{"user", "viewer"}, {"operator", "operator"}} {
+		if _, err := srv.auth.UpdateGroup(context.Background(), g.name, auth.GroupInput{
+			Roles: []string{g.role}, Permissions: []string{string(auth.PermAPIAccess)},
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	return srv, srv.Handler(), dataDir
@@ -48,7 +63,7 @@ func TestSettingsPutLocalUserProfile(t *testing.T) {
 	payload := settings.Settings{
 		Version: 1,
 		Server:  settings.ServerSettings{Addr: "127.0.0.1:19090", LogLevel: "info"},
-		Auth:    settings.AuthSettings{TokenRole: "admin"},
+		Auth:    settings.AuthSettings{TokenGroup: "admin"},
 		LocalUser: settings.LocalUserSettings{
 			FirstName: "Ada", LastName: "Lovelace", DisplayName: "Ada L.",
 			Email: "ada@example.com", Title: "Platform Engineer", Bio: "First programmer.",
@@ -96,7 +111,7 @@ func TestSettingsPutRejectsUnreachableLDAP(t *testing.T) {
 	payload := settings.Settings{
 		Version: 1,
 		Server:  settings.ServerSettings{Addr: "127.0.0.1:19090", LogLevel: "info"},
-		Auth:    settings.AuthSettings{TokenRole: "admin"},
+		Auth:    settings.AuthSettings{TokenGroup: "admin"},
 		LDAP: settings.LDAPSettings{
 			URL:          "ldap://127.0.0.1:1", // closed port
 			BaseDN:       "dc=example,dc=com",
@@ -140,8 +155,8 @@ func TestSettingsPutAppliesLiveAndPersistsRedacted(t *testing.T) {
 		Version: 1,
 		Server:  settings.ServerSettings{Addr: "127.0.0.1:19090", LogLevel: "debug"},
 		Auth: settings.AuthSettings{
-			TokenRole:   "operator",
-			AdminGroups: []string{"root-team"},
+			TokenGroup:    "operator",
+			GroupMappings: []config.GroupMapping{{External: "kc-root", Local: "admin"}},
 		},
 		OIDC: settings.OIDCSettings{
 			IssuerURL: idp.URL, ClientID: "km-web", ClientSecret: "sekret",
@@ -178,7 +193,7 @@ func TestSettingsPutAppliesLiveAndPersistsRedacted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "sekret") || !strings.Contains(string(raw), "root-team") {
+	if !strings.Contains(string(raw), "sekret") || !strings.Contains(string(raw), "kc-root") {
 		t.Errorf("persisted settings.json unexpected: %s", raw)
 	}
 	if !strings.Contains(string(raw), "harbor.local/proxy") || !strings.Contains(string(raw), "v0.9.0") {

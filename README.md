@@ -200,7 +200,7 @@ with live logs.
 - Local users and tokens, OIDC SSO, native LDAP/LDAPS sign-in (plus
   an optional bundled Dex OIDC provider via Helm), per-cluster
   webhook authentication with short-lived kubeconfigs, and one RBAC
-  model (roles → groups → permissions) enforced by the API and
+  model (groups → permissions) enforced by the API and
   mirrored in the UI.
 - **In-browser console + Prometheus exporter**: hover the bottom
   edge for a terminal that runs `harbormaster` commands with your

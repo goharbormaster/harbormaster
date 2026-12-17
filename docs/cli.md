@@ -61,7 +61,7 @@ parentheses):
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
 | `--server` | `HARBORMASTER_SERVER` | current context, else `http://127.0.0.1:8080` | API base URL |
-| `--token` | `HARBORMASTER_TOKEN` | current context | Bearer token (the server assigns its role via `HARBORMASTER_TOKEN_ROLE`, default `admin`) |
+| `--token` | `HARBORMASTER_TOKEN` | current context | Bearer token (the server assigns its group via `HARBORMASTER_TOKEN_GROUP`, default `admin`; that group must hold `api:access`) |
 
 Commands run with the caller's permissions — the server enforces
 RBAC per route (see [security.md](security.md)); e.g. `cluster list`
@@ -123,8 +123,8 @@ harbormaster serve [flags]
 | `--oidc-issuer-url` | `HARBORMASTER_OIDC_ISSUER_URL` | — | External OIDC issuer (SSO login) |
 | `--oidc-client-id` | `HARBORMASTER_OIDC_CLIENT_ID` | — | OIDC client ID (secret via env only: `HARBORMASTER_OIDC_CLIENT_SECRET`) |
 | `--oidc-redirect-url` | `HARBORMASTER_OIDC_REDIRECT_URL` | `<scheme>://<host>/auth/callback` | OIDC redirect override |
-| `--default-role` | `HARBORMASTER_DEFAULT_ROLE` | — | Role for authenticated users without a mapped group |
-| `--token-role` | `HARBORMASTER_TOKEN_ROLE` | `admin` | Role granted to the bearer token |
+| `--default-group` | `HARBORMASTER_DEFAULT_GROUP` | `user` | Group for authenticated users without a mapped group |
+| `--token-group` | `HARBORMASTER_TOKEN_GROUP` | `admin` | Group granted to the bearer token |
 
 Notes:
 

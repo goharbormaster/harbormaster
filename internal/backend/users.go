@@ -13,7 +13,6 @@ import (
 
 // Managed-directory administration (see auth/directory.go):
 //
-//	GET    /api/roles                     role names + concrete permissions (for pickers)
 //	GET    /api/users                     list managed users (never password hashes)
 //	POST   /api/users                     create user {username,email,password,profile…,groups,disabled}
 //	PUT    /api/users/{id}                update user (empty password = keep current)
@@ -134,15 +133,6 @@ func (s *Server) handleListPermissions(w http.ResponseWriter, r *http.Request) {
 		perms = append(perms, string(p))
 	}
 	writeSettingsJSON(w, http.StatusOK, map[string]any{"permissions": perms})
-}
-
-func (s *Server) handleListRoles(w http.ResponseWriter, r *http.Request) {
-	svc := s.authService()
-	if svc == nil {
-		writeAuthError(w, http.StatusInternalServerError, "auth unavailable")
-		return
-	}
-	writeSettingsJSON(w, http.StatusOK, map[string]any{"roles": svc.RoleDefinitions()})
 }
 
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {

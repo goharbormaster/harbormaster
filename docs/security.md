@@ -29,26 +29,28 @@ tries them (token first, then local password, managed users, LDAP):
   **Settings → Users & Groups** (`/api/users` + `/api/groups`): own
   username/email + bcrypt password (login accepts either identifier,
   passwords ≥ 8 characters), profile fields, optional *disabled* flag,
-  group memberships. Groups carry direct per-permission grants
-  (`*` = full access) and/or stored roles, plus any roles their name
-  maps to via the RBAC group→role mapping below. Administration needs
-  `users:read` / `users:write` (grantable to any custom role; admin
-  holds both via `*`, the operator/viewer presets do not). Users,
+  group memberships. Groups carry per-permission grants
+  (`*` = full access); the builtin groups also ship with preset
+  permission bundles. Administration needs
+  `users:read` / `users:write` (grantable to any group; the `admin`
+  group holds both via `*`, the operator/user presets do not). Users,
   groups and tokens share the cluster store backend (`users`/`groups`/
   `api_tokens` tables, or `users.json`/`groups.json`/`api-tokens.json`
   files). A managed user edits their own display profile via
   `PUT /api/auth/me`; username, password, groups and the disabled flag
   stay administrator-controlled. Deleting a user revokes their tokens;
   deleting a group strips its memberships. Sessions keep the
-  groups/roles from login time (permissions are re-expanded from
-  current role definitions), while personal tokens re-resolve from the
+  groups from login time (permissions are re-expanded from
+  current group definitions), while personal tokens re-resolve from the
   user record on every use — disabling an account or removing a group
   kills token access immediately.
 - **Bearer token** — `HARBORMASTER_TOKEN` for the CLI/API client
   (`--token` flag or env), compared by SHA-256 hash in constant time.
   It can also be exchanged for a session via
-  `POST /api/auth/login {"token": "..."}`. Its role is
-  `HARBORMASTER_TOKEN_ROLE` (default `admin`).
+  `POST /api/auth/login {"token": "..."}`. Its group is
+  `HARBORMASTER_TOKEN_GROUP` (default `admin`); the group must hold the
+  `api:access` permission, so a non-admin group can be allowed to use
+  the token without being granted everything.
 - **Personal API tokens (PATs)** — per-user bearer credentials minted
   via `POST /api/auth/tokens` (API; the current React UI has no
   self-service mint form — admins can inspect/revoke a managed user's
@@ -58,7 +60,7 @@ tries them (token first, then local password, managed users, LDAP):
   separate from `settings.json`), revocable anytime, max 20 active per
   user. Managed-user tokens link to the user record (`userId`) and
   re-resolve identity from it (including the disabled flag); other
-  tokens re-resolve roles from the group snapshot taken at mint time.
+  tokens re-resolve permissions from the group snapshot taken at mint time.
   A PAT authenticates as its minting identity and can be exchanged for
   a session via `POST /api/auth/login {"token": "..."}`. Present it as
   `Authorization: Bearer <token>` or the CLI `--token` flag.
@@ -74,8 +76,8 @@ tries them (token first, then local password, managed users, LDAP):
   `HARBORMASTER_OIDC_GROUPS_CLAIM` (default `groups`),
   `HARBORMASTER_OIDC_PROMPT` (e.g. `select_account`),
   `HARBORMASTER_OIDC_USERNAME_CLAIM` (default `preferred_username`), and
-  `HARBORMASTER_OIDC_REQUIRE_MAPPED_ROLE=true` to deny logins that
-  resolve to no role (neither mapped nor default). The Settings OIDC
+  `HARBORMASTER_OIDC_REQUIRE_MAPPED_ROLE=true` to deny logins whose
+  groups map to no local group (and no default group). The Settings OIDC
   tab has per-provider presets with registration guidance, and the
   login page shows an SSO button when OIDC is on
   (`GET /api/auth/providers` is public). ID tokens are verified against
@@ -98,9 +100,9 @@ tries them (token first, then local password, managed users, LDAP):
   `HARBORMASTER_LDAP_BASE_DN`, optional service account
   `HARBORMASTER_LDAP_BIND_DN`/`_BIND_PASSWORD` (anonymous search when
   unset), `HARBORMASTER_LDAP_USE_STARTTLS=true`, and
-  `HARBORMASTER_LDAP_REQUIRE_MAPPED_ROLE=true` to deny logins resolving
-  to no role. Group values may be DNs or plain names — both the full
-  DN and its CN (e.g. `hm-admins`) feed the group→role mapping. The
+  `HARBORMASTER_LDAP_REQUIRE_MAPPED_ROLE=true` to deny logins whose
+  groups map to no local group. Group values may be DNs or plain names —
+  both the full DN and its CN (e.g. `hm-admins`) feed the group mapping. The
   Settings LDAP tab manages the same fields and checks reachability
   before saving. An empty password never reaches the directory (some
   servers treat it as an anonymous bind).
@@ -125,7 +127,7 @@ per-cluster webhook secret — see below), `GET /healthz`, the static UI
 shell (`/`, `/cluster`, `/login`, `/v2/`, `/assets/`, favicons),
 `GET /api/themes`, `GET /api/i18n/languages`, `GET /js/i18n/`, and
 `GET /themes/{folder}/theme.css`. Swagger UI and `/swagger/doc.json`
-require an authenticated identity (any role; no specific permission).
+require an authenticated identity (any group; no specific permission).
 Barrelman management additionally requires `barrelmen:read`
 (list/info/fields), `barrelmen:write` (scope config/test), or
 `barrelmen:manage` (install/remove plugin binaries — executing
@@ -172,20 +174,19 @@ header, and presents the user token (cluster JWT or PAT) in the
 request body; any failure answers `authenticated: false` with HTTP 200
 per the TokenReview protocol.
 
-## Authorization: groups, roles, permissions (RBAC)
+## Authorization: groups and permissions (RBAC)
 
 Authentication answers *who*; RBAC answers *what*. Every protected
 route declares a **permission**; insufficient permission yields `403`
 (unauthenticated yields `401`). `GET /api/auth/me` returns the caller's
-provider, groups, roles and concrete permissions. The canonical list
+provider, groups and concrete permissions. The canonical list
 lives in `internal/auth/rbac.go` (`AllPermissions`); `GET /api/permissions`
 (needs `users:read`) serves it to the UI pickers.
 
-**Roles still exist** and remain the primary permission bundles:
-principals carry roles (from managed-group membership, external group
-mapping, or custom-role definitions), expanded to permissions at
-authentication time. Groups can additionally carry direct
-per-permission grants.
+**Groups are the unit of authorization**: a principal's local groups
+(from managed-group membership or external group mapping) each
+contribute their permission grants, expanded at authentication time.
+The builtin groups ship with preset permission bundles.
 
 Current permissions:
 
@@ -210,58 +211,56 @@ Current permissions:
 | `jobs:read` | job history list/detail incl. logs |
 | `jobs:cancel` | cancel one running job by ID (`POST /api/jobs/{id}/cancel`; cluster + app jobs, job-visibility scoped) |
 | `settings:read` / `settings:write` | global Settings page/API |
-| `users:read` / `users:write` | managed users/groups/tokens administration (`GET /api/permissions`, `GET /api/roles` included) |
+| `users:read` / `users:write` | managed users/groups/tokens administration (`GET /api/permissions` included) |
 | `server:shutdown` | graceful server shutdown endpoint |
-| `quartermaster:read` | quartermaster metadata list/get (secrets are never returned, for any role) |
+| `quartermaster:read` | quartermaster metadata list/get (secrets are never returned, for any group) |
 | `quartermaster:write` | create/rotate/delete Quartermaster entries |
 | `quartermaster:use` | attach Quartermaster entries to SSH config in forms (resolution itself is server-internal during operations) |
+| `api:access` | authenticate over the CLI/API with the static bearer token (`HARBORMASTER_TOKEN`) — the token group must hold it; grant it to a non-admin group to allow token access without full admin |
 
 Retired permission names (`clusters:clean`, `deployers:*`) are not
 aliased: they are unknown permissions, grant nothing, and are rejected
-when validating group/role definitions. Update stored grants that use
+when validating group definitions. Update stored grants that use
 them to the current names (`clusters:deploy`, `drydocks:read`,
 `drydocks:manage`).
 
-Builtin roles:
+Builtin permission presets (seeded as managed groups at startup when
+missing; existing groups are never overwritten):
 
-| Role | Grants |
+| Group | Grants |
 |---|---|
 | `admin` | everything (`*`) — local password user and (by default) the bearer token |
 | `operator` | `clusters:read/create/deploy/delete/settings/power`, `nodes:manage`, `domains:read/write`, `baremetal:read/write`, `resources:read/write`, `apps:read/install/uninstall`, `drydocks:read`, `jobs:read/cancel`, `quartermaster:read/write/use` — **not** kubeconfig download, catalog upload, plugin/binary management, global settings, user administration, or shutdown |
-| `viewer` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `jobs:read` (no `baremetal:read`) |
+| `user` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `jobs:read` (no `baremetal:read`) |
 
-**Builtin managed groups** are seeded at startup when missing (existing
-groups are never overwritten): `admin` (→ `admin` role), `operator`
-(→ `operator` role), and `user` (→ `viewer` role — the group is named
-`user`, its role is `viewer`). Assign managed users to them in
-Settings → Users & Groups, or extend them with direct grants. The
-group form shows a builtin group's effective (role-derived)
-permissions as read-only marked checkboxes.
+Assign managed users to them in Settings → Users & Groups, or extend
+them with direct grants. The group form shows a builtin group's
+effective permissions as read-only marked checkboxes.
 
-External **groups → roles** mapping (OIDC groups claim / LDAP groups).
-**Settings → Authentication & Roles** manages all of it (the tab opens
-with a summary of how roles resolve: the three built-in roles, group
-mapping, custom roles, the bearer-token role, and the default role):
+External **groups → local groups** mapping (OIDC groups claim / LDAP groups).
+**Settings → Authentication & Groups** manages all of it (the tab opens
+with a summary of how groups resolve: the builtin groups, group
+mapping, the bearer-token group, and the default group):
 
-- convenience lists: `HARBORMASTER_ADMIN_GROUPS`, `HARBORMASTER_OPERATOR_GROUPS`,
-  `HARBORMASTER_VIEWER_GROUPS` (comma-separated; edited as repeatable
-  rows in the Authentication & Roles tab, OIDC scopes likewise);
-- full control: `HARBORMASTER_GROUP_ROLES_JSON={"ops":["operator"]}`;
-- custom roles: `HARBORMASTER_ROLES_JSON={"auditor":["clusters:read"]}`
-  (unknown permissions/roles are rejected at startup);
-- `HARBORMASTER_DEFAULT_ROLE` — role for authenticated users with no
-  mapped group (default: none, i.e. authenticated but authorized for
-  nothing). For managed users it applies only when the user has groups
-  but no stored/mapped role and no direct grants.
+- group mapping: `HARBORMASTER_GROUP_MAPPINGS_JSON=[{"external":"hm-admins","local":"admin"}]`
+  (one row per pair in the Authentication & Groups tab) — the mapped
+  local group's permissions apply to the user;
+- custom permission presets: `HARBORMASTER_ROLES_JSON={"auditor":["clusters:read"]}`
+  (unknown permissions are rejected at startup);
+- `HARBORMASTER_DEFAULT_GROUP` — group for authenticated users with no
+  mapped group (default: builtin `user`, i.e. read-only). For managed
+  users it applies only when the user has groups but no mapped
+  permissions and no direct grants.
 
 Example (Keycloak): create groups `hm-admins`/`hm-ops`/`hm-viewers`, add a
-`groups` claim mapper to the client's ID token/userinfo, then set the
-corresponding `HARBORMASTER_*_GROUPS` env vars.
+`groups` claim mapper to the client's ID token/userinfo, create the local
+groups in **Users & Groups**, then map them under
+`HARBORMASTER_GROUP_MAPPINGS_JSON` (or in the Authentication & Groups tab).
 
 ## Settings UI & persisted settings
 
 The Settings page (menu → **Settings**; tabs: Server & Logging,
-Authentication & Roles, OIDC, LDAP, Users & Groups, Repositories,
+Authentication & Groups, OIDC, LDAP, Users & Groups, Repositories,
 Drydocks, Apps, Updates, Pluto, Trivy, Metrics, Barrelmen, Node
 Autoscaler) edits the
 global configuration and persists it via the settings store —
@@ -305,7 +304,7 @@ nodes patch for cordon/drain, CRDs, RBAC objects, evictions, plus a
 `*/*` fallback for app resources — effectively cluster-admin) is
 granted by default; set `rbac.manageOwnCluster: false` if HarborMaster
 must not manage its host cluster. Keep the UI behind authenticated
-ingress, and prefer the token/OIDC roles above for day-2 access. See
+ingress, and prefer the token/OIDC groups above for day-2 access. See
 `deploy/README.md`.
 
 ## Secrets in responses (write-only)
@@ -332,7 +331,7 @@ per-entry data key wrapped by the Quartermaster key) and stored in the
 selected entity store (`quartermasters.json` or the `quartermasters`
 table). Secrets are write-only: create/rotate send the value, and it
 can never be read back through the API — list/get return metadata
-only, for every role including admins. Deleting an entry that is
+only, for every group including admins. Deleting an entry that is
 still referenced by cluster SSH config, a node, or a bare-metal host
 is refused (409) until the reference is removed.
 
