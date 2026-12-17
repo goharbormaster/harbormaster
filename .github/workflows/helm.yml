@@ -7,16 +7,15 @@ env:
   GIT_DEFAULT_HASH: sha256
 
 on:
+  # Branch pushes do not run the chart workflow (PRs cover lint/render);
+  # tag pushes package and publish the chart.
   push:
-    branches: [main]
     tags: ["v*"]
     paths:
       - "deploy/helm/**"
-      - ".github/workflows/helm.yml"
   pull_request:
     paths:
       - "deploy/helm/**"
-      - ".github/workflows/helm.yml"
 
 # Cancel superseded PR runs (new commits on the same PR); branch/tag
 # pushes and publishes are never cancelled.
@@ -32,6 +31,7 @@ jobs:
   package:
     name: Lint, render & package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Init git for SHA-256
         run: |

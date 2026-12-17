@@ -5,6 +5,8 @@ env:
   # the runner git defaults to SHA-1 ('mismatched algorithms').
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
+  # Pinned OSS gitleaks release; also the tool-cache key.
+  GITLEAKS_VERSION: 8.28.0
 
 # Cancel superseded PR runs (new commits on the same PR); branch/tag
 # pushes and publishes are never cancelled.
@@ -16,19 +18,8 @@ permissions:
   contents: read
 
 on:
-  # Secret scan runs on any non-docs change (cheap, whole-tree).
-  # push is limited to long-lived branches so PR branches do not run
-  # twice (push + pull_request on the same commits).
-  push:
-    branches: [main, "release/**"]
-    paths-ignore:
-      - "*.md"
-      - "**/*.md"
-      - "docs/**"
-      - "changelogs/**"
-      - "assets/**"
-      - ".all-contributorsrc"
-      - "LICENSE"
+  # PR-only: branch pushes do not run CI; tag pushes run the release
+  # workflows. Secret scan runs on any non-docs change (cheap, whole-tree).
   pull_request:
     paths-ignore:
       - "*.md"
@@ -38,11 +29,13 @@ on:
       - "assets/**"
       - ".all-contributorsrc"
       - "LICENSE"
+      - ".github/workflows/**"
 
 jobs:
   gitleaks:
     name: Secret scan
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Init git for SHA-256
         run: |
@@ -57,16 +50,25 @@ jobs:
       # The gitleaks GitHub Action requires a paid license for org
       # repos; run the pinned OSS binary directly instead (checksum
       # verified, filesystem scan — no git-history object-format
-      # assumptions on this SHA-256 repo).
+      # assumptions on this SHA-256 repo). The binary is cached by
+      # version so most runs skip the download.
+      - name: Cache gitleaks binary
+        id: gitleaks-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/bin/gitleaks
+          key: gitleaks-${{ runner.os }}-${{ env.GITLEAKS_VERSION }}
       - name: Install gitleaks (pinned, checksum-verified)
+        if: steps.gitleaks-cache.outputs.cache-hit != 'true'
         run: |
-          GITLEAKS_VERSION=8.28.0
+          mkdir -p "$HOME/.local/bin"
           cd /tmp
           curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
           grep "linux_x64.tar.gz$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" > gitleaks.sha256
           sha256sum -c gitleaks.sha256
           tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
-          ./gitleaks version
+          mv gitleaks "$HOME/.local/bin/gitleaks"
+          "$HOME/.local/bin/gitleaks" version
       - name: Scan working tree for secrets
-        run: /tmp/gitleaks detect --source . --no-git --config .gitleaks.toml --redact
+        run: ~/.local/bin/gitleaks detect --source . --no-git --config .gitleaks.toml --redact

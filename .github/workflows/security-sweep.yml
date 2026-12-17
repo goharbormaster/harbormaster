@@ -22,6 +22,7 @@ jobs:
   govulncheck:
     name: Go vulnerability scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Init git for SHA-256
         run: |
@@ -40,6 +41,7 @@ jobs:
   npm-audit:
     name: Frontend dependency audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Init git for SHA-256
         run: |
