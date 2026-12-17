@@ -1,12 +1,11 @@
 # Branching model
 
 How branches and tags work across the `goharbormaster`
-repositories. The model is **GitHub Flow** (trunk-based) with
-long-lived `release/<major.minor>` branches: cut from `main` at
-release time, they carry patch releases while `main` moves on.
-There is no `develop` branch. Topic branches may be based on
-`main` or on a release branch, and merge back into the branch
-they target.
+repositories. The model is **GitHub Flow** (trunk-based) with a
+long-lived `release/<version>` integration branch per release
+(e.g. `release/1.1.0`): features land on it through topic
+branches, and when the release is done the branch is merged into
+`main` and tagged. There is no `develop` branch.
 
 ## Core repository (`goharbormaster/harbormaster`)
 
@@ -16,51 +15,55 @@ they target.
   the repositories do not enable auto-delete).
 - **Topic branches:** `feat/<slug>`, `fix/<slug>`, `ci/<slug>`,
   `docs/<slug>`, `chore/<slug>` — lowercase kebab-case, merged
-  within days, never long-lived. They branch from `main` for
-  normal work, or from a `release/<major.minor>` branch when the
-  change targets a patch line, and merge into the branch they
-  were cut from. **Bot branches** are the exception:
+  within days, never long-lived. During a release they branch
+  from `release/<version>` and merge back into it by squash PR;
+  outside a release they branch from and merge into `main`.
+  **Bot branches** are the exception:
   `dependabot/<ecosystem>/...` (Dependabot) and
   `sync/shared-files-<run-id>` (the cross-repo sync app).
-- **`release/<major.minor>`** (e.g. `release/1.0`) is cut from
-  `main` at release time (at the `vX.Y.Z` tag) and exists only
-  to carry patch releases (`vX.Y.1`, `vX.Y.2`, …) while `main`
-  moves on to the next minor. Fixes normally land on `main`
-  first and are cherry-picked (`git cherry-pick -x`) to the
-  release branch; a patch-only fix may instead be developed on a
-  topic branch based on the release branch and merged there.
-- **Version bumps happen only at release cut**, on the releasing
-  branch (the release branch for a patch, `main` for a minor or
-  major): the three version locations listed in
+- **`release/<version>`** (e.g. `release/1.1.0`) is the
+  integration branch for one release, cut from `main` when the
+  release cycle starts. Features and fixes for the release land
+  on it through topic branches; the version locations and
+  `changelogs/<version>.md` are finalized on it. When the release
+  work is done, the branch is merged into `main` (PR) and
+  `vX.Y.Z` is tagged there. The branch then stays available for
+  patch maintenance of that line (`vX.Y.1`, …: fixes are
+  cherry-picked from `main` or developed on topic branches based
+  on the release branch).
+- **Version bumps happen only at release cut**, on the release
+  branch: the three version locations listed in
   [RELEASES.md](RELEASES.md) stay untouched during feature work.
-- **Tags:** annotated `vMAJOR.MINOR.PATCH`, cut from `main`
-  (minors/majors) or `release/<major.minor>` (patches).
-  Published tags are never moved or deleted — the release-tags
-  ruleset enforces immutability for non-admins; fix forward with
-  a new patch tag instead. (A tag cut privately before the first
-  public release may be recut.)
+- **Tags:** annotated `vMAJOR.MINOR.PATCH`, cut from `main` after
+  the release branch merges (patch tags may be cut from the
+  release branch directly). Published tags are never moved or
+  deleted — the release-tags ruleset enforces immutability for
+  non-admins; fix forward with a new patch tag instead. (A tag
+  cut privately before the first public release may be recut.)
 
 ```mermaid
 gitGraph
     commit id: "v1.0.0" tag: "v1.0.0"
-    branch release/1.0
-    checkout main
+    branch release/1.1.0
+    checkout release/1.1.0
     branch feat/neonsunset-theme
     commit id: "theme work"
     commit id: "polish"
-    checkout main
+    checkout release/1.1.0
     merge feat/neonsunset-theme id: "PR squash #101"
     branch fix/create-phantom
     commit id: "fix"
-    checkout main
+    checkout release/1.1.0
     merge fix/create-phantom id: "PR squash #102"
     commit id: "1.1.0" tag: "v1.1.0"
-    checkout release/1.0
-    cherry-pick id: "fix"
+    checkout main
+    merge release/1.1.0 id: "PR squash #103"
+    checkout release/1.1.0
     branch fix/patch-only
     commit id: "patch fix"
-    merge fix/patch-only id: "PR squash #103"
-    commit id: "patch" tag: "v1.0.1"
+    checkout release/1.1.0
+    merge fix/patch-only id: "PR squash #104"
+    commit id: "patch" tag: "v1.1.1"
 ```
 
 ## Plugin, template, site and rulesets repositories
@@ -68,14 +71,15 @@ gitGraph
 (`drydock-*`, `barrelmen-*`/`barrelman-email`, `drydock-template`,
 `barrelmen-template`, `goharbormaster.github.io`, `github-rulesets`)
 
-- **`main` plus short topic branches**, with `release/<major.minor>`
+- **`main` plus short topic branches**, with `release/<version>`
   used on demand: each repository releases independently by plain
   semver tag from `main` whenever it changes, and cuts a release
-  branch from `main` when a patch line needs to be maintained
-  (same model as core: topic branches may branch from the release
-  branch and merge into it). Backports are rare in practice
-  because the plugin SDK protocol only ever grows additively — an
-  older plugin build keeps working against a newer core.
+  branch from `main` when a release cycle or patch line needs one
+  (same model as core: topic branches branch from the release
+  branch and merge into it, then it merges back to `main`).
+  Backports are rare in practice because the plugin SDK protocol
+  only ever grows additively — an older plugin build keeps
+  working against a newer core.
 - Same topic-branch naming and squash-merge flow as core
   (including the `dependabot/` and `sync/` bot-branch exceptions;
   sync PRs land on `sync/shared-files-<run-id>` branches).
@@ -156,7 +160,7 @@ needed changes.
 | Trunk | `main` (core + all plugins) |
 | Topic branches | `feat/`, `fix/`, `ci/`, `docs/`, `chore/` + kebab slug; from `main` or a release branch, merged back into it; deleted after squash-merge |
 | Bot branches | `dependabot/<ecosystem>/...`, `sync/shared-files-<run-id>` |
-| Release branches | `release/<major.minor>` cut from `main`; carry patch releases; topic branches may target them |
-| Tags | annotated `vMAJOR.MINOR.PATCH`: minors/majors from `main`, patches from the release branch; published tags never moved/deleted |
-| Version bumps | only at release cut, on the releasing branch (release branch for patches, `main` for minors) |
+| Release branches | `release/<version>` cut from `main`; topic branches merge into it; merged back to `main` at release, kept for patches |
+| Tags | annotated `vMAJOR.MINOR.PATCH`: released from `main` after the release branch merges, patches from the release branch; published tags never moved/deleted |
+| Version bumps | only at release cut, on the release branch |
 | Merges | squash, one-line commit subject (see AGENTS.md) |
