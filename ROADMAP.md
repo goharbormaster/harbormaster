@@ -39,6 +39,10 @@ one binary, no agent on managed clusters, no required SaaS/account.
 - **Session persistence** — login sessions stored in the selected
   entity store so restarts and upgrades no longer log everyone
   out. Prerequisite for active-passive HA.
+- **OIDC → local group mapping** in Settings → Authentication &
+  Groups: bind OIDC groups (the configured groups claim) to
+  HarborMaster managed groups, so directory groups inherit the
+  local group's permissions.
 - **Velero scheduling + restore wizard** — scheduled Velero Backup
   CRs as jobs per cluster, with a restore form fed from listed
   backups and job-history visibility.
@@ -72,7 +76,7 @@ one binary, no agent on managed clusters, no required SaaS/account.
 - **HarborMaster-as-Code wider surface**: remaining
   settings sections (app repositories + sync, updates/Pluto/Trivy
   already covered in the apply subset, repositories/mirrors),
-  RBAC groups/roles export-import with lockout safety rails,
+  RBAC groups export-import with lockout safety rails,
   bare-metal host records (credentials by env ref only), opt-in
   prune, and per-cluster apply locking via the job manager.
 - **HarborMaster-as-Code continuous sync (GitOps mode)**: optional

@@ -29,9 +29,8 @@ count as members too, resolved consistently in domain detail and
 user info. Membership is assignable
 from both sides: the create-domain dialog (users + groups) and
 the Users & Groups user form (domains synced into the domain
-records, removed on user delete). Role mapping (groups →
-admin/operator/viewer) stays separate, in Settings →
-Authentication & Roles. Names are lowercased and validated
+records, removed on user delete). Group mapping stays separate, in Settings →
+Authentication & Groups. Names are lowercased and validated
 as DNS-style labels (400 if invalid, 409 if the record exists).
 Managed domains are listed even with zero clusters, with a
 *Managed* badge. Derived-only domains (from cluster records, with

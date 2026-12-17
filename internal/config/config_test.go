@@ -110,13 +110,10 @@ func TestFromEnvOIDCAndRBAC(t *testing.T) {
 	t.Setenv("HARBORMASTER_OIDC_CLIENT_SECRET", "shh")
 	t.Setenv("HARBORMASTER_OIDC_SCOPES", "openid, profile email")
 	t.Setenv("HARBORMASTER_OIDC_GROUPS_CLAIM", "realm_groups")
-	t.Setenv("HARBORMASTER_ADMIN_GROUPS", "hm-admins,root")
-	t.Setenv("HARBORMASTER_OPERATOR_GROUPS", "ops")
-	t.Setenv("HARBORMASTER_VIEWER_GROUPS", "viewers")
-	t.Setenv("HARBORMASTER_GROUP_ROLES_JSON", `{"devs":["viewer"]}`)
+	t.Setenv("HARBORMASTER_GROUP_MAPPINGS_JSON", `[{"external":"kc-admins","local":"admin"}]`)
 	t.Setenv("HARBORMASTER_ROLES_JSON", `{"auditor":["clusters:read"]}`)
-	t.Setenv("HARBORMASTER_DEFAULT_ROLE", "viewer")
-	t.Setenv("HARBORMASTER_TOKEN_ROLE", "operator")
+	t.Setenv("HARBORMASTER_DEFAULT_GROUP", "viewers")
+	t.Setenv("HARBORMASTER_TOKEN_GROUP", "operators")
 
 	cfg := FromEnv()
 	if !cfg.OIDCEnabled() || !cfg.AuthEnabled() {
@@ -131,14 +128,14 @@ func TestFromEnvOIDCAndRBAC(t *testing.T) {
 	if cfg.OIDCGroupsClaim != "realm_groups" {
 		t.Errorf("groups claim = %q", cfg.OIDCGroupsClaim)
 	}
-	if len(cfg.AdminGroups) != 2 || len(cfg.OperatorGroups) != 1 || len(cfg.ViewerGroups) != 1 {
-		t.Errorf("group lists = admin:%v op:%v viewer:%v", cfg.AdminGroups, cfg.OperatorGroups, cfg.ViewerGroups)
+	if len(cfg.GroupMappings) != 1 || cfg.GroupMappings[0].External != "kc-admins" || cfg.GroupMappings[0].Local != "admin" {
+		t.Errorf("group mappings = %v", cfg.GroupMappings)
 	}
-	if cfg.GroupRolesJSON == "" || cfg.RolesJSON == "" {
+	if cfg.RolesJSON == "" {
 		t.Error("roles JSON env not captured")
 	}
-	if cfg.DefaultRole != "viewer" || cfg.TokenRole != "operator" {
-		t.Errorf("roles = default:%q token:%q", cfg.DefaultRole, cfg.TokenRole)
+	if cfg.DefaultGroup != "viewers" || cfg.TokenGroup != "operators" {
+		t.Errorf("groups = default:%q token:%q", cfg.DefaultGroup, cfg.TokenGroup)
 	}
 	if err := cfg.ValidateOIDC(); err != nil {
 		t.Errorf("complete OIDC config should validate: %v", err)
@@ -154,8 +151,8 @@ func TestOIDCDefaultsAndPartialValidation(t *testing.T) {
 	if len(cfg.OIDCScopes) == 0 || cfg.OIDCScopes[0] != "openid" {
 		t.Errorf("default scopes = %v", cfg.OIDCScopes)
 	}
-	if cfg.TokenRole != "admin" {
-		t.Errorf("default token role = %q", cfg.TokenRole)
+	if cfg.TokenGroup != "admin" || cfg.DefaultGroup != "user" {
+		t.Errorf("default groups = token:%q default:%q", cfg.TokenGroup, cfg.DefaultGroup)
 	}
 	if cfg.OIDCEnabled() {
 		t.Error("empty OIDC config must not be enabled")

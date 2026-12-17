@@ -23,7 +23,7 @@ func TestFileStoreRoundtrip(t *testing.T) {
 		t.Fatalf("Load missing = exists:%v err:%v, want false/nil", exists, err)
 	}
 	st.Server.Addr = "127.0.0.1:9999"
-	st.Auth.TokenRole = "operator"
+	st.Auth.TokenGroup = "operators"
 	if err := store.Save(st); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -31,7 +31,7 @@ func TestFileStoreRoundtrip(t *testing.T) {
 	if err != nil || !exists {
 		t.Fatalf("Load saved = exists:%v err:%v", exists, err)
 	}
-	if got.Server.Addr != "127.0.0.1:9999" || got.Auth.TokenRole != "operator" {
+	if got.Server.Addr != "127.0.0.1:9999" || got.Auth.TokenGroup != "operators" {
 		t.Errorf("round-trip = %+v", got)
 	}
 }

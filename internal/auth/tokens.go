@@ -233,11 +233,11 @@ func (s *Service) IdentityForToken(ctx context.Context, token string) (*Identity
 	case "local":
 		identity.Roles = []Role{RoleAdmin}
 	case "token":
-		identity.Roles = []Role{s.tokenRole}
-	default: // oidc, ldap, others: fresh group -> role resolution
-		identity.Roles = s.RolesForGroups(stored.Groups)
+		identity.Roles, identity.groupPerms = s.groupGrants(ctx, []string{s.tokenGroup})
+	default: // oidc, ldap, others: fresh local group resolution
+		identity.Roles, identity.groupPerms = s.groupGrants(ctx, stored.Groups)
 	}
-	identity.Permissions = s.effectivePermissions(identity.Roles)
+	identity.Permissions = s.permissionsWithDirect(identity.Roles, identity.groupPerms)
 	return &identity, true
 }
 

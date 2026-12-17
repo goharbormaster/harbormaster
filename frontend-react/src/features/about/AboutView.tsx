@@ -120,7 +120,7 @@ const FEATURES = [
   {
     icon: Lock,
     titleKey: "common.auth.rbac",
-    body: "Local password, LDAP/LDAPS directory and external OIDC sign-in, with group-based roles (admin/operator/viewer or custom) enforced per route — and mirrored in the UI's navigation and buttons.",
+    body: "Local password, LDAP/LDAPS directory and external OIDC sign-in, with group-based permissions (admin/operator/user presets or custom) enforced per route — and mirrored in the UI's navigation and buttons.",
   },
   {
     icon: SlidersHorizontal,

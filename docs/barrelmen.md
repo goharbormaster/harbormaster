@@ -68,7 +68,7 @@ which lists plugins and their schemas but installs nothing).
 | `cluster.created` | info | a new cluster record is created by a deploy |
 | `cluster.settings-updated` | info | a cluster's settings are saved |
 | `vuln.scan-completed` | info / warning / critical by findings | a Trivy vulnerability scan finishes (severity escalates with high/critical counts; counts in body/labels) |
-| `auth.login-failed` | warning | a sign-in attempt is rejected (invalid credentials, disabled account, bad token, or unmapped LDAP role; identifier label, no credential material) |
+| `auth.login-failed` | warning | a sign-in attempt is rejected (invalid credentials, disabled account, bad token, or unmapped LDAP group; identifier label, no credential material) |
 | `baremetal.host-added` | info | a bare-metal host is added to the inventory |
 | `baremetal.host-removed` | warning | a bare-metal host is removed from the inventory |
 | `domain.created` | info | a managed domain record is created |

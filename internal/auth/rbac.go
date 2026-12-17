@@ -1,11 +1,15 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
 // Permission is a single authorization capability checked per route
@@ -81,6 +85,12 @@ const (
 	PermQuartermasterRead  Permission = "quartermaster:read"
 	PermQuartermasterWrite Permission = "quartermaster:write"
 	PermQuartermasterUse   Permission = "quartermaster:use"
+
+	// CLI/API access with the static bearer token. The token group
+	// (HARBORMASTER_TOKEN_GROUP, admin by default) must hold it, so a
+	// non-admin group can be allowed to use the token without being
+	// granted every other permission the token might carry.
+	PermAPIAccess Permission = "api:access"
 )
 
 // AllPermissions lists every concrete permission (custom roles may only
@@ -102,6 +112,7 @@ var AllPermissions = []Permission{
 	PermSettingsRead, PermSettingsWrite,
 	PermUsersRead, PermUsersWrite,
 	PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
+	PermAPIAccess,
 }
 
 func knownPermission(p Permission) bool {
@@ -253,28 +264,6 @@ func parseCustomRoles(raw string) (map[Role][]Permission, error) {
 	return out, nil
 }
 
-// parseGroupRoles parses HARBORMASTER_GROUP_ROLES_JSON ({"group":["role"]}).
-func parseGroupRoles(raw string) (map[string][]Role, error) {
-	if strings.TrimSpace(raw) == "" {
-		return nil, nil
-	}
-	var parsed map[string][]string
-	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
-		return nil, fmt.Errorf("parse HARBORMASTER_GROUP_ROLES_JSON: %w", err)
-	}
-	out := make(map[string][]Role, len(parsed))
-	for group, roles := range parsed {
-		list := make([]Role, 0, len(roles))
-		for _, r := range roles {
-			if role := Role(strings.TrimSpace(r)); role != "" {
-				list = append(list, role)
-			}
-		}
-		out[group] = list
-	}
-	return out, nil
-}
-
 // effectivePermissions expands roles to a sorted concrete permission list.
 // A wildcard expands to every permission defined anywhere (builtin +
 // custom), so /api/auth/me can always show concrete grants.
@@ -312,37 +301,91 @@ func (s *Service) effectivePermissions(roles []Role) []Permission {
 	return out
 }
 
-// RolesForGroups maps external group names to roles (union, input order,
-// de-duplicated). Unmapped groups yield the configured default role, if any.
-func (s *Service) RolesForGroups(groups []string) []Role {
-	var out []Role
-	seen := make(map[Role]bool)
+// mappedLocalGroups resolves external group names through the configured
+// group mapping (order preserved, de-duplicated).
+func (s *Service) mappedLocalGroups(groups []string) []string {
+	if s == nil || len(s.groupMappings) == 0 {
+		return nil
+	}
+	var out []string
+	seen := make(map[string]bool, len(groups))
 	for _, g := range groups {
-		for _, role := range s.groupRoles[g] {
-			if !seen[role] {
-				seen[role] = true
-				out = append(out, role)
-			}
+		local, ok := s.groupMappings[g]
+		if !ok || seen[local] {
+			continue
 		}
-	}
-	if len(out) == 0 && s.defaultRole != "" {
-		out = append(out, s.defaultRole)
-	}
-	if out == nil {
-		out = []Role{}
+		seen[local] = true
+		out = append(out, local)
 	}
 	return out
 }
 
-// TokenIdentity is the identity presented by the static bearer token.
-func (s *Service) TokenIdentity() *Identity {
-	roles := []Role{s.tokenRole}
+// localGroupRecords loads the managed groups behind names (unknown names
+// are ignored; a store error degrades to no mapping).
+func (s *Service) localGroupRecords(ctx context.Context, names []string) []model.UserGroup {
+	if s == nil || s.groupStore == nil || len(names) == 0 {
+		return nil
+	}
+	groups, err := s.groupStore.List(ctx)
+	if err != nil {
+		slog.Warn("mapped group lookup failed", "error", err)
+		return nil
+	}
+	byName := make(map[string]model.UserGroup, len(groups))
+	for _, g := range groups {
+		byName[g.Name] = g
+	}
+	out := make([]model.UserGroup, 0, len(names))
+	for _, name := range names {
+		if g, ok := byName[name]; ok {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// groupGrants resolves managed group names to their stored roles and direct
+// permissions (union; unknown groups are ignored).
+func (s *Service) groupGrants(ctx context.Context, names []string) (roles []Role, direct []Permission) {
+	permSet := make(map[Permission]bool)
+	for _, g := range s.localGroupRecords(ctx, names) {
+		for _, r := range g.Roles {
+			role := Role(r)
+			if !slices.Contains(roles, role) {
+				roles = append(roles, role)
+			}
+		}
+		for _, p := range g.Permissions {
+			permSet[Permission(p)] = true
+		}
+	}
+	direct = make([]Permission, 0, len(permSet))
+	for p := range permSet {
+		direct = append(direct, p)
+	}
+	sort.Slice(direct, func(i, j int) bool { return direct[i] < direct[j] })
+	return roles, direct
+}
+
+// TokenIdentity is the identity presented by the static bearer token; its
+// grants come from the configured token group (admin by default).
+func (s *Service) TokenIdentity(ctx context.Context) *Identity {
+	roles, direct := s.groupGrants(ctx, []string{s.tokenGroup})
+	if roles == nil {
+		roles = []Role{}
+	}
+	groups := []string{}
+	if strings.TrimSpace(s.tokenGroup) != "" {
+		groups = append(groups, s.tokenGroup)
+	}
 	return &Identity{
 		Subject:     "token",
 		Username:    "token",
 		Provider:    "token",
+		Groups:      groups,
 		Roles:       roles,
-		Permissions: s.effectivePermissions(roles),
+		Permissions: s.permissionsWithDirect(roles, direct),
+		groupPerms:  direct,
 	}
 }
 
@@ -365,38 +408,60 @@ func (s *Service) LocalIdentity() *Identity {
 	}
 }
 
-// NewLDAPIdentity builds an identity from a verified directory entry,
-// resolving groups to roles/permissions (same mapping as OIDC).
-func (s *Service) NewLDAPIdentity(dn, username, email string, groups []string, displayName, firstName, lastName, title string) *Identity {
-	roles := s.RolesForGroups(groups)
-	return &Identity{
-		Subject:     "ldap:" + dn,
-		Username:    username,
-		Email:       email,
-		DisplayName: displayName,
-		FirstName:   firstName,
-		LastName:    lastName,
-		Title:       title,
-		Provider:    "ldap",
-		Groups:      append([]string(nil), groups...),
-		Roles:       roles,
-		Permissions: s.effectivePermissions(roles),
+// externalIdentity builds an identity for an external directory provider
+// (OIDC or LDAP). Directory groups listed in the group mapping resolve to
+// managed groups whose roles and direct permissions apply; users whose
+// groups grant nothing fall back to the default group.
+func (s *Service) externalIdentity(ctx context.Context, subject, provider, username, email string, groups []string) *Identity {
+	allGroups := append([]string(nil), groups...)
+	seen := make(map[string]bool, len(allGroups))
+	for _, g := range allGroups {
+		seen[g] = true
 	}
-}
-
-// NewOIDCIdentity builds an identity from verified OIDC claims, resolving
-// groups to roles/permissions.
-func (s *Service) NewOIDCIdentity(subject, username, email string, groups []string) *Identity {
-	roles := s.RolesForGroups(groups)
+	localGroups := s.mappedLocalGroups(groups)
+	for _, g := range localGroups {
+		if !seen[g] {
+			seen[g] = true
+			allGroups = append(allGroups, g)
+		}
+	}
+	roles, direct := s.groupGrants(ctx, localGroups)
+	if len(roles) == 0 && len(direct) == 0 && strings.TrimSpace(s.defaultGroup) != "" {
+		if !seen[s.defaultGroup] {
+			allGroups = append(allGroups, s.defaultGroup)
+		}
+		roles, direct = s.groupGrants(ctx, []string{s.defaultGroup})
+	}
+	if roles == nil {
+		roles = []Role{}
+	}
 	return &Identity{
 		Subject:     subject,
 		Username:    username,
 		Email:       email,
-		Provider:    "oidc",
-		Groups:      append([]string(nil), groups...),
+		Provider:    provider,
+		Groups:      allGroups,
 		Roles:       roles,
-		Permissions: s.effectivePermissions(roles),
+		Permissions: s.permissionsWithDirect(roles, direct),
+		groupPerms:  direct,
 	}
+}
+
+// NewLDAPIdentity builds an identity from a verified directory entry,
+// resolving groups to roles/permissions (same mapping as OIDC).
+func (s *Service) NewLDAPIdentity(ctx context.Context, dn, username, email string, groups []string, displayName, firstName, lastName, title string) *Identity {
+	id := s.externalIdentity(ctx, "ldap:"+dn, "ldap", username, email, groups)
+	id.DisplayName = displayName
+	id.FirstName = firstName
+	id.LastName = lastName
+	id.Title = title
+	return id
+}
+
+// NewOIDCIdentity builds an identity from verified OIDC claims, resolving
+// groups to roles/permissions (including mapped local groups).
+func (s *Service) NewOIDCIdentity(ctx context.Context, subject, username, email string, groups []string) *Identity {
+	return s.externalIdentity(ctx, subject, "oidc", username, email, groups)
 }
 
 // PasswordEnabled reports whether password login is configured

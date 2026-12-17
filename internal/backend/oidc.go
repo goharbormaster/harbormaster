@@ -198,7 +198,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("OIDC userinfo fetch failed; continuing with ID-token claims", "error", err)
 	}
 
-	identity := identityFromClaims(svc, claims, cfg.OIDCGroupsClaim, cfg.OIDCUsernameClaim)
+	identity := identityFromClaims(r.Context(), svc, claims, cfg.OIDCGroupsClaim, cfg.OIDCUsernameClaim)
 	if identity == nil {
 		oidcFail(w, r, "missing subject claim", fmt.Errorf("id_token has no sub claim"))
 		return
@@ -242,7 +242,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 // Returns nil when there is no subject. The username claim takes priority
 // (provider-customizable, e.g. Keycloak's preferred_username), then email,
 // then name, then the subject itself.
-func identityFromClaims(svc *auth.Service, claims map[string]any, groupsClaim, usernameClaim string) *auth.Identity {
+func identityFromClaims(ctx context.Context, svc *auth.Service, claims map[string]any, groupsClaim, usernameClaim string) *auth.Identity {
 	subject := stringClaim(claims, "sub")
 	if subject == "" {
 		return nil
@@ -250,7 +250,7 @@ func identityFromClaims(svc *auth.Service, claims map[string]any, groupsClaim, u
 	email := stringClaim(claims, "email")
 	username := firstNonEmptyClaim(claims, usernameClaim, "preferred_username", "email", "name", "sub")
 	groups := groupsFromClaims(claims, groupsClaim)
-	identity := svc.NewOIDCIdentity(subject, username, email, groups)
+	identity := svc.NewOIDCIdentity(ctx, subject, username, email, groups)
 	identity.DisplayName = firstNonEmptyClaim(claims, "name")
 	identity.FirstName = stringClaim(claims, "given_name")
 	identity.LastName = stringClaim(claims, "family_name")

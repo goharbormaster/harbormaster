@@ -38,8 +38,8 @@ func RunServe(args []string) error {
 	fs.StringVar(&cfg.OIDCIssuerURL, "oidc-issuer-url", cfg.OIDCIssuerURL, "OIDC issuer URL, e.g. https://keycloak.example.com/realms/harbormaster (env HARBORMASTER_OIDC_ISSUER_URL)")
 	fs.StringVar(&cfg.OIDCClientID, "oidc-client-id", cfg.OIDCClientID, "OIDC client ID (env HARBORMASTER_OIDC_CLIENT_ID; secret via env only)")
 	fs.StringVar(&cfg.OIDCRedirectURL, "oidc-redirect-url", cfg.OIDCRedirectURL, "OIDC redirect URL (default: <scheme>://<host>/auth/callback)")
-	fs.StringVar(&cfg.DefaultRole, "default-role", cfg.DefaultRole, "Role for authenticated users without a mapped group (env HARBORMASTER_DEFAULT_ROLE)")
-	fs.StringVar(&cfg.TokenRole, "token-role", cfg.TokenRole, "Role for the bearer token (env HARBORMASTER_TOKEN_ROLE, default admin)")
+	fs.StringVar(&cfg.DefaultGroup, "default-group", cfg.DefaultGroup, "Group for authenticated users whose groups grant nothing (env HARBORMASTER_DEFAULT_GROUP, default user)")
+	fs.StringVar(&cfg.TokenGroup, "token-group", cfg.TokenGroup, "Group whose grants the bearer token receives (env HARBORMASTER_TOKEN_GROUP, default admin)")
 	detached := envBoolFlag("HARBORMASTER_DETACHED")
 	fs.BoolVar(&detached, "detached", detached, "Run in the background: re-exec detached, log to <data-dir>/harbormaster.log, wait for /healthz")
 	if err := fs.Parse(args); err != nil {

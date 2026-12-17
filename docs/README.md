@@ -14,7 +14,7 @@
 - [Themes](themes.md) — theme families × modes, CSS variable contract, runtime and built-in themes
 - [Architecture](architecture.md) — target scheme, implementation map, key flows
 - [High availability](ha.md) — supported single-instance topology, backup/restore, upgrade notes
-- [Security](security.md) — authentication (password, token, OIDC, LDAP), RBAC groups/roles/permissions, secret handling
+- [Security](security.md) - authentication (password, token, OIDC, LDAP), RBAC groups/permissions, secret handling
 - [Drydocks](drydocks.md) — writing drydock plugins against `plugins.PluginProvider` (incl. plugin settings)
 - [App catalog structure](apps-structure.md) — `apps/builtin` layout and the `app.yaml` manifest
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
