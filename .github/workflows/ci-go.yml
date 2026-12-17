@@ -1,0 +1,133 @@
+name: CI Go
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+# Cancel superseded PR runs (new commits on the same PR); branch/tag
+# pushes and publishes are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+on:
+  # Stack-based: only Go/module/catalog changes run this workflow.
+  push:
+    paths:
+      - "*.go"
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/apps.yaml"
+      - "frontend-react/package-lock.json"
+      - ".github/workflows/ci-go.yml"
+  pull_request:
+    paths:
+      - "*.go"
+      - "**/*.go"
+      - "go.mod"
+      - "go.sum"
+      - "scripts/apps.yaml"
+      - "frontend-react/package-lock.json"
+      - ".github/workflows/ci-go.yml"
+
+jobs:
+  go:
+    name: Go (vet, race tests, catalog)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: vet
+        run: |
+          go vet ./...
+          go vet -tags integration ./internal/storage/...
+      # The builtin catalog (apps/builtin) is generated from
+      # scripts/apps.yaml and gitignored — materialize it before
+      # tests (the catalog validity test reads it from disk).
+      - name: generate builtin catalog
+        run: go run ./cmd/tools/makebuiltinapps -offline
+      # The embedded frontend dist is gitignored; backend static/auth
+      # tests serve / and /login from it, so build it here too.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      - name: build embedded frontend
+        run: |
+          npm --prefix frontend-react ci --no-audit --no-fund
+          npm --prefix frontend-react run build
+      - name: test (race)
+        run: go test -race ./...
+
+  sql-integration:
+    name: SQL store integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: hm
+          POSTGRES_PASSWORD: hmtest
+          POSTGRES_DB: hm
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U hm -d hm"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_USER: hm
+          MYSQL_PASSWORD: hmtest
+          MYSQL_ROOT_PASSWORD: hmroot
+          MYSQL_DATABASE: hm
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h localhost -uhm -phmtest"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: integration tests
+        env:
+          HM_TEST_PG_DSN: postgres://hm:hmtest@127.0.0.1:5432/hm?sslmode=disable
+          HM_TEST_MYSQL_DSN: mysql://hm:hmtest@127.0.0.1:3306/hm
+        run: go test -tags=integration ./internal/storage/stores/ -run Integration -v -count=1
+
+  # Plugin cross-builds intentionally have no job here: drydock and
+  # barrelman sources live in their own repositories (gitignored local
+  # checkouts under src/plugins/), and each plugin repo's own CI +
+  # release workflows build and publish its binaries. The SDK/host
+  # side is covered by the Go job above.
