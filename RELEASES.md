@@ -77,7 +77,9 @@ HarborMaster core releases only.
   `release.yml` copies `changelogs/<version>.md` (heading and
   release-date line stripped) into the release body via
   `body_path` and attaches only `dist/*`. A tag without a matching
-  changelog file fails the release workflow.
+  changelog file fails the release workflow (release candidates
+  fall back to the base version's file, see
+  [Release candidates](#release-candidates)).
 
 ## Repository format (SHA-256)
 
@@ -146,6 +148,28 @@ website, rulesets) use the SHA-256 Git object format
      `Chart.yaml` resolves to `.../charts/harbormaster`).
 6. **Smoke-test the artifacts** (download the binary or pull the
    image, serve on loopback, open the UI).
+
+## Release candidates
+
+Pre-release builds use semver pre-release tags on the release
+branch: `vX.Y.Z-rc.N` (e.g. `v1.1.0-rc.1`). They exercise the
+full release pipeline without claiming the final version:
+
+- `release.yml` marks the GitHub Release as a **pre-release**
+  (`prerelease` is set whenever the tag contains `-`) and prepends
+  a release-candidate banner to the notes.
+- Changelog for an RC: `changelogs/<X.Y.Z-rc.N>.md` when present,
+  otherwise the base version's `changelogs/<X.Y.Z>.md` is reused.
+- `docker.yml` publishes
+  `ghcr.io/goharbormaster/harbormaster:X.Y.Z-rc.N` (plus the short
+  SHA) but **not** `latest` - `docker/metadata-action`'s
+  `latest=auto` skips pre-releases.
+- `helm.yml` packages the chart under the tag's version
+  (`X.Y.Z-rc.N`) so an RC chart never overwrites the final `X.Y.Z`
+  chart in GHCR.
+- The three version locations stay at the final version during RC
+  testing - the tag, not the files, carries the `-rc.N` suffix;
+  binaries are stamped from the tag via ldflags.
 
 ## Support policy
 
