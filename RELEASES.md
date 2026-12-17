@@ -21,10 +21,21 @@ the gRPC 1.83.2 security update, hardened release publishing
 and the plugin Dependabot `go.mod` fix (released SDK module
 instead of a local `replace`).
 
+**1.0.2** (2026-12-17) is a patch release fixing plugin installs
+from GitHub releases (`drydock`/`barrelman install` matched assets by
+repository name only; it now recognizes the published
+`harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
+tarballs).
+
 **1.1.0** (2026-12-17) is a minor release on the Maiden Voyage
-line: the gitdiagram code map in README/architecture docs and
-`BRANCHING.md` aligned with the branch model. No product-code
-changes.
+line: persistent login sessions (entity store or optional Redis
+backend), OIDC/LDAP group mapping onto local groups with permission
+presets replacing the role model (Users & Groups tables,
+`api:access` for bearer tokens), live Pluto/Trivy download progress
+in Settings, versioned SQL schema migrations, release-candidate tag
+support, CI dependency/tool caching with CI now running on pull
+requests only, and the new `docs/auth.md` guide plus animated UI
+demos.
 
 ## Versioning
 
@@ -142,7 +153,7 @@ website, rulesets) use the SHA-256 Git object format
      Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
      Trivy are SHA-256-verified at build time; kubectl and Helm
      are pinned-version downloads only.
-   - `helm.yml` lints/renders/packages on every relevant change
+   - `helm.yml` lints/renders/packages the chart on chart PRs
      and, on tag pushes only, pushes to
      `oci://ghcr.io/goharbormaster/charts` (the chart name from
      `Chart.yaml` resolves to `.../charts/harbormaster`).
