@@ -12,7 +12,7 @@ Kubernetes clusters — without stitching together a desktop UI, a GitOps
 controller, and a separate autoscaler.**
 
 <p align="center">
-  <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci.yml/badge.svg" alt="Build Status"></a>
+  <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-go.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-go.yml/badge.svg" alt="Build Status"></a>
   <a href="https://github.com/goharbormaster/harbormaster/releases"><img src="https://img.shields.io/github/v/release/goharbormaster/harbormaster?sort=semver&color=326ce5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/golang-00ADD8?logo=go&logoColor=white" alt="Golang">
