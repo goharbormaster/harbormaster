@@ -110,6 +110,12 @@ func (m *Manager) TrivyStatus() TrivyBinaryStatus {
 	return TrivyBinaryStatus{}
 }
 
+// TrivyDownloadProgress reports the live progress of a Trivy binary
+// download (Settings → Trivy button), for the UI's progress ring.
+func (m *Manager) TrivyDownloadProgress() trivy.Progress {
+	return trivy.DownloadProgress()
+}
+
 // DownloadTrivy downloads the latest Trivy release into the cache
 // (Settings → Trivy button). An explicitly configured binary path
 // short-circuits to that binary; the env kill-switch still blocks

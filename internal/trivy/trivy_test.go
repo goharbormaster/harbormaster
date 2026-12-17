@@ -1,6 +1,7 @@
 package trivy
 
 import (
+	"io"
 	"strings"
 	"testing"
 )
@@ -141,5 +142,18 @@ func TestEnvHelpers(t *testing.T) {
 	}
 	if !strings.Contains(EnvNoDownloadVar, "NO_DOWNLOAD") {
 		t.Fatal("const sanity")
+	}
+}
+
+func TestDownloadProgressTracking(t *testing.T) {
+	beginDownloadProgress()
+	defer endDownloadProgress()
+	downloadTotal.Store(10)
+	w := progressWriter{w: io.Discard}
+	if _, err := w.Write(make([]byte, 4)); err != nil {
+		t.Fatal(err)
+	}
+	if p := DownloadProgress(); !p.Active || p.Downloaded != 4 || p.Total != 10 {
+		t.Errorf("progress = %+v, want active 4/10", p)
 	}
 }

@@ -198,8 +198,10 @@ func (s *Server) routes() []route {
 		// Binary downloads fetch executable code: same bar as plugin
 		// installation (drydocks:manage), not plain settings edits.
 		{pattern: "POST /api/pluto/download", permission: auth.PermDrydocksManage, handler: h.HandleDownloadPluto},
+		{pattern: "GET /api/pluto/download/progress", permission: auth.PermSettingsRead, handler: h.HandleGetPlutoDownloadProgress},
 		{pattern: "GET /api/trivy/status", permission: auth.PermSettingsRead, handler: h.HandleGetTrivyStatus},
 		{pattern: "POST /api/trivy/download", permission: auth.PermDrydocksManage, handler: h.HandleDownloadTrivy},
+		{pattern: "GET /api/trivy/download/progress", permission: auth.PermSettingsRead, handler: h.HandleGetTrivyDownloadProgress},
 		{pattern: "GET /themes/{folder}/theme.css", public: true, handler: s.handleThemeCSS},
 		{pattern: "GET /js/i18n/", public: true, handler: h.HandleI18nPacks},
 	}
