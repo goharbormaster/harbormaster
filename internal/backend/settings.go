@@ -84,6 +84,15 @@ func (s *Server) requiresRestart(st settings.Settings) []string {
 			out = append(out, "storage.storeDSN")
 		}
 	}
+	if st.Sessions.RedisURL != "" && st.Sessions.RedisURL != settings.RedactedSecret && st.Sessions.RedisURL != cfg.RedisURL {
+		out = append(out, "sessions.redisURL")
+	}
+	if st.Sessions.RedisKeyPrefix != "" && st.Sessions.RedisKeyPrefix != cfg.RedisKeyPrefix {
+		out = append(out, "sessions.redisKeyPrefix")
+	}
+	if st.Sessions.RedisPingTimeoutSeconds > 0 && time.Duration(st.Sessions.RedisPingTimeoutSeconds)*time.Second != cfg.RedisPingTimeout {
+		out = append(out, "sessions.redisPingTimeoutSeconds")
+	}
 	return out
 }
 
@@ -138,6 +147,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	req.ApplyBarrelmen(&candidate)
 	req.ApplyLogLevel(&candidate)
 	req.ApplyJobsRetention(&candidate)
+	req.ApplySessions(&candidate)
 	candidate.Normalize()
 
 	if err := candidate.ValidateOIDC(); err != nil {
@@ -180,6 +190,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if err := req.ValidateSessions(); err != nil {
+		writeAuthError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// Re-inject the shared auth-directory stores: the cluster-store DSN
 	// is a restart-required setting, so these backends must not change
 	// (or reopen) on a settings save.
@@ -187,6 +201,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		auth.WithTokenStore(s.tokenStore),
 		auth.WithUserStore(s.userStore),
 		auth.WithGroupStore(s.groupStore),
+		auth.WithSessionStore(s.sessionStore),
 	)
 	if err != nil {
 		writeAuthError(w, http.StatusBadRequest, err.Error())
@@ -260,6 +275,15 @@ func requiresRestartAgainst(st settings.Settings, cfg config.Config) []string {
 	}
 	if st.Storage.StoreDSN != "" && config.ResolveStoreDSN(cfg.DataDir, st.Storage.StoreDSN) != cfg.StoreDSN {
 		out = append(out, "storage.storeDSN")
+	}
+	if st.Sessions.RedisURL != "" && st.Sessions.RedisURL != settings.RedactedSecret && st.Sessions.RedisURL != cfg.RedisURL {
+		out = append(out, "sessions.redisURL")
+	}
+	if st.Sessions.RedisKeyPrefix != "" && st.Sessions.RedisKeyPrefix != cfg.RedisKeyPrefix {
+		out = append(out, "sessions.redisKeyPrefix")
+	}
+	if st.Sessions.RedisPingTimeoutSeconds > 0 && time.Duration(st.Sessions.RedisPingTimeoutSeconds)*time.Second != cfg.RedisPingTimeout {
+		out = append(out, "sessions.redisPingTimeoutSeconds")
 	}
 	return out
 }

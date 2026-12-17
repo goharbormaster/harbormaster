@@ -1,13 +1,14 @@
 // Package auth provides authentication and RBAC for HarborMaster:
 //
 //   - local username/password login (bcrypt-hashed at startup, never
-//     stored) issuing in-memory sessions carrying an authorized Identity;
+//     stored) issuing sessions carrying an authorized Identity;
 //   - a static bearer token for API/CLI clients (role-configurable);
 //   - external OIDC providers (see backend/oidc.go) whose verified claims
 //     (including the groups claim) are mapped to roles here.
 //
-// Sessions live only in memory; a restart logs everyone out (tokens and
-// OIDC re-login keep working). Authorization is permission-based: routes
+// Sessions are persisted in the selected entity store (or an optional
+// Redis when HARBORMASTER_REDIS_URL is set), so restarts and upgrades
+// keep users signed in. Authorization is permission-based: routes
 // declare a Permission, identities carry roles -> expanded permissions.
 package auth
 
@@ -17,6 +18,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -25,11 +27,20 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/config"
+	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 	"golang.org/x/crypto/bcrypt"
 )
 
 const defaultSessionTTL = 12 * time.Hour
+
+// sessionTTLOrDefault uses the configured session lifetime when set.
+func sessionTTLOrDefault(d time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return defaultSessionTTL
+}
 
 type session struct {
 	identity Identity
@@ -64,7 +75,10 @@ type Service struct {
 	// first run.
 	managedHasUsers atomic.Bool
 	sessions        map[string]session
-	ttl             time.Duration
+	// sessionStore persists sessions across restarts (entity store by
+	// default, Redis when HARBORMASTER_REDIS_URL is set).
+	sessionStore storage.SessionStore
+	ttl          time.Duration
 
 	roleDefs    map[Role][]Permission
 	groupRoles  map[string][]Role
@@ -112,6 +126,17 @@ func WithGroupStore(gs storage.GroupStore) Option {
 	}
 }
 
+// WithSessionStore injects the shared login-session store (see
+// WithTokenStore for when to use this). Without it, New derives one
+// from cfg.RedisURL (when set) or cfg.StoreDSN/cfg.DataDir.
+func WithSessionStore(ss storage.SessionStore) Option {
+	return func(s *Service) {
+		if ss != nil {
+			s.sessionStore = ss
+		}
+	}
+}
+
 // New builds the service from resolved config. The plaintext password (if
 // any) is hashed here and not retained. Role/group configuration is
 // validated eagerly so typos fail at startup, not at login time.
@@ -126,7 +151,7 @@ func New(cfg config.Config, opts ...Option) (*Service, error) {
 		bio:         strings.TrimSpace(cfg.UserBio),
 		showConsole: cfg.UserShowConsole,
 		sessions:    make(map[string]session),
-		ttl:         defaultSessionTTL,
+		ttl:         sessionTTLOrDefault(cfg.SessionTTL),
 		oidcEnabled: cfg.OIDCEnabled(),
 		ldap:        NewLDAPAuthenticator(cfg),
 		roleDefs:    builtinRolePermissions(),
@@ -211,8 +236,67 @@ func New(cfg config.Config, opts ...Option) (*Service, error) {
 		}
 		s.groupStore = gs
 	}
+	if s.sessionStore == nil {
+		var ss storage.SessionStore
+		var err error
+		if strings.TrimSpace(cfg.RedisURL) != "" {
+			ss, err = storage.NewRedisSessionStore(cfg.RedisURL, cfg.RedisKeyPrefix, cfg.RedisPingTimeout)
+		} else {
+			ss, err = storage.NewSessionStore(cfg.StoreDSN, cfg.DataDir)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("initialize session store: %w", err)
+		}
+		s.sessionStore = ss
+	}
 	s.recountManagedUsers(context.Background())
+	if err := s.restoreSessions(context.Background()); err != nil {
+		return nil, fmt.Errorf("restore sessions: %w", err)
+	}
 	return s, nil
+}
+
+// restoreSessions loads persisted sessions into memory at startup,
+// dropping (and deleting) expired ones and sessions of disabled or
+// deleted managed users. Managed identities are rebuilt from the user
+// store so direct group grants survive the restart.
+func (s *Service) restoreSessions(ctx context.Context) error {
+	records, err := s.sessionStore.List(ctx)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, rec := range records {
+		if rec.ID == "" || !now.Before(rec.Expiry) {
+			_ = s.sessionStore.Delete(ctx, rec.ID)
+			continue
+		}
+		var identity Identity
+		if err := json.Unmarshal(rec.Identity, &identity); err != nil {
+			_ = s.sessionStore.Delete(ctx, rec.ID)
+			continue
+		}
+		if identity.Provider == "managed" && s.userStore != nil {
+			userID, ok := strings.CutPrefix(identity.Subject, "user:")
+			if !ok || userID == "" {
+				_ = s.sessionStore.Delete(ctx, rec.ID)
+				continue
+			}
+			u, uerr := s.userStore.GetByID(ctx, userID)
+			if uerr != nil || u.Disabled {
+				_ = s.sessionStore.Delete(ctx, rec.ID)
+				continue
+			}
+			fresh, ferr := s.identityForManagedUser(ctx, u)
+			if ferr != nil {
+				_ = s.sessionStore.Delete(ctx, rec.ID)
+				continue
+			}
+			identity = *fresh
+		}
+		s.sessions[rec.ID] = session{identity: identity, expiry: rec.Expiry}
+	}
+	return nil
 }
 
 // SetClusterSigningKey replaces the cluster-token signing key
@@ -359,8 +443,23 @@ func (s *Service) CreateSessionForIdentity(identity Identity) (string, error) {
 			break
 		}
 		delete(s.sessions, oldestID)
+		if s.sessionStore != nil {
+			_ = s.sessionStore.Delete(context.Background(), oldestID)
+		}
 	}
-	s.sessions[id] = session{identity: identity, expiry: now.Add(s.ttl)}
+	expiry := now.Add(s.ttl)
+	if s.sessionStore != nil {
+		raw, merr := json.Marshal(identity)
+		if merr != nil {
+			return "", fmt.Errorf("encode session identity: %w", merr)
+		}
+		if perr := s.sessionStore.Put(context.Background(), model.Session{
+			ID: id, Identity: raw, Expiry: expiry, CreatedAt: now.UTC(),
+		}); perr != nil {
+			return "", fmt.Errorf("persist session: %w", perr)
+		}
+	}
+	s.sessions[id] = session{identity: identity, expiry: expiry}
 	return id, nil
 }
 
@@ -457,28 +556,47 @@ func (s *Service) AdoptSessionsFrom(other *Service) {
 
 // deleteSessionsForSubject revokes every live session of one subject
 // (account disable/delete). Sessions are also re-validated per request
-// in SessionIdentity, so this is cleanup/defense in depth.
-func (s *Service) deleteSessionsForSubject(subject string) {
+// in SessionIdentity, so this is cleanup/defense in depth; persistence
+// errors are returned so callers can log them.
+func (s *Service) deleteSessionsForSubject(subject string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var firstErr error
 	for id, sess := range s.sessions {
 		if sess.identity.Subject == subject {
 			delete(s.sessions, id)
+			if s.sessionStore != nil {
+				if err := s.sessionStore.Delete(context.Background(), id); err != nil && firstErr == nil {
+					firstErr = err
+				}
+			}
 		}
 	}
+	return firstErr
 }
 
-// DeleteSession revokes a session (logout).
-func (s *Service) DeleteSession(id string) {
+// DeleteSession revokes a session (logout). The persisted copy is
+// deleted first so a restart cannot resurrect the session; on error the
+// in-memory session is kept and the error returned.
+func (s *Service) DeleteSession(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.sessionStore != nil {
+		if err := s.sessionStore.Delete(context.Background(), id); err != nil {
+			return fmt.Errorf("delete persisted session: %w", err)
+		}
+	}
 	delete(s.sessions, id)
+	return nil
 }
 
 func (s *Service) purgeExpiredLocked(now time.Time) {
 	for id, sess := range s.sessions {
 		if now.After(sess.expiry) {
 			delete(s.sessions, id)
+			if s.sessionStore != nil {
+				_ = s.sessionStore.Delete(context.Background(), id)
+			}
 		}
 	}
 }

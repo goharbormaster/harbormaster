@@ -16,11 +16,13 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/barrelmen"
 	"github.com/goharbormaster/harbormaster/internal/config"
@@ -47,6 +49,25 @@ type StorageSettings struct {
 	// JobsRetentionDays bounds persisted job-history records (pruned
 	// automatically); nil = unset (env/default applies), 0 = unlimited.
 	JobsRetentionDays *int `json:"jobsRetentionDays,omitempty"`
+}
+
+// SessionsSettings holds the login-session configuration (Settings → User
+// Sessions): the session lifetime and the optional Redis backend.
+type SessionsSettings struct {
+	// TTLMinutes is the login-session lifetime in minutes (applies to
+	// new sessions; existing sessions keep their expiry).
+	TTLMinutes int `json:"ttlMinutes"`
+	// RedisURL is the optional Redis/Valkey URL for sessions
+	// (redis:// or rediss://); empty = sessions use the entity store.
+	// Treated as a secret (URLs may embed a password): write-only over
+	// the API, redacted when served. Requires a restart.
+	RedisURL string `json:"redisURL,omitempty"`
+	// RedisKeyPrefix namespaces session keys in a shared Redis
+	// (restart required).
+	RedisKeyPrefix string `json:"redisKeyPrefix,omitempty"`
+	// RedisPingTimeoutSeconds bounds the startup Redis connectivity check
+	// (restart required).
+	RedisPingTimeoutSeconds int `json:"redisPingTimeoutSeconds,omitempty"`
 }
 
 type AuthSettings struct {
@@ -203,6 +224,7 @@ type Settings struct {
 	Version        int                    `json:"version"`
 	Server         ServerSettings         `json:"server"`
 	Storage        StorageSettings        `json:"storage"`
+	Sessions       SessionsSettings       `json:"sessions"`
 	Auth           AuthSettings           `json:"auth"`
 	OIDC           OIDCSettings           `json:"oidc"`
 	LDAP           LDAPSettings           `json:"ldap"`
@@ -245,6 +267,11 @@ func Default() Settings {
 	return Settings{
 		Version: CurrentVersion,
 		Server:  ServerSettings{LogLevel: "info"},
+		Sessions: SessionsSettings{
+			TTLMinutes:              int(config.DefaultSessionTTL.Minutes()),
+			RedisKeyPrefix:          config.DefaultRedisKeyPrefix,
+			RedisPingTimeoutSeconds: int(config.DefaultRedisPingTimeout.Seconds()),
+		},
 		Updates: UpdatesSettings{CheckIntervalMinutes: config.DefaultUpdateCheckIntervalMinutes},
 		Pluto:   PlutoSettings{AllowDownload: true},
 		Trivy:   TrivySettings{AllowDownload: true},
@@ -277,6 +304,10 @@ func FromConfig(cfg config.Config) Settings {
 	st.Server.Addr = cfg.Addr
 	st.Server.LogLevel = cfg.LogLevel
 	st.Storage.StoreDSN = cfg.StoreDSN
+	st.Sessions.TTLMinutes = int(cfg.SessionTTL.Minutes())
+	st.Sessions.RedisURL = cfg.RedisURL
+	st.Sessions.RedisKeyPrefix = cfg.RedisKeyPrefix
+	st.Sessions.RedisPingTimeoutSeconds = int(cfg.RedisPingTimeout.Seconds())
 	retention := cfg.JobsRetentionDays
 	st.Storage.JobsRetentionDays = &retention
 	st.Auth.TokenRole = cfg.TokenRole
@@ -476,6 +507,9 @@ func (s Settings) Redacted() Settings {
 	if out.LDAP.BindPassword != "" {
 		out.LDAP.BindPassword = RedactedSecret
 	}
+	if out.Sessions.RedisURL != "" {
+		out.Sessions.RedisURL = RedactedSecret
+	}
 	if len(out.Plugins) > 0 {
 		out.Plugins = clonePluginSettings(out.Plugins)
 		for plugin, values := range out.Plugins {
@@ -511,6 +545,9 @@ func (s *Settings) MergeSecretFrom(existing Settings) {
 	}
 	if strings.TrimSpace(s.LDAP.BindPassword) == "" || s.LDAP.BindPassword == RedactedSecret {
 		s.LDAP.BindPassword = existing.LDAP.BindPassword
+	}
+	if strings.TrimSpace(s.Sessions.RedisURL) == "" || s.Sessions.RedisURL == RedactedSecret {
+		s.Sessions.RedisURL = existing.Sessions.RedisURL
 	}
 	// Plugin settings: secret-looking keys submitted as the sentinel (or
 	// empty) keep the existing stored value, like cluster-record
@@ -568,7 +605,55 @@ func (s Settings) ApplyServerStorage(cfg *config.Config) {
 	if strings.TrimSpace(s.Storage.StoreDSN) != "" {
 		cfg.StoreDSN = s.Storage.StoreDSN
 	}
+	s.ApplySessions(cfg)
 	s.ApplyJobsRetention(cfg)
+}
+
+// ApplySessions applies the session lifetime and Redis backend settings.
+// The TTL applies to new sessions; Redis changes take effect on restart.
+func (s Settings) ApplySessions(cfg *config.Config) {
+	if s.Sessions.TTLMinutes > 0 {
+		cfg.SessionTTL = time.Duration(s.Sessions.TTLMinutes) * time.Minute
+	}
+	if v := strings.TrimSpace(s.Sessions.RedisURL); v != "" && v != RedactedSecret {
+		cfg.RedisURL = v
+	}
+	if v := strings.TrimSpace(s.Sessions.RedisKeyPrefix); v != "" {
+		cfg.RedisKeyPrefix = v
+	}
+	if s.Sessions.RedisPingTimeoutSeconds > 0 {
+		cfg.RedisPingTimeout = time.Duration(s.Sessions.RedisPingTimeoutSeconds) * time.Second
+	}
+}
+
+// ValidateSessions checks the session lifetime bounds and the optional
+// Redis URL (connectivity is verified at startup, not on save). The
+// redaction sentinel and empty values are accepted (keep/unset).
+func (s Settings) ValidateSessions() error {
+	const (
+		minTTLMinutes = 1
+		maxTTLMinutes = 60 * 24 * 30 // 30 days
+	)
+	if s.Sessions.TTLMinutes != 0 && (s.Sessions.TTLMinutes < minTTLMinutes || s.Sessions.TTLMinutes > maxTTLMinutes) {
+		return fmt.Errorf("sessions.ttlMinutes must be between %d and %d, got %d", minTTLMinutes, maxTTLMinutes, s.Sessions.TTLMinutes)
+	}
+	if s.Sessions.RedisPingTimeoutSeconds < 0 || s.Sessions.RedisPingTimeoutSeconds > 300 {
+		return fmt.Errorf("sessions.redisPingTimeoutSeconds must be between 0 and 300, got %d", s.Sessions.RedisPingTimeoutSeconds)
+	}
+	if prefix := strings.TrimSpace(s.Sessions.RedisKeyPrefix); prefix != "" {
+		if len(prefix) > 128 || strings.ContainsAny(prefix, " \t\r\n*?[]") {
+			return fmt.Errorf("sessions.redisKeyPrefix must be at most 128 characters without whitespace or glob characters")
+		}
+	}
+	raw := strings.TrimSpace(s.Sessions.RedisURL)
+	if raw == "" || raw == RedactedSecret {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "redis" && u.Scheme != "rediss") || u.Host == "" {
+		return fmt.Errorf("sessions.redisURL must be a redis:// or rediss:// URL")
+	}
+	return nil
 }
 
 // ApplyJobsRetention overrides the job-history retention when set

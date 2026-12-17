@@ -10,18 +10,21 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/redisclient"
 	"github.com/goharbormaster/harbormaster/internal/storage/stores"
 )
 
 const defaultJSONStorePath = "clusters.json"
 
 const (
-	tokenStoreFileName = "api-tokens.json"
-	userStoreFileName  = "users.json"
-	groupStoreFileName = "groups.json"
-	jobStoreFileName   = "jobs.json"
+	tokenStoreFileName   = "api-tokens.json"
+	userStoreFileName    = "users.json"
+	groupStoreFileName   = "groups.json"
+	jobStoreFileName     = "jobs.json"
+	sessionStoreFileName = "sessions.json"
 )
 
 // ErrNotFound is returned (wrapped) by Get when a cluster does not exist.
@@ -260,6 +263,32 @@ func NewTokenStore(clusterDSN, dataDir string) (TokenStore, error) {
 	return store, nil
 }
 
+// NewSessionStore creates the login-session store on the same backend
+// as the cluster store (hm_sessions table, or sessions.json next to the
+// cluster file), so restarts and upgrades keep users signed in.
+func NewSessionStore(clusterDSN, dataDir string) (SessionStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLSessionStore(driver, driverDSN)
+	}
+	return stores.NewJSONSessionStore(jsonPathForDSN(trimmed, dataDir, sessionStoreFileName))
+}
+
+// NewRedisSessionStore creates the login-session store on an
+// operator-provided Redis/Valkey instance (redis:// or rediss://).
+// Optional: callers use it only when HARBORMASTER_REDIS_URL is set.
+// keyPrefix namespaces session keys (empty = hm:session:), and
+// pingTimeout bounds the startup connectivity check (0 = 5s).
+func NewRedisSessionStore(redisURL, keyPrefix string, pingTimeout time.Duration) (SessionStore, error) {
+	client, err := redisclient.New(redisURL, redisclient.Options{PingTimeout: pingTimeout})
+	if err != nil {
+		return nil, err
+	}
+	return stores.NewRedisSessionStore(client, keyPrefix), nil
+}
+
 // NewUserStore creates the managed-user store on the same backend as the
 // cluster store (users table, or users.json next to the cluster file).
 func NewUserStore(clusterDSN, dataDir string) (UserStore, error) {
@@ -314,6 +343,7 @@ type Backend struct {
 	Domains        DomainStore
 	BareMetalHosts BareMetalHostStore
 	Quartermasters QuartermasterStore
+	Sessions       SessionStore
 
 	db        *sql.DB
 	closeOnce sync.Once
@@ -383,6 +413,9 @@ func openSQLBackend(driver, driverDSN, dataDir string) (*Backend, error) {
 	if err := migrateQuartermastersJSON(context.Background(), b.Quartermasters, jsonPathForDSN("", dataDir, quartermasterFileName)); err != nil {
 		return fail(err)
 	}
+	if b.Sessions, err = stores.NewSQLSessionStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
 	return b, nil
 }
 
@@ -417,6 +450,10 @@ func openJSONBackend(trimmed, dataDir string) (*Backend, error) {
 		return nil, err
 	}
 	if b.Quartermasters, err = NewQuartermasterStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.Sessions, err = NewSessionStore(trimmed, dataDir); err != nil {
 		_ = b.Close()
 		return nil, err
 	}
@@ -475,6 +512,12 @@ func (b *Backend) Close() error {
 			{"quartermasters", func() error {
 				if b.Quartermasters != nil {
 					return b.Quartermasters.Close()
+				}
+				return nil
+			}},
+			{"sessions", func() error {
+				if b.Sessions != nil {
+					return b.Sessions.Close()
 				}
 				return nil
 			}},

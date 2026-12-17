@@ -373,9 +373,9 @@ operator — leave mid-deploy and reattach later with `status`.
 
 ## Requirements
 
-One HarborMaster server instance (sessions and running jobs are
-in-memory; scale the host, not replicas), plus network reachability
-to nodes/clusters it manages. Sized from the highload sweep
+One HarborMaster server instance (running jobs are in-memory and
+sessions live in the store; scale the host, not replicas), plus
+network reachability to nodes/clusters it manages. Sized from the highload sweep
 (`go test -tags highload ./internal/backend/ -run TestHighload`, JSON
 store, 16-core host) — automated tests on synthetic data, not
 production measurements:
