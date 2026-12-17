@@ -335,7 +335,7 @@ docker run -d --name harbormaster -p 127.0.0.1:8080:8080 \
   -e HARBORMASTER_AUTH_USERNAME=admin \
   -e HARBORMASTER_AUTH_PASSWORD='choose-a-password' \
   -e HARBORMASTER_QUARTERMASTER_KEY="$(openssl rand -hex 32)" \
-  ghcr.io/goharbormaster/harbormaster:1.0.1 \
+  ghcr.io/goharbormaster/harbormaster:1.0.2 \
   serve --data-dir /data
 
 # UI/API: http://127.0.0.1:8080   (health: /healthz)
@@ -348,7 +348,7 @@ Or Helm, inside a cluster (optionally managing that same cluster):
 helm install harbormaster oci://ghcr.io/goharbormaster/charts/harbormaster \
   -n harbormaster --create-namespace \
   --set image.repository=ghcr.io/goharbormaster/harbormaster \
-  --set image.tag=1.0.1 \
+  --set image.tag=1.0.2 \
   --set secrets.authToken="$(openssl rand -hex 24)" \
   --set secrets.quartermasterKey="$(openssl rand -hex 32)" \
   --set ingress.enabled=true \
