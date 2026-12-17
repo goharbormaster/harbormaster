@@ -21,6 +21,11 @@ the gRPC 1.83.2 security update, hardened release publishing
 and the plugin Dependabot `go.mod` fix (released SDK module
 instead of a local `replace`).
 
+**1.1.0** (2026-12-17) is a minor release on the Maiden Voyage
+line: the gitdiagram code map in README/architecture docs and
+`BRANCHING.md` aligned with the branch model. No product-code
+changes.
+
 ## Versioning
 
 Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
@@ -31,7 +36,7 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.0.1` today:
+`1.1.0` today:
 
 | Location | Field |
 |---|---|
