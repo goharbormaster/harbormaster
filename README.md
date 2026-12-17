@@ -50,6 +50,50 @@ see [RELEASES.md](RELEASES.md).
 > basis — there is no SLA and no commercial support (see
 > [SUPPORT.md](SUPPORT.md)).
 
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots/clusters.png" alt="HarborMaster clusters view" width="900">
+</p>
+
+*Fleet overview — registered clusters with live health status,
+domains, node counts, and search/filtering.*
+
+<p align="center">
+  <img src="assets/screenshots/create-cluster.png" alt="HarborMaster create cluster" width="900">
+</p>
+
+*Create cluster — drydock platform, per-node disks and networks,
+CNI/CRI selection, and OIDC options rendered from plugin schemas.*
+
+<p align="center">
+  <img src="assets/screenshots/apps.png" alt="HarborMaster app catalog" width="900">
+</p>
+
+*App catalog — built-in Helm, Kustomize, and manifest apps with
+dependency-aware installs and one-click updates.*
+
+<p align="center">
+  <img src="assets/screenshots/monitoring.png" alt="HarborMaster monitoring dashboards" width="900">
+</p>
+
+*Monitoring — fleet, domain, and cluster dashboards with capacity
+and health breakdowns.*
+
+<p align="center">
+  <img src="assets/screenshots/barrelmen.png" alt="HarborMaster barrelmen alert routing" width="900">
+</p>
+
+*Barrelmen — alert routing per global/domain/cluster scope with
+templates, rules, and reminder intervals.*
+
+<p align="center">
+  <img src="assets/screenshots/theme-neongrid-dark.png" alt="HarborMaster Neon Grid dark theme" width="900">
+</p>
+
+*Themes — four built-in families × dark/light (Neon Grid shown),
+plus runtime-pluggable themes and language packs.*
+
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
