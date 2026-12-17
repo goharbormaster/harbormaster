@@ -66,15 +66,13 @@ quartermaster → settings → user sessions → about.*
   <img src="assets/screenshots/demo-create.gif" alt="HarborMaster cluster creation (animated)" width="900">
 </p>
 
-*Creating a cluster (30 fps): create from scratch, name the cluster,
-pick the Kubernetes version.*
+*Cluster creation process (30 fps).*
 
 <p align="center">
   <img src="assets/screenshots/demo-manage.gif" alt="HarborMaster cluster management (animated)" width="900">
 </p>
 
-*Managing a cluster (30 fps): install an app (metrics-server), uninstall
-it again, and open the Kubernetes upgrade view.*
+*App installation process (30 fps).*
 
 <p align="center">
   <img src="assets/screenshots/clusters.png" alt="HarborMaster clusters view" width="900">
