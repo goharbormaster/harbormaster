@@ -6,30 +6,16 @@ env:
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
 
-# Builds run only on PRs targeting main or a release branch.
-# The image is published (made public) only when a release tag is
-# pushed — never from branch pushes or PRs.
+# The image is built and published only when a release tag is
+# pushed — never from branch pushes or PRs. PRs are gated by CI;
+# packaging is verified locally before tagging (see RELEASES.md).
 on:
   push:
     tags: ["v*"]
-  pull_request:
-    branches: [main, "release/**"]
-    # Docs-only PRs skip the image build (see ci.yml); release-tag
-    # pushes above are unaffected and always build.
-    paths-ignore:
-      - "*.md"
-      - "**/*.md"
-      - "docs/**"
-      - "changelogs/**"
-      - "assets/**"
-      - ".all-contributorsrc"
-      - "LICENSE"
 
-# Cancel superseded PR runs (new commits on the same PR); branch/tag
-# pushes and publishes are never cancelled.
+# One publish per tag ref at a time; tag builds are never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -15,6 +15,12 @@ provisioner package-lock fixes; all repositories are public as of
 2026-12-16 — see
 [Cutting a release](#cutting-a-release).
 
+**1.0.1** (2026-12-17) is a patch release: documentation updates,
+the gRPC 1.83.2 security update, hardened release publishing
+(`fail_on_unmatched_files`), rebuilt plugin releases with assets,
+and the plugin Dependabot `go.mod` fix (released SDK module
+instead of a local `replace`).
+
 ## Versioning
 
 Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
@@ -25,7 +31,7 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.0.0` today:
+`1.0.1` today:
 
 | Location | Field |
 |---|---|
@@ -121,8 +127,9 @@ website, rulesets) use the SHA-256 Git object format
    - `checksums.txt` (SHA-256 over `dist/*`),
    - a GitHub Release whose body is `changelogs/<version>.md`.
 5. **Publish image/chart**:
-   - `docker.yml` (push to `main` and on `v*` tags; PRs build
-     without pushing) pushes `ghcr.io/goharbormaster/harbormaster`
+   - `docker.yml` (on `v*` tags only — PRs and branch pushes do
+     not build the image; verify packaging locally before tagging,
+     step 3) pushes `ghcr.io/goharbormaster/harbormaster`
      (`latest` on the default branch, short SHA, semver tag;
      multi-arch amd64/arm64). The image bundles kubectl, Helm,
      Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and

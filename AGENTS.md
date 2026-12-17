@@ -166,9 +166,17 @@ README).
   tracked in this repo at all (own repositories, gitignored local
   checkouts under `src/plugins/drydocks/` and
   `src/plugins/barrelmen/`); pushing this repo never includes them.
-- Each plugin checkout has a `replace` directive to the repo root
-  module for local builds; its own repo's CI rewrites it to a side
+- **Pushes to `main` are without CI; tag pushes are with CI.**
+  Commits landing on `main` carry `[skip ci]` in the subject.
+  Release/version commits that will be tagged must not carry
+  `[skip ci]`, so tag-triggered workflows (core Release/Docker/
+  Helm, plugin releases) run.
+- Plugin checkouts require the released HarborMaster SDK module
+  (no committed local `replace` — Dependabot cannot resolve local
+  replaces); its own repo's CI rewrites in a replace to a side
   checkout of this repo (see the plugin's `.github/workflows/ci.yml`).
+  For local builds against this repo root, add the replace
+  temporarily and leave it uncommitted.
 - **All repositories use the SHA-256 object format**
   (`extensions.objectformat=sha256`). Pushing needs sha256-capable
   git. In GitHub Actions, checkout needs `fetch-depth: 0` plus
