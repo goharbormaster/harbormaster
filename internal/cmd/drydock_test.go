@@ -107,6 +107,30 @@ func TestSelectReleaseAsset(t *testing.T) {
 	}
 }
 
+// TestSelectReleaseAssetPublishedPrefixes covers the release naming used
+// by the reference fleet: drydock repos (drydock-ec2) publish
+// harbormaster-<short>, and barrelman repos may be named barrelmen-<short>
+// while assets are barrelman-<short>.
+func TestSelectReleaseAssetPublishedPrefixes(t *testing.T) {
+	platform := runtime.GOOS + "-" + runtime.GOARCH
+	cases := []struct {
+		repo  string
+		asset string
+	}{
+		{"drydock-ec2", "harbormaster-ec2-" + platform + ".hdp"},
+		{"drydock-vmware-workstation", "harbormaster-vmware-workstation-" + platform + ".hdp"},
+		{"barrelmen-webhook", "barrelman-webhook-" + platform + ".hbp"},
+		{"barrelmen-telegram", "barrelman-telegram-" + platform + ".hbp"},
+		{"barrelman-email", "barrelman-email-" + platform + ".hbp"},
+	}
+	for _, tc := range cases {
+		got, ok := selectReleaseAsset([]githubAsset{{Name: "checksums.txt"}, {Name: tc.asset}}, tc.repo, runtime.GOOS, runtime.GOARCH)
+		if !ok || got.Name != tc.asset {
+			t.Errorf("repo %q: selected %+v ok=%v, want %q", tc.repo, got, ok, tc.asset)
+		}
+	}
+}
+
 func TestParseChecksums(t *testing.T) {
 	sum := sha256Hex([]byte("payload"))
 	data := []byte(fmt.Sprintf("%s  drydock-linux-amd64\n%s *other.bin\ninvalidline\n", sum, strings.Repeat("a", 64)))

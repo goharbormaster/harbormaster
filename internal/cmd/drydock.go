@@ -470,15 +470,38 @@ func fetchGitHubRelease(ctx context.Context, hc *http.Client, author, repo, vers
 }
 
 // selectReleaseAsset picks the platform binary asset from a release.
-// Naming convention: <repo>-<goos>-<goarch>[.hdp|.exe|.tar.gz].
+// Naming convention: <prefix>-<goos>-<goarch>[.hdp|.hbp|.exe|.tar.gz].
+// The prefix is the repository name or the plugin's release name:
+// drydock repositories publish harbormaster-<short> and barrelman
+// repositories barrelman-<short> (the GitHub repo may be named
+// barrelmen-<short>), so every variant is tried.
 func selectReleaseAsset(assets []githubAsset, repo, goos, goarch string) (githubAsset, bool) {
-	base := fmt.Sprintf("%s-%s-%s", repo, goos, goarch)
-	candidates := []string{
-		base, base + ".hdp", base + ".hbp", base + ".exe",
-		base + ".tar.gz", base + ".tgz",
-		repo + ".tar.gz", repo + ".tgz",
+	platform := goos + "-" + goarch
+	bases := []string{fmt.Sprintf("%s-%s", repo, platform)}
+	for _, short := range pluginShortNames(repo) {
+		bases = append(bases,
+			fmt.Sprintf("harbormaster-%s-%s", short, platform),
+			fmt.Sprintf("barrelman-%s-%s", short, platform),
+			fmt.Sprintf("barrelmen-%s-%s", short, platform),
+		)
 	}
-	for _, want := range candidates {
+	exts := []string{"", ".hdp", ".hbp", ".exe", ".tar.gz", ".tgz"}
+	seen := map[string]bool{}
+	for _, base := range bases {
+		if seen[base] {
+			continue
+		}
+		seen[base] = true
+		for _, ext := range exts {
+			for _, a := range assets {
+				if a.Name == base+ext {
+					return a, true
+				}
+			}
+		}
+	}
+	// Last resort: a repo-named tarball (any platform inside).
+	for _, want := range []string{repo + ".tar.gz", repo + ".tgz"} {
 		for _, a := range assets {
 			if a.Name == want {
 				return a, true
@@ -486,6 +509,17 @@ func selectReleaseAsset(assets []githubAsset, repo, goos, goarch string) (github
 		}
 	}
 	return githubAsset{}, false
+}
+
+// pluginShortNames returns the plugin short name when repo carries a
+// known plugin prefix (drydock-ec2 -> ec2, barrelmen-webhook -> webhook).
+func pluginShortNames(repo string) []string {
+	for _, prefix := range []string{"drydock-", "barrelmen-", "barrelman-"} {
+		if short, ok := strings.CutPrefix(repo, prefix); ok && short != "" {
+			return []string{short}
+		}
+	}
+	return nil
 }
 
 func downloadBytes(ctx context.Context, hc *http.Client, rawURL string) ([]byte, error) {
@@ -542,7 +576,7 @@ func extractDrydockTarGZ(data []byte, repo string) (binary []byte, readme []byte
 	defer gz.Close()
 	tr := tar.NewReader(gz)
 
-	wantNames := map[string]bool{repo: true, repo + ".hdp": true, repo + ".exe": true}
+	wantNames := map[string]bool{repo: true, repo + ".hdp": true, repo + ".hbp": true, repo + ".exe": true}
 	var fallback []byte
 	for {
 		hdr, err := tr.Next()
@@ -565,7 +599,7 @@ func extractDrydockTarGZ(data []byte, repo string) (binary []byte, readme []byte
 			binary = content
 		case strings.EqualFold(base, "README.md"):
 			readme = content
-		case fallback == nil && (hdr.Mode&0o100 != 0 || strings.HasSuffix(base, ".hdp") || strings.HasSuffix(base, ".exe")):
+		case fallback == nil && (hdr.Mode&0o100 != 0 || strings.HasSuffix(base, ".hdp") || strings.HasSuffix(base, ".hbp") || strings.HasSuffix(base, ".exe")):
 			fallback = content
 		}
 	}
@@ -589,9 +623,9 @@ func downloadDrydockRelease(ctx context.Context, hc *http.Client, author, repo, 
 		for _, a := range rel.Assets {
 			names = append(names, a.Name)
 		}
-		return nil, nil, "", fmt.Errorf("release %s has no asset for %s/%s (expected %q, %q, or %q); assets: %s",
+		return nil, nil, "", fmt.Errorf("release %s has no asset for %s/%s (expected %q, %q, %q, or a .tar.gz); assets: %s",
 			rel.TagName, runtime.GOOS, runtime.GOARCH,
-			repo+"-"+runtime.GOOS+"-"+runtime.GOARCH, repo+"-"+runtime.GOOS+"-"+runtime.GOARCH+".hdp", repo+"-"+runtime.GOOS+"-"+runtime.GOARCH+".tar.gz",
+			repo+"-"+runtime.GOOS+"-"+runtime.GOARCH, repo+"-"+runtime.GOOS+"-"+runtime.GOARCH+".hdp", repo+"-"+runtime.GOOS+"-"+runtime.GOARCH+".hbp",
 			strings.Join(names, ", "))
 	}
 
