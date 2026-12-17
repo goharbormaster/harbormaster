@@ -49,28 +49,7 @@ func (s *SQLBareMetalHostStore) isMySQL() bool {
 }
 
 func (s *SQLBareMetalHostStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS baremetal_hosts (
-		id TEXT PRIMARY KEY,
-		hostname TEXT NOT NULL,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS baremetal_hosts (
-			id VARCHAR(255) PRIMARY KEY,
-			hostname VARCHAR(255) NOT NULL,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s baremetal_hosts schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLBareMetalHostStore) List(parentCtx context.Context) ([]model.BareMetalHost, error) {
