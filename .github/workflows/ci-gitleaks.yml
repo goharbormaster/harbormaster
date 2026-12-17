@@ -17,7 +17,10 @@ permissions:
 
 on:
   # Secret scan runs on any non-docs change (cheap, whole-tree).
+  # push is limited to long-lived branches so PR branches do not run
+  # twice (push + pull_request on the same commits).
   push:
+    branches: [main, "release/**"]
     paths-ignore:
       - "*.md"
       - "**/*.md"
