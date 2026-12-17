@@ -71,15 +71,16 @@ gitGraph
 (`drydock-*`, `barrelmen-*`/`barrelman-email`, `drydock-template`,
 `barrelmen-template`, `goharbormaster.github.io`, `github-rulesets`)
 
-- **`main` plus short topic branches**, with `release/<version>`
-  used on demand: each repository releases independently by plain
-  semver tag from `main` whenever it changes, and cuts a release
-  branch from `main` when a release cycle or patch line needs one
-  (same model as core: topic branches branch from the release
-  branch and merge into it, then it merges back to `main`).
-  Backports are rare in practice because the plugin SDK protocol
-  only ever grows additively — an older plugin build keeps
-  working against a newer core.
+- **Same release-integration flow as core.** Each repository
+  releases independently, but plugin development also goes through
+  a `release/<version>` branch (e.g. `release/1.2.0`): cut from
+  `main` when the release cycle starts, features and fixes merge
+  into it from topic branches, and when the work is done the
+  branch merges back into `main` and is tagged `vX.Y.Z`. The
+  branch stays for patch maintenance of that line. Backports are
+  rare in practice because the plugin SDK protocol only ever grows
+  additively — an older plugin build keeps working against a
+  newer core.
 - Same topic-branch naming and squash-merge flow as core
   (including the `dependabot/` and `sync/` bot-branch exceptions;
   sync PRs land on `sync/shared-files-<run-id>` branches).
@@ -92,11 +93,15 @@ gitGraph
 ```mermaid
 gitGraph
     commit id: "v1.0.0" tag: "v1.0.0"
+    branch release/1.1.0
+    checkout release/1.1.0
     branch fix/example
     commit id: "fix"
-    checkout main
+    checkout release/1.1.0
     merge fix/example id: "PR squash"
     commit id: "next" tag: "v1.1.0"
+    checkout main
+    merge release/1.1.0 id: "PR squash"
 ```
 
 ## Rulesets and direct pushes
