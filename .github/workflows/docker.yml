@@ -25,6 +25,7 @@ jobs:
   build:
     name: Build & publish (multi-arch)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Init git for SHA-256
         run: |

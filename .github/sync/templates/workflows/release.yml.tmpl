@@ -23,6 +23,7 @@ jobs:
   release:
     name: "Release <<LABEL>> binaries"
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Init git for SHA-256
         run: |
