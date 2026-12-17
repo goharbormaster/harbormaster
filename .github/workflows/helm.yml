@@ -65,7 +65,13 @@ jobs:
       - name: Package chart
         run: |
           mkdir -p dist-chart
-          helm package deploy/helm/harbormaster -d dist-chart
+          # Release candidates (vX.Y.Z-rc.N) are packaged under the tag's
+          # version so an RC chart never overwrites the final X.Y.Z chart.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            helm package deploy/helm/harbormaster -d dist-chart --version "${GITHUB_REF_NAME#v}"
+          else
+            helm package deploy/helm/harbormaster -d dist-chart
+          fi
           ls -la dist-chart
       - name: Upload chart artifact
         uses: actions/upload-artifact@v4
