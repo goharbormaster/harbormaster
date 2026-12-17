@@ -31,13 +31,6 @@ one binary, no agent on managed clusters, no required SaaS/account.
 - **Multi-placement follow-ups** for existing drydocks: libvirt
   multi-URI/hypervisor targeting and Incus cluster-member
   targeting.
-- **Session persistence** — login sessions stored in the selected
-  entity store so restarts and upgrades no longer log everyone
-  out. Prerequisite for active-passive HA.
-- **OIDC → local group mapping** in Settings → Authentication &
-  Groups: bind OIDC groups (the configured groups claim) to
-  HarborMaster managed groups, so directory groups inherit the
-  local group's permissions.
 - **Velero scheduling + restore wizard** — scheduled Velero Backup
   CRs as jobs per cluster, with a restore form fed from listed
   backups and job-history visibility.
