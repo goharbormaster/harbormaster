@@ -127,8 +127,9 @@ website, rulesets) use the SHA-256 Git object format
    - `checksums.txt` (SHA-256 over `dist/*`),
    - a GitHub Release whose body is `changelogs/<version>.md`.
 5. **Publish image/chart**:
-   - `docker.yml` (push to `main` and on `v*` tags; PRs build
-     without pushing) pushes `ghcr.io/goharbormaster/harbormaster`
+   - `docker.yml` (on `v*` tags only — PRs and branch pushes do
+     not build the image; verify packaging locally before tagging,
+     step 3) pushes `ghcr.io/goharbormaster/harbormaster`
      (`latest` on the default branch, short SHA, semver tag;
      multi-arch amd64/arm64). The image bundles kubectl, Helm,
      Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
