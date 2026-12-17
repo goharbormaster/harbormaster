@@ -36,6 +36,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { K8sWheel, Logo } from "@/components/Logo";
 import { useT } from "@/i18n";
 import { usePermission, PERMS } from "@/lib/perms";
+import pkg from "../../../package.json";
+
+// Release codename per major line (see RELEASES.md); the version
+// itself comes from package.json, one of the three synced release
+// version locations bumped at every release cut.
+const MAJOR_CODENAMES: Record<number, string> = {
+  1: "Maiden Voyage",
+};
+
+const major = Number.parseInt(pkg.version.split(".")[0] ?? "", 10);
+const versionCodename = MAJOR_CODENAMES[major];
+const versionLabel = `v${pkg.version}${versionCodename ? ` · ${versionCodename}` : ""}`;
 
 const FLOW = [
   { icon: User, labelKey: "common.operator.2", descKey: "about.flow.operator.desc" },
@@ -189,7 +201,7 @@ export function AboutView({
           <div className="flex flex-wrap items-center justify-center gap-3">
             <h1 className="text-2xl font-semibold">{t("common.about.harbormaster")}</h1>
             <span className="rounded-full border border-[color-mix(in_oklch,var(--success)_45%,transparent)] bg-[color-mix(in_oklch,var(--success)_16%,transparent)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success)]">
-              v1.0.0 · Maiden Voyage · 2026-12-16
+              {versionLabel}
             </span>
           </div>
           <div className="mt-1 text-muted-foreground">
