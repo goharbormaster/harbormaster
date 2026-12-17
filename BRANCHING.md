@@ -80,24 +80,31 @@ gitGraph
 Every repository has branch/tag rulesets (see the
 `github-rulesets` repository): pull requests are required (0
 approvals — single-maintainer org), reviews must be up to date,
-conversations must be resolved, required status checks are the
-repo's CI jobs in strict mode, and the release-tags ruleset makes
-`v*` tags immutable. Repository admins are configured as
-always-bypass actors. In this single-maintainer org the admin
-bypass is used routinely for:
+conversations must be resolved, and the release-tags ruleset
+makes `v*` tags immutable. There is **no required-status-checks
+rule**: CI still runs on PRs and pushes for visibility but does
+not gate merges. (In these SHA-256 repositories, required-check
+evaluation against the merge commit blocked normal merges
+despite all head checks green — “Expected — Waiting for status
+to be reported” — so the rule was removed fleet-wide on
+2026-12-17.) Repository admins are configured as always-bypass
+actors. In this single-maintainer org the admin bypass is used
+routinely for:
 
 - **main pushes without CI**: direct-to-`main` commits carry
   `[skip ci]` in the subject (fleet sync/CI fixes historically
   landed this way), and template repos skip CI the same way —
   they are scaffolds with no release artifacts;
-- **admin merges** when required checks are intentionally
-  unreported (docs-only `paths-ignore`, `[skip ci]` commits) or
-  policy evaluation lags green checks.
+- **admin merges** when checks are intentionally skipped
+  (docs-only `paths-ignore`, `[skip ci]` commits). With no
+  required-checks rule, normal squash merges work in the common
+  case without bypass.
 
 **Tag pushes are with CI**: release/version commits that will
 be tagged must not carry `[skip ci]`, so tag-triggered workflows
 (Release/Docker/Helm, plugin releases) run. Normal changes go
-through PRs so the required checks actually gate merges.
+through PRs so CI runs on the diff and changes are reviewed
+before merge, even though checks do not gate.
 
 Direct-to-`main` pushes are acceptable for:
 
