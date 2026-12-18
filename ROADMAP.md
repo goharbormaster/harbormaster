@@ -47,19 +47,19 @@ platform coverage is the next step.
 
 | Target | Headline change | Also bundled |
 |---|---|---|
-| Q2 2027 | Quartermaster coverage: every remaining secret as a credential reference | Signed plugin index |
-| Q3 2027 | GPU node pools + K3s edge mode | HarborMaster-as-Code wider surface |
-| **Q4 2027 (major)** | **Velero scheduling + restore wizard** | Cost & quota views |
-| Q1 2028 | Policy pack + observability bundle | Admission-violation visibility, inspection reports |
-| **Q2 2028 (major)** | **Managed-cloud drydocks (EKS/AKS/GKE)** | Terraform/OpenTofu adapter drydock |
-| Q3 2028 | Always-on core: active-passive HA + active-active multi-replica | Fleet view, upgrade waves |
-| **Q4 2028 (major)** | **Real bare-metal provisioning (Redfish/IPMI + PXE)** | — |
-| Q1 2029 | GitOps continuous sync mode | — |
-| Q2 2029 | AI-assisted cluster operations (opt-in, local-first) | — |
+| Q1 2027 | Quartermaster coverage: every remaining secret as a credential reference | Signed plugin index |
+| Q2 2027 | GPU node pools + K3s edge mode | HarborMaster-as-Code wider surface |
+| **Q3 2027 (major)** | **Velero scheduling + restore wizard** | Cost & quota views |
+| Q4 2027 | Policy pack + observability bundle | Admission-violation visibility, inspection reports |
+| **Q1 2028 (major)** | **Managed-cloud drydocks (EKS/AKS/GKE)** | Terraform/OpenTofu adapter drydock |
+| Q2 2028 | Always-on core: active-passive HA + active-active multi-replica | Fleet view, upgrade waves |
+| **Q3 2028 (major)** | **Real bare-metal provisioning (Redfish/IPMI + PXE)** | — |
+| Q4 2028 | GitOps continuous sync mode | — |
+| Q1 2029 | AI-assisted cluster operations (opt-in, local-first) | — |
 
 ## v1.x line
 
-### v1.3.0 (Q2 2027)
+### v1.2.0 (Q1 2027)
 
 - **Extend Quartermaster coverage** — carry encrypted credential
   references beyond SSH passwords/keys to every remaining secret:
@@ -86,7 +86,7 @@ platform coverage is the next step.
   by-name installs, so `drydock install <name>` can verify what it
   downloads end-to-end.
 
-### v1.4.0 (Q3 2027)
+### v1.3.0 (Q2 2027)
 
 - **GPU node pools**: device-plugin catalog bundle + sizing fields
   in the deploy forms; per-node schemas already pass fields
@@ -100,7 +100,7 @@ platform coverage is the next step.
   (credentials by env ref only), opt-in prune, and per-cluster
   apply locking via the job manager.
 
-## v2.0.0 (Q4 2027) — Backup & restore
+## v2.0.0 (Q3 2027) — Backup & restore
 
 - **Velero scheduling + restore wizard** — scheduled Velero Backup
   CRs as jobs per cluster, with a restore form fed from listed
@@ -111,7 +111,7 @@ platform coverage is the next step.
 
 ## v2.x line
 
-### v2.1.0 (Q1 2028)
+### v2.1.0 (Q4 2027)
 
 - **Policy pack**: bundled Gatekeeper/Kubewarden templates shipped
   as catalog bundles, with admission-violation visibility in the
@@ -121,7 +121,7 @@ platform coverage is the next step.
   from the catalog wired into the Overview tab (metrics beyond
   sparklines, alert rules for cluster health) — no in-server TSDB.
 
-## v3.0.0 (Q2 2028) — Anywhere
+## v3.0.0 (Q1 2028) — Anywhere
 
 - **Hosted clouds (EKS/AKS/GKE)**: a "managed drydock" contract
   mode (no VMs to create, API-driven control planes), proven by
@@ -132,7 +132,7 @@ platform coverage is the next step.
 
 ## v3.x line
 
-### v3.1.0 (Q3 2028)
+### v3.1.0 (Q2 2028)
 
 - **Active-passive HA**: leader election via Postgres advisory lock
   (SQL store) / file lock (JSON store) with standby takeover.
@@ -142,14 +142,14 @@ platform coverage is the next step.
   outdated apps, open criticals) with upgrade waves and bulk
   actions across imported clusters.
 
-## v4.0.0 (Q4 2028) — Bare metal
+## v4.0.0 (Q3 2028) — Bare metal
 
 - **Real bare-metal provisioning** (Redfish/IPMI + PXE) for hosts
   that cannot be virtualized.
 
 ## v4.x line
 
-### v4.1.0 (Q1 2029)
+### v4.1.0 (Q4 2028)
 
 - **HarborMaster-as-Code continuous sync (GitOps mode)**: optional
   server-side sync agent polling the Settings → As-Code source
@@ -158,7 +158,7 @@ platform coverage is the next step.
   app/template across clusters by domain/label) with upgrade waves
   that halt on Degraded health.
 
-### v4.2.0 (Q2 2029)
+### v4.2.0 (Q1 2029)
 
 - **AI-assisted cluster operations** as an opt-in, local-first
   experiment (no data leaves the deployment by default; external
