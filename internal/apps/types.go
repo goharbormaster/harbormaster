@@ -25,11 +25,18 @@ const (
 	// provisioner installs the selected runtime on every node during
 	// preparation (containerd is built in, others run installScript).
 	AppTypeCRI = "cri"
+	// AppTypeCSI marks storage-driver definitions (Longhorn, OpenEBS,
+	// …): selectable when provisioning a managed cluster; the
+	// provisioner installs the selected driver once every node has
+	// joined (empty selection = None, no storage driver).
+	AppTypeCSI = "csi"
 )
 
 // isProvisioningManagedType reports whether apps of this type are
 // managed outside the per-cluster install flow (provisioning-time
-// components and OIDC provider definitions).
+// components and OIDC provider definitions). CSI apps are both:
+// installable from the Apps tab (helm/manifests) and selectable at
+// provisioning time, so they are deliberately not listed here.
 func isProvisioningManagedType(t string) bool {
 	return t == AppTypeCNI || t == AppTypeLB || t == AppTypeOIDC || t == AppTypeCRI
 }

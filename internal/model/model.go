@@ -261,15 +261,24 @@ type ClusterProvisionConfig struct {
 	CRI string `json:"CRI,omitempty" yaml:"cri,omitempty"`
 	// CRIFields holds values for the selected CRI app's declared
 	// fields (e.g. cgroupDriver), rendered into its installScript.
-	CRIFields         map[string]string `json:"criFields,omitempty" yaml:"criFields,omitempty"`
-	PodCIDR           string            `json:"PodCIDR" yaml:"podCIDR"`
-	KubernetesVersion string            `json:"KubernetesVersion" yaml:"kubernetesVersion"`
-	CNI               string            `json:"CNI" yaml:"cni"`
-	CNIManifest       string            `json:"CNIManifest" yaml:"cniManifest"`
-	KubeVIPImage      string            `json:"KubeVIPImage" yaml:"kubeVIPImage"`
-	NetInterface      string            `json:"NetInterface" yaml:"netInterface"`
-	KubeconfigOut     string            `json:"KubeconfigOut" yaml:"kubeconfigOut"`
-	SSHConfig         ssh.SSHConfig     `json:"SSHConfig" yaml:"sshConfig"`
+	CRIFields map[string]string `json:"criFields,omitempty" yaml:"criFields,omitempty"`
+	// CSI selects the storage catalog app (type "csi") installed once
+	// the cluster is up. Empty means None: no storage driver.
+	CSI string `json:"CSI,omitempty" yaml:"csi,omitempty"`
+	// CSIFields holds values for the selected CSI app's declared
+	// fields, rendered into its helm values template.
+	CSIFields map[string]string `json:"csiFields,omitempty" yaml:"csiFields,omitempty"`
+	// CSIValues is a raw YAML values override applied on top of the
+	// rendered CSI chart values.
+	CSIValues         string        `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	PodCIDR           string        `json:"PodCIDR" yaml:"podCIDR"`
+	KubernetesVersion string        `json:"KubernetesVersion" yaml:"kubernetesVersion"`
+	CNI               string        `json:"CNI" yaml:"cni"`
+	CNIManifest       string        `json:"CNIManifest" yaml:"cniManifest"`
+	KubeVIPImage      string        `json:"KubeVIPImage" yaml:"kubeVIPImage"`
+	NetInterface      string        `json:"NetInterface" yaml:"netInterface"`
+	KubeconfigOut     string        `json:"KubeconfigOut" yaml:"kubeconfigOut"`
+	SSHConfig         ssh.SSHConfig `json:"SSHConfig" yaml:"sshConfig"`
 }
 
 // AppRepositoryConfig is one configured app repository (Settings →

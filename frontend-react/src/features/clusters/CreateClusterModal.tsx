@@ -43,7 +43,7 @@ import type { CatalogApp } from "@/lib/apps";
 import type { ClusterRecord } from "@/lib/cluster";
 import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
-import { ClusterCniField, ClusterCriField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { SchemaField } from "@/features/clusters/SchemaField";
 import { NetworkInterfacesField } from "@/features/clusters/NetworkInterfacesField";
@@ -1074,6 +1074,15 @@ function CreateClusterModalInner({
                   fields={form.criFields}
                   onChange={(cri, criFields) => setForm((prev) => ({ ...prev, cri, criFields }))}
                   onFieldsChange={(criFields) => set("criFields", criFields)}
+                />
+                <ClusterCsiField
+                  apps={appsQuery.data}
+                  value={form.csi}
+                  fields={form.csiFields}
+                  values={form.csiValues}
+                  onChange={(csi, csiFields) => setForm((prev) => ({ ...prev, csi, csiFields }))}
+                  onFieldsChange={(csiFields) => set("csiFields", csiFields)}
+                  onValuesChange={(csiValues) => set("csiValues", csiValues)}
                 />
               </div>
               {form.cni === "custom" ? (

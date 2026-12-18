@@ -172,13 +172,23 @@ type UpdateClusterSettingsRequest struct {
 	CRI string `json:"cri"`
 	// CRIFields is a pointer so "field omitted" (keep existing) is
 	// distinguishable from "field set to empty" (clear it).
-	CRIFields    *map[string]string `json:"criFields"`
-	ControlVIP   string             `json:"controlVIP"`
-	PodCIDR      string             `json:"podCIDR"`
-	NetInterface string             `json:"netInterface"`
-	SSHUser      string             `json:"sshUser"`
-	SSHPassword  string             `json:"sshPassword"`
-	SSHKey       string             `json:"sshKey"`
+	CRIFields *map[string]string `json:"criFields"`
+	// CSI selects the storage catalog app (type "csi"); a pointer
+	// so "field omitted" (keep existing) is distinguishable from an
+	// explicit empty value (None - no storage driver).
+	CSI *string `json:"csi"`
+	// CSIFields is a pointer so "field omitted" (keep existing) is
+	// distinguishable from "field set to empty" (clear it).
+	CSIFields *map[string]string `json:"csiFields"`
+	// CSIValues is a pointer for the same omitted-vs-explicit
+	// distinction (raw YAML values override).
+	CSIValues    *string `json:"csiValues"`
+	ControlVIP   string  `json:"controlVIP"`
+	PodCIDR      string  `json:"podCIDR"`
+	NetInterface string  `json:"netInterface"`
+	SSHUser      string  `json:"sshUser"`
+	SSHPassword  string  `json:"sshPassword"`
+	SSHKey       string  `json:"sshKey"`
 	// SSH Quartermaster references (pointers: omitted keeps the
 	// stored reference, explicit empty clears it; a non-empty
 	// reference replaces the inline plaintext secret).

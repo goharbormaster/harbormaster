@@ -94,7 +94,7 @@ every step passes the same RBAC as the equivalent UI/CLI action
   (`sshPassword` must be a `${ENV}` ref) — export never writes them.
 - `update` clusters are reconciled through the cluster-settings
   endpoint (never with apply-now): domain, provision scalars
-  (version/CNI/CRI/VIP/CIDR/interface/SSH), node autoscaler, OIDC,
+  (version/CNI/CRI/CSI/VIP/CIDR/interface/SSH), node autoscaler, OIDC,
   webhook auth, and drydock connection/additional values. Only
   fields present in the spec are sent, merged over live values, so
   unspecified live settings (and server-preserved secrets) survive.
