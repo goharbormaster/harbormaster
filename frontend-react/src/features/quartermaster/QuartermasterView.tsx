@@ -95,9 +95,7 @@ export function QuartermasterView() {
   if (!canRead) {
     return (
       <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-        <div className="rounded-lg border bg-card p-5">
-          <p className="text-sm text-muted-foreground">{t("quartermaster.read.required")}</p>
-        </div>
+        <p className="text-sm text-muted-foreground">{t("quartermaster.read.required")}</p>
       </main>
     );
   }
@@ -110,13 +108,10 @@ export function QuartermasterView() {
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold">{t("quartermaster.title")}</h1>
-            <span className="text-sm text-muted-foreground">{t("quartermaster.description")}</span>
-          </div>
-        </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("quartermaster.title")}</h1>
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">{t("quartermaster.description")}</p>
       <div className="grid gap-4">
       <section className="rounded-lg border p-4">
 
@@ -251,7 +246,6 @@ export function QuartermasterView() {
       </section>
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
-      </div>
       </div>
     </main>
   );

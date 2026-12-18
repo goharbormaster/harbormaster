@@ -3,6 +3,7 @@ import { Anchor, BookOpen, Package, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -32,6 +33,11 @@ export function DrydocksView() {
   const [installOpen, setInstallOpen] = useState(false);
   const [readmeName, setReadmeName] = useState<string | null>(null);
   const [fieldsName, setFieldsName] = useState<string | null>(null);
+  // Open flags are separate from the selected name: on close the name
+  // stays so the exit animation renders the last content instead of an
+  // empty panel.
+  const [readmeOpen, setReadmeOpen] = useState(false);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
@@ -99,28 +105,25 @@ export function DrydocksView() {
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold">{t("drydocks.installed.drydock.plugins")}</h1>
-            <span className="text-sm text-muted-foreground">{t("drydocks.subtitle")}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href="/?view=docs&doc=docs/drydocks.md"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              <BookOpen className="mr-1 h-4 w-4" />
-              {t("about.documentation")}
-            </a>
-            {canManage ? (
-              <Button onClick={() => setInstallOpen(true)}>
-                <Plus className="mr-1 h-4 w-4" />
-                {t("drydocks.install.drydock")}
-              </Button>
-            ) : null}
-          </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("drydocks.installed.drydock.plugins")}</h1>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="/?view=docs&doc=docs/drydocks.md"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <BookOpen className="mr-1 h-4 w-4" />
+            {t("about.documentation")}
+          </a>
+          {canManage ? (
+            <Button onClick={() => setInstallOpen(true)}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t("drydocks.install.drydock")}
+            </Button>
+          ) : null}
         </div>
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">{t("drydocks.subtitle")}</p>
 
         <div className="mb-3 max-w-md">
           <Input
@@ -258,13 +261,19 @@ export function DrydocksView() {
                         variant="outline"
                         size="sm"
                         title={t("drydocks.fields.showDetails")}
-                        onClick={() => setFieldsName(d.name)}
+                        onClick={() => {
+                          setFieldsName(d.name);
+                          setFieldsOpen(true);
+                        }}
                       >
                         {t("drydocks.fields.count", { count: allFields.length })}
                       </Button>
                     ) : null}
                     {d.description ? (
-                      <Button variant="outline" size="sm" onClick={() => setReadmeName(d.name)}>
+                      <Button variant="outline" size="sm" onClick={() => {
+                        setReadmeName(d.name);
+                        setReadmeOpen(true);
+                      }}>
                         README
                       </Button>
                     ) : null}
@@ -281,7 +290,6 @@ export function DrydocksView() {
           })}
         </div>
       )}
-      </div>
 
       <InstallDrydockModal
         open={installOpen}
@@ -290,18 +298,18 @@ export function DrydocksView() {
       />
 
       <Dialog
-        open={readmeName !== null && !!readmeDrydock}
+        open={readmeOpen}
         onOpenChange={(next) => {
-          if (!next) setReadmeName(null);
+          if (!next) setReadmeOpen(false);
         }}
       >
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
+        <DialogContent key={readmeName ?? "none"} className="max-h-[90vh] max-w-3xl overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>{readmeDrydock ? `${readmeDrydock.name} — Documentation` : ""}</DialogTitle>
           </DialogHeader>
           <div className="markdown-body text-sm">
             {readmeDrydock?.description ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
                 {readmeDrydock.description}
               </ReactMarkdown>
             ) : null}
@@ -310,12 +318,12 @@ export function DrydocksView() {
       </Dialog>
 
       <Dialog
-        open={fieldsName !== null && !!fieldsDrydock}
+        open={fieldsOpen}
         onOpenChange={(next) => {
-          if (!next) setFieldsName(null);
+          if (!next) setFieldsOpen(false);
         }}
       >
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
+        <DialogContent key={fieldsName ?? "none"} className="max-h-[90vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
               {fieldsDrydock ? `${fieldsDrydock.name} — ${t("drydocks.fields.title")}` : ""}

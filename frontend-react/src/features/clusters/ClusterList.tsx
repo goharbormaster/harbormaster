@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { ClusterBlueprint } from "@/lib/blueprints";
 import { Download, Eye, Search, SearchX, Trash2, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -52,7 +53,15 @@ interface ServerStatus {
  * effectiveStatus, kubeconfig download, quick-inspect and domain
  * apps modals, delete with confirm.
  */
-export function ClusterList() {
+export function ClusterList({
+  blueprintPrefill,
+  onBlueprintConsumed,
+}: {
+  /** Blueprint chosen in the Blueprints view: opens the create dialog prefilled. */
+  blueprintPrefill?: ClusterBlueprint | null;
+  /** Called once the prefill has been handed to the create dialog. */
+  onBlueprintConsumed?: () => void;
+} = {}) {
   const { t } = useT();
   const queryClient = useQueryClient();
   const [domainApps, setDomainApps] = useState<string | null>(null);
@@ -61,7 +70,21 @@ export function ClusterList() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createChoiceOpen, setCreateChoiceOpen] = useState(false);
   const [createExistingInit, setCreateExistingInit] = useState(false);
-  const closeCreate = useCallback(() => setCreateOpen(false), []);
+  // Blueprint held for the dialog's lifetime: it must survive until the
+  // modal applies it, so it is only cleared when the dialog closes.
+  const [createBlueprintInit, setCreateBlueprintInit] = useState<ClusterBlueprint | null>(null);
+  const closeCreate = useCallback(() => {
+    setCreateOpen(false);
+    setCreateBlueprintInit(null);
+  }, []);
+  // A blueprint handed over from the Blueprints view opens the create
+  // dialog prefilled (review-first flow).
+  useEffect(() => {
+    if (!blueprintPrefill) return;
+    setCreateBlueprintInit(blueprintPrefill);
+    setCreateOpen(true);
+    onBlueprintConsumed?.();
+  }, [blueprintPrefill, onBlueprintConsumed]);
   const closeImport = useCallback(() => setImportOpen(false), []);
   const [importOpen, setImportOpen] = useState(false);
   const [oidcOpen, setOidcOpen] = useState(false);
@@ -193,15 +216,12 @@ export function ClusterList() {
         <CardHeader className="gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div>
-              <CardTitle>{t("common.registered.clusters")}</CardTitle>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {filtersActive
-                  ? t("cluster.search.showing", {
-                      shown: filtered.length,
-                      total: clusters.length,
-                    })
-                  : clusters.length}
-              </p>
+              <div className="flex items-center gap-2">
+                <CardTitle>{t("common.registered.clusters")}</CardTitle>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                  {filtersActive ? `${filtered.length}/${clusters.length}` : clusters.length}
+                </span>
+              </div>
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <div className="relative">
@@ -449,6 +469,7 @@ export function ClusterList() {
         open={createOpen}
         onClose={closeCreate}
         initialExistingMode={createExistingInit}
+        initialBlueprint={createBlueprintInit}
       />
       <ImportClusterModal open={importOpen} onClose={closeImport} />
       <OidcConnectModal open={oidcOpen} onClose={() => setOidcOpen(false)} />

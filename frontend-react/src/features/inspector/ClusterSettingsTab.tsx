@@ -271,6 +271,25 @@ export function ClusterSettingsTab({
     },
   });
 
+  const [blueprintForm, setBlueprintForm] = useState<{ name: string; description: string } | null>(null);
+  const canWriteBlueprints = usePermission(PERMS.blueprintsWrite);
+  const saveBlueprintMutation = useMutation({
+    mutationFn: async (bp: { name: string; description: string }) =>
+      api.post("/api/blueprints", {
+        name: bp.name.trim(),
+        description: bp.description.trim(),
+        platform: cluster?.platform ?? "",
+        pluginConn: cluster?.pluginConn ?? {},
+        cluster: cluster?.config ?? {},
+        apps: [],
+      }),
+    onSuccess: () => {
+      toast.success(t("blueprints.saved"));
+      setBlueprintForm(null);
+    },
+    onError: (err) => toast.error(String(err)),
+  });
+
   const onApply = () => {
     const na = form.nodeAutoscaler;
     if (na.maxWorkers > 0 && na.minWorkers > na.maxWorkers) {
@@ -618,6 +637,56 @@ export function ClusterSettingsTab({
       </div>
 
       </fieldset>
+
+      {canWriteBlueprints ? (
+        <div className="rounded-lg border px-4 py-3.5">
+          {blueprintForm ? (
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <Label>{t("blueprints.name")}</Label>
+                <Input
+                  value={blueprintForm.name}
+                  aria-label={t("blueprints.name")}
+                  onChange={(e) => setBlueprintForm({ ...blueprintForm, name: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>{t("blueprints.description")}</Label>
+                <Input
+                  value={blueprintForm.description}
+                  aria-label={t("blueprints.description")}
+                  onChange={(e) => setBlueprintForm({ ...blueprintForm, description: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={!blueprintForm.name.trim() || saveBlueprintMutation.isPending}
+                  onClick={() => saveBlueprintMutation.mutate(blueprintForm)}
+                >
+                  {t("blueprints.save")}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}>
+                  {t("settings.cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-muted-foreground">{t("blueprints.save.as.hint")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setBlueprintForm({ name: `${refLabel} blueprint`, description: "" })
+                }
+              >
+                {t("blueprints.save.as")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
     </div>

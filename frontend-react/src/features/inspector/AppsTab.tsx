@@ -3,6 +3,7 @@ import { ExternalLink, Package, RefreshCw, Rocket } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
+import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -280,7 +281,7 @@ function InstallModal({
             <Label>{t("apps.readme.md")}</Label>
             <div className="markdown-body mt-1 max-h-[300px] overflow-auto break-words rounded-md border p-3 text-sm">
               {app.readme ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{app.readme}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>{app.readme}</ReactMarkdown>
               ) : (
                 "No README.md provided."
               )}
@@ -418,7 +419,7 @@ export function AppDetailModal({
           {app ? <RequirementsList app={app} byId={byId} onOpenDetail={onOpenDetail} /> : null}
           <div className="markdown-body max-h-[60vh] overflow-auto break-words text-sm">
             {app?.readme ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{app.readme}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>{app.readme}</ReactMarkdown>
             ) : (
               "No README.md provided."
             )}

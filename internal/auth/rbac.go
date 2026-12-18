@@ -91,6 +91,10 @@ const (
 	// non-admin group can be allowed to use the token without being
 	// granted every other permission the token might carry.
 	PermAPIAccess Permission = "api:access"
+
+	// Cluster blueprints (saved, reusable cluster specifications).
+	PermBlueprintsRead  Permission = "blueprints:read"
+	PermBlueprintsWrite Permission = "blueprints:write" // create/update/delete
 )
 
 // AllPermissions lists every concrete permission (custom roles may only
@@ -113,6 +117,7 @@ var AllPermissions = []Permission{
 	PermUsersRead, PermUsersWrite,
 	PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
 	PermAPIAccess,
+	PermBlueprintsRead, PermBlueprintsWrite,
 }
 
 func knownPermission(p Permission) bool {

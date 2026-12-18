@@ -45,6 +45,10 @@ var ErrDomainNotFound = errors.New("domain not found")
 // credential record with the given ID exists.
 var ErrQuartermasterEntryNotFound = errors.New("quartermaster entry not found")
 
+// ErrBlueprintNotFound is returned (wrapped) by blueprint lookups when no
+// saved blueprint with the given ID exists.
+var ErrBlueprintNotFound = errors.New("cluster blueprint not found")
+
 type JSONClusterStore struct {
 	mu       sync.RWMutex
 	filePath string
@@ -169,6 +173,19 @@ type JSONQuartermasterStore struct {
 }
 
 type SQLQuartermasterStore struct {
+	driver string
+	db     *sql.DB
+	tuning SQLTuning
+	shared bool
+}
+
+type JSONBlueprintStore struct {
+	mu         sync.RWMutex
+	filePath   string
+	blueprints map[string]model.ClusterBlueprint // by ID
+}
+
+type SQLBlueprintStore struct {
 	driver string
 	db     *sql.DB
 	tuning SQLTuning

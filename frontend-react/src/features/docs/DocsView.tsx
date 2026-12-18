@@ -438,7 +438,7 @@ export function DocsView() {
                   ) : filtered.length === 0 ? (
                     <p className="px-2 py-1 text-sm text-muted-foreground">{t("docs.noResults")}</p>
                   ) : (
-                    <div className="grid max-h-[40vh] gap-1 overflow-y-auto lg:max-h-[calc(100vh-240px)]">
+                    <div className="grid gap-1">
                       {rootEntries.length > 0 && (
                         <div>
                           <p className="px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
@@ -470,7 +470,7 @@ export function DocsView() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid max-h-[40vh] gap-0.5 overflow-y-auto">
+                  <div className="grid gap-0.5">
                     {headings.map((h) => (
                       <button
                         key={h.id}

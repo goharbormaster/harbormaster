@@ -3,6 +3,8 @@
  * (same maps, so badges and progress steps render identically).
  */
 
+import type { InspectMetrics } from "@/lib/inspect";
+
 export interface ClusterNode {
   name?: string;
   Name?: string;
@@ -106,6 +108,8 @@ export interface QuickInspect {
   platform?: string;
   nodes?: QuickNodeStored[];
   liveNodeStats?: QuickNodeLive[];
+  /** Live apiserver/kubelet metrics when the cluster was reachable. */
+  metrics?: InspectMetrics;
 }
 
 export const CLUSTER_STATUS = {

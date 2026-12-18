@@ -12,6 +12,9 @@ export interface MonitoringCluster {
   nodesByOrigin: Record<string, number>;
   cpu: number;
   memoryMB: number;
+  /** Apiserver node capacity when the cluster was reachable. */
+  liveCpu?: number;
+  liveMemoryMB?: number;
   autoscalerEnabled: boolean;
   createdAt?: string;
 }
