@@ -23,7 +23,7 @@ const (
 
 func DeployCluster(ctx context.Context, nodes []model.Node, clusterCfg model.ClusterConfig, appsDir string) error {
 	cfg := applyProvisionDefaults(clusterCfg.Provision)
-	slog.Info("starting Kubernetes cluster deployment", "cluster", clusterCfg.ClusterName, "k8s_version", cfg.KubernetesVersion, "podCIDR", cfg.PodCIDR, "cni", cfg.CNI, "cri", cfg.CRI, "ssh", cfg.SSHConfig)
+	slog.Info("starting Kubernetes cluster deployment", "cluster", clusterCfg.ClusterName, "k8s_version", cfg.KubernetesVersion, "podCIDR", cfg.PodCIDR, "cni", cfg.CNI, "cri", cfg.CRI, "csi", cfg.CSI, "ssh", cfg.SSHConfig)
 	cps, workers := splitClusterNodesByRole(nodes)
 	if len(cps) == 0 {
 		return fmt.Errorf("at least one control plane node is required")

@@ -811,7 +811,7 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 			"reconfigure",
 			5,
 			"Applying new cluster settings...",
-			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI),
+			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s, CSI: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI, rec.Config.Provision.CSI),
 			defaultWorkflowTimeout,
 		)
 		if !started {
@@ -920,6 +920,21 @@ func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettin
 			}
 		}
 		rec.Config.Provision.CRIFields = fields
+	}
+	if req.CSI != nil {
+		rec.Config.Provision.CSI = strings.TrimSpace(*req.CSI)
+	}
+	if req.CSIFields != nil {
+		fields := make(map[string]string, len(*req.CSIFields))
+		for k, v := range *req.CSIFields {
+			if key := strings.TrimSpace(k); key != "" {
+				fields[key] = strings.TrimSpace(v)
+			}
+		}
+		rec.Config.Provision.CSIFields = fields
+	}
+	if req.CSIValues != nil {
+		rec.Config.Provision.CSIValues = *req.CSIValues
 	}
 	if v := strings.TrimSpace(req.ControlVIP); v != "" {
 		rec.Config.Provision.ControlVIP = v

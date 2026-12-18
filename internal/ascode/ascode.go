@@ -96,6 +96,9 @@ type ProvisionSpec struct {
 	CNIManifest       string            `yaml:"cniManifest,omitempty"`
 	CRI               string            `yaml:"cri,omitempty"`
 	CRIFields         map[string]string `yaml:"criFields,omitempty"`
+	CSI               string            `yaml:"csi,omitempty"`
+	CSIFields         map[string]string `yaml:"csiFields,omitempty"`
+	CSIValues         string            `yaml:"csiValues,omitempty"`
 	ControlVIP        string            `yaml:"controlVIP,omitempty"`
 	PodCIDR           string            `yaml:"podCIDR,omitempty"`
 	NetInterface      string            `yaml:"netInterface,omitempty"`

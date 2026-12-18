@@ -170,7 +170,7 @@ file (`-f`, required; JSON or YAML, parsed strictly by
 `model.LoadClusterConfig`): `clusterName`, `clusterDomain`,
 `controlPlane`/`worker`/`lb` pools (CPU/RAM/disks/networks),
 `provision` (`ControlVIP`, `PodCIDR`, `KubernetesVersion`, `CNI`,
-`CRI` + `criFields`, `SSHConfig`), plus optional `nodeAutoscaler`, `oidc` and
+`CRI` + `criFields`, `CSI` + `csiFields`, `SSHConfig`), plus optional `nodeAutoscaler`, `oidc` and
 `webhookAuth` sections mirroring the create dialog. Start from
 [`../examples/cluster.example.yaml`](../examples/cluster.example.yaml), a complete
 bare-`ClusterConfig` example (it replaced a `ClusterRecord` JSON

@@ -456,6 +456,12 @@ export function ClusterDetail() {
     : cniId === "custom"
       ? t("common.custom.manifest.url.yaml")
       : appNameById(cniId) || cniId;
+  const csiId: string = prov.CSI || "";
+  const csiValue = isExternal
+    ? "—"
+    : csiId
+      ? appNameById(csiId) || csiId
+      : t("common.csi.none");
   const action = normalizeStatus(jobStatus?.action);
   const state = normalizeStatus(jobStatus?.state) || "idle";
   const isCompleted = state === "completed";
@@ -650,9 +656,10 @@ export function ClusterDetail() {
       </div>
 
       {/* Runtime strip */}
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <ConfigTile label={t("common.cri.container.runtime")}>{criValue}</ConfigTile>
         <ConfigTile label={t("common.cni.network.plugin")}>{cniValue}</ConfigTile>
+        <ConfigTile label={t("common.csi.storage.driver")}>{csiValue}</ConfigTile>
       </div>
 
       {/* Progress */}
