@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -534,6 +535,29 @@ func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec mode
 		return
 	}
 	job.Log(fmt.Sprintf("Installing CSI storage driver %q...", req.AppID))
+	app, err := s.appsMgr.FindAppByID(req.AppID)
+	if err != nil {
+		job.Log(fmt.Sprintf("WARNING: CSI %q is not in the catalog; skipping", req.AppID))
+		return
+	}
+	if app.BuiltIn && strings.TrimSpace(app.InstallScript) != "" {
+		// Manifest-style builtin driver: the catalog script runs on the
+		// server with KUBECONFIG pointing at the new cluster (kubectl is
+		// part of the runtime image). Only builtin apps may execute here;
+		// repository-supplied apps are untrusted code.
+		cmd := exec.CommandContext(ctx, "sh", "-c", app.InstallScript)
+		cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
+		out, runErr := cmd.CombinedOutput()
+		if trimmed := strings.TrimSpace(string(out)); trimmed != "" {
+			job.Log(trimmed)
+		}
+		if runErr != nil {
+			job.Log(fmt.Sprintf("WARNING: CSI install failed (install it later from the Apps tab): %v", runErr))
+			return
+		}
+		job.Log(fmt.Sprintf("CSI storage driver %q installed", req.AppID))
+		return
+	}
 	if err := s.appsMgr.InstallAppStream(ctx, kubeconfig, req, rec, job.Log); err != nil {
 		job.Log(fmt.Sprintf("WARNING: CSI install failed (install it later from the Apps tab): %v", err))
 		return
