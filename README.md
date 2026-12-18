@@ -41,7 +41,8 @@ plugins — add a platform or a notification channel without forking
 the core.
 
 **Status:** v1.1.0 is the latest release on the 1.x “Maiden Voyage”
-line (v1.0.0 shipped 2026-12-16, v1.0.1 and v1.1.0 on 2026-12-17) —
+line (v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on
+2026-12-22) —
 see [RELEASES.md](RELEASES.md) and the
 [changelog](CHANGELOG.md).
 

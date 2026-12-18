@@ -27,7 +27,7 @@ repository name only; it now recognizes the published
 `harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
 tarballs).
 
-**1.1.0** (2026-12-17) is a minor release on the Maiden Voyage
+**1.1.0** (2026-12-22) is a minor release on the Maiden Voyage
 line: persistent login sessions (entity store or optional Redis
 backend), OIDC/LDAP group mapping onto local groups with permission
 presets replacing the role model (Users & Groups tables,
