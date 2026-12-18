@@ -62,6 +62,10 @@ var ErrDomainNotFound = stores.ErrDomainNotFound
 // entry record with the given ID exists.
 var ErrQuartermasterEntryNotFound = stores.ErrQuartermasterEntryNotFound
 
+// ErrBlueprintNotFound is returned (wrapped) by blueprint lookups when no
+// saved blueprint with the given ID exists.
+var ErrBlueprintNotFound = stores.ErrBlueprintNotFound
+
 const domainFileName = "domains.json"
 
 // NewDomainStore creates the managed-domain store on the same
@@ -326,6 +330,21 @@ func NewJobStore(clusterDSN, dataDir string) (JobStore, error) {
 	return stores.NewJSONJobStore(jsonPathForDSN(trimmed, dataDir, jobStoreFileName))
 }
 
+const blueprintStoreFileName = "blueprints.json"
+
+// NewBlueprintStore creates the saved-cluster-blueprint store on the same
+// backend as the cluster store (blueprints table, or blueprints.json next
+// to the cluster file).
+func NewBlueprintStore(clusterDSN, dataDir string) (BlueprintStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLBlueprintStore(driver, driverDSN)
+	}
+	return stores.NewJSONBlueprintStore(jsonPathForDSN(trimmed, dataDir, blueprintStoreFileName))
+}
+
 // Backend is the unified store set opened from one DSN: every
 // HarborMaster entity store (clusters, tokens, users, groups, jobs,
 // domains, bare-metal hosts) lives on the same selected backend —
@@ -344,6 +363,7 @@ type Backend struct {
 	BareMetalHosts BareMetalHostStore
 	Quartermasters QuartermasterStore
 	Sessions       SessionStore
+	Blueprints     BlueprintStore
 
 	db        *sql.DB
 	closeOnce sync.Once
@@ -416,6 +436,9 @@ func openSQLBackend(driver, driverDSN, dataDir string) (*Backend, error) {
 	if b.Sessions, err = stores.NewSQLSessionStoreWithDB(db, driver, tuning); err != nil {
 		return fail(err)
 	}
+	if b.Blueprints, err = stores.NewSQLBlueprintStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
 	return b, nil
 }
 
@@ -454,6 +477,10 @@ func openJSONBackend(trimmed, dataDir string) (*Backend, error) {
 		return nil, err
 	}
 	if b.Sessions, err = NewSessionStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.Blueprints, err = NewBlueprintStore(trimmed, dataDir); err != nil {
 		_ = b.Close()
 		return nil, err
 	}
@@ -518,6 +545,12 @@ func (b *Backend) Close() error {
 			{"sessions", func() error {
 				if b.Sessions != nil {
 					return b.Sessions.Close()
+				}
+				return nil
+			}},
+			{"blueprints", func() error {
+				if b.Blueprints != nil {
+					return b.Blueprints.Close()
 				}
 				return nil
 			}},

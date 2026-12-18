@@ -647,15 +647,14 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4">
-          <h1 className="text-lg font-semibold">{t("settings.settings")}</h1>
-          <p className="text-sm text-muted-foreground">
-            Global HarborMaster configuration, persisted to <code>settings.json</code> in the data
-            directory. Auth, OIDC, LDAP, RBAC and log changes apply immediately; address and
-            store require a restart.
-          </p>
-        </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("settings.settings")}</h1>
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Global HarborMaster configuration, persisted to <code>settings.json</code> in the data
+        directory. Auth, OIDC, LDAP, RBAC and log changes apply immediately; address and
+        store require a restart.
+      </p>
 
         {notice ? (
           <p className="mb-4 rounded-md border border-[var(--warn)]/50 bg-[color-mix(in_oklch,var(--warn)_10%,transparent)] px-3 py-2 text-sm">
@@ -1366,7 +1365,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
             {saveMutation.isPending ? t("cluster.saving") : t("settings.save.settings")}
           </Button>
         </div>
-      </div>
     </main>
   );
 }

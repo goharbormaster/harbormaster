@@ -22,6 +22,7 @@ import {
 import { useAuth } from "@/auth/AuthProvider";
 import { LoginPage } from "@/auth/LoginPage";
 import { ClusterList } from "@/features/clusters/ClusterList";
+import { BlueprintsView } from "@/features/blueprints/BlueprintsView";
 import { JobsView } from "@/features/jobs/JobsView";
 import { MonitoringView } from "@/features/monitoring/MonitoringView";
 import { DrydocksView } from "@/features/drydocks/DrydocksView";
@@ -41,6 +42,7 @@ import { Avatar } from "@/components/Avatar";
 import { useT } from "@/i18n";
 import { useTheme } from "@/theme/ThemeProvider";
 import { hasPermission, PERMS } from "@/lib/perms";
+import type { ClusterBlueprint } from "@/lib/blueprints";
 import { cn } from "@/lib/utils";
 
 // Mirrors the legacy MENU_ITEMS (frontend/js/views.js): same view
@@ -49,6 +51,7 @@ import { cn } from "@/lib/utils";
 // enforce the same permissions; this is visibility only).
 const NAV: { view: string; key: string; perm?: string }[] = [
   { view: "cluster", key: "ui.cluster.management", perm: PERMS.clustersRead },
+  { view: "blueprints", key: "ui.blueprints", perm: PERMS.blueprintsRead },
   { view: "domains", key: "domains.title", perm: PERMS.domainsRead },
   { view: "drydocks", key: "common.drydocks", perm: PERMS.drydocksRead },
   { view: "barrelmen", key: "barrelmen.title", perm: PERMS.barrelmenRead },
@@ -67,6 +70,7 @@ const VIEW_IDS = new Set(NAV.map((n) => n.view));
 const VIEW_PERMS: Record<string, string> = {
   "cluster-detail": PERMS.clustersRead,
   cluster: PERMS.clustersRead,
+  blueprints: PERMS.blueprintsRead,
   domains: PERMS.domainsRead,
   drydocks: PERMS.drydocksRead,
   barrelmen: PERMS.barrelmenRead,
@@ -325,6 +329,9 @@ function AccessDenied() {
 
 export default function App() {
   const { loading, needsLogin, me } = useAuth();
+  // Blueprint chosen in the Blueprints view, handed to the cluster view so
+  // the create dialog opens prefilled (review-first, never auto-deploys).
+  const [blueprintPrefill, setBlueprintPrefill] = useState<ClusterBlueprint | null>(null);
   // Re-render on history navigation (nav buttons pushState +
   // dispatch popstate; without this the URL changed silently).
   const [, setRouteTick] = useState(0);
@@ -431,7 +438,17 @@ export default function App() {
       ) : view === "cluster-detail" ? (
         <ClusterDetail />
       ) : view === "cluster" ? (
-        <ClusterList />
+        <ClusterList
+          blueprintPrefill={blueprintPrefill}
+          onBlueprintConsumed={() => setBlueprintPrefill(null)}
+        />
+      ) : view === "blueprints" ? (
+        <BlueprintsView
+          onUse={(bp) => {
+            setBlueprintPrefill(bp);
+            navigate("cluster");
+          }}
+        />
       ) : view === "jobs" ? (
         <JobsView />
       ) : view === "monitoring" ? (

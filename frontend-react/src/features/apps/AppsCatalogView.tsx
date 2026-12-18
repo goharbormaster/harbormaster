@@ -105,22 +105,19 @@ export function AppsCatalogView() {
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold">{t("common.applications.add.ons")}</h1>
-            <span className="text-sm text-muted-foreground">
-              Built-in and installed platform components, Helm charts, Kustomize overlays, and
-              packaged <code>.tgz</code> apps
-            </span>
-          </div>
-          {canCatalog ? (
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("common.applications.add.ons")}</h1>
+        {canCatalog ? (
           <Button onClick={() => setUploadOpen(true)}>
             <Upload className="mr-1 h-4 w-4" />
             {t("apps.upload.app")}
           </Button>
-          ) : null}
-        </div>
+        ) : null}
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Built-in and installed platform components, Helm charts, Kustomize overlays, and
+        packaged <code>.tgz</code> apps
+      </p>
 
         <div className="mb-3 max-w-md">
           <Input
@@ -232,7 +229,6 @@ export function AppsCatalogView() {
             ))}
           </div>
         )}
-      </div>
 
       <UploadAppModal open={uploadOpen} onClose={() => setUploadOpen(false)} onUploaded={invalidate} />
       <AppDetailModal

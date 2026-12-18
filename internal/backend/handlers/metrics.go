@@ -10,14 +10,16 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/barrelmen"
+	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
 // Prometheus exporter support (GET /metrics, rendered by the backend
 // package): the enabled flag is swapped live by settings saves, and
 // MetricsSnapshot collects a cheap, scrape-safe view of cluster/job/
-// plugin/barrelman state — stored statuses with running-job
-// mirroring, configured inventory only, never live apiserver probes.
+// plugin/barrelman state — stored statuses with running-job mirroring
+// and configured inventory, plus cached apiserver node capacity for
+// clusters without VM pools (never an uncached live probe).
 
 // SetMetricsEnabled toggles the Prometheus exporter (Settings → Metrics).
 func (s *Server) SetMetricsEnabled(enabled bool) {
@@ -44,8 +46,13 @@ type ClusterMetricInfo struct {
 	NodesByOrigin map[string]int `json:"nodesByOrigin"`
 	// CPU/MemoryMB are the summed VM pool capacities (0 for
 	// bare-metal/external nodes without VM pools).
-	CPU               int       `json:"cpu"`
-	MemoryMB          int       `json:"memoryMB"`
+	CPU      int `json:"cpu"`
+	MemoryMB int `json:"memoryMB"`
+	// LiveCPU/LiveMemoryMB are the apiserver's summed allocatable
+	// capacity when the cluster was reachable (0 = unknown); the UI
+	// prefers them over the static pool allocation.
+	LiveCPU           int       `json:"liveCpu,omitempty"`
+	LiveMemoryMB      int       `json:"liveMemoryMB,omitempty"`
 	AutoscalerEnabled bool      `json:"autoscalerEnabled"`
 	CreatedAt         time.Time `json:"createdAt"`
 }
@@ -177,12 +184,7 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 		nodes := countRecordNodes(rec)
 		byRole, byOrigin := countNodesByRoleOrigin(rec)
 		cpu, memMB := clusterCapacity(rec)
-		snap.ByStatus[status]++
-		snap.ByPlatform[platform]++
-		snap.ByDomain[domain]++
-		domainsSeen[strings.ToLower(domain)] = true
-		snap.TotalNodes += nodes
-		snap.Clusters = append(snap.Clusters, ClusterMetricInfo{
+		info := ClusterMetricInfo{
 			ID:                rec.ID,
 			Name:              rec.Name,
 			Platform:          platform,
@@ -195,7 +197,18 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 			MemoryMB:          memMB,
 			AutoscalerEnabled: rec.Config.NodeAutoscaler.Enabled,
 			CreatedAt:         rec.CreatedAt,
-		})
+		}
+		// No pool allocation (external/bare-metal): ask the apiserver
+		// for the real node capacity, cached per cluster.
+		if cpu == 0 && memMB == 0 {
+			info.LiveCPU, info.LiveMemoryMB = s.liveClusterCapacity(ctx, *rec)
+		}
+		snap.ByStatus[status]++
+		snap.ByPlatform[platform]++
+		snap.ByDomain[domain]++
+		domainsSeen[strings.ToLower(domain)] = true
+		snap.TotalNodes += nodes
+		snap.Clusters = append(snap.Clusters, info)
 		if s.jobMgr != nil && s.jobMgr.IsRunning(rec.ID) {
 			snap.RunningJobs++
 			action := s.jobMgr.Snapshot(rec.ID).Action
@@ -254,6 +267,81 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 		snap.BarrelmanDeliveries = s.barrelmen.DeliveryMetrics()
 	}
 	return snap, nil
+}
+
+// capacityCacheTTL bounds reuse of live capacity probes: the monitoring
+// overview is polled continuously, so an unreachable apiserver must not
+// be re-probed on every poll.
+const capacityCacheTTL = 60 * time.Second
+
+// capacityEntry is one cached live-capacity probe result (0/0 = the
+// cluster was unreachable or had no nodes).
+type capacityEntry struct {
+	cpu      int
+	memMB    int
+	probedAt time.Time
+}
+
+func (s *Server) cachedCapacity(id string) (capacityEntry, bool) {
+	s.capacityMu.Lock()
+	defer s.capacityMu.Unlock()
+	e, ok := s.capacity[id]
+	if !ok || time.Since(e.probedAt) > capacityCacheTTL {
+		return capacityEntry{}, false
+	}
+	return e, true
+}
+
+func (s *Server) storeCapacity(id string, e capacityEntry) {
+	s.capacityMu.Lock()
+	defer s.capacityMu.Unlock()
+	if s.capacity == nil {
+		s.capacity = make(map[string]capacityEntry)
+	}
+	s.capacity[id] = e
+}
+
+// liveClusterCapacity probes a cluster's apiserver for node capacity
+// (one cheap nodes list), cached per cluster and singleflighted.
+// Unreachable clusters cache a zero result so they are not retried on
+// every poll.
+func (s *Server) liveClusterCapacity(ctx context.Context, rec model.ClusterRecord) (int, int) {
+	if strings.TrimSpace(rec.Kubeconfig) == "" {
+		return 0, 0
+	}
+	if e, ok := s.cachedCapacity(rec.ID); ok {
+		return e.cpu, e.memMB
+	}
+	v, _, _ := s.capacityGroup.Do(rec.ID, func() (any, error) {
+		if e, ok := s.cachedCapacity(rec.ID); ok {
+			return e, nil
+		}
+		probe := s.capacityProbe
+		if probe == nil {
+			probe = probeNodeCapacity
+		}
+		pctx, cancel := context.WithTimeout(context.Background(), quickInspectConnectTimeout+quickInspectQueryTimeout)
+		defer cancel()
+		cpu, memMB := probe(pctx, rec)
+		return capacityEntry{cpu: cpu, memMB: memMB, probedAt: time.Now()}, nil
+	})
+	e, _ := v.(capacityEntry)
+	s.storeCapacity(rec.ID, e)
+	return e.cpu, e.memMB
+}
+
+// probeNodeCapacity is the default live probe: connect to the cluster
+// and sum the nodes' allocatable CPU/memory.
+func probeNodeCapacity(ctx context.Context, rec model.ClusterRecord) (int, int) {
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, quickInspectConnectTimeout)
+	if err != nil {
+		return 0, 0
+	}
+	cpu, mem, err := client.NodeCapacityTotals(ctx)
+	if err != nil {
+		return 0, 0
+	}
+	return int(cpu + 0.5), int(mem / (1024 * 1024))
 }
 
 // monitoringJobActionCount is one (action,state) job-history count

@@ -49,6 +49,7 @@ type migration struct {
 // migrations is the ordered, append-only schema history.
 var migrations = []migration{
 	{version: 1, name: "baseline", apply: applyBaseline},
+	{version: 2, name: "blueprints", apply: applyBlueprints},
 }
 
 func isMySQLDriver(driver string) bool { return driver == "mysql" }
@@ -173,6 +174,28 @@ func applyBaseline(ctx context.Context, ex execer, driver string) error {
 		}
 	}
 	return ensureClustersNameIndex(ctx, ex, driver)
+}
+
+// applyBlueprints adds the saved-cluster-blueprints table (v1.1.0+).
+func applyBlueprints(ctx context.Context, ex execer, driver string) error {
+	ddl := `CREATE TABLE IF NOT EXISTS blueprints (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		payload JSONB NOT NULL,
+		created_at TIMESTAMPTZ NOT NULL
+	)`
+	if isMySQLDriver(driver) {
+		ddl = `CREATE TABLE IF NOT EXISTS blueprints (
+			id VARCHAR(255) PRIMARY KEY,
+			name VARCHAR(255) NOT NULL,
+			payload LONGTEXT NOT NULL,
+			created_at TIMESTAMP NOT NULL
+		)`
+	}
+	if _, err := ex.ExecContext(ctx, ddl); err != nil {
+		return fmt.Errorf("create blueprints table: %w", err)
+	}
+	return nil
 }
 
 // baselineStatements is the schema as of the versioning introduction,

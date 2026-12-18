@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,9 @@ type Server struct {
 	// domains is the managed-domain record store (nil in tests that
 	// construct Server literals; handlers guard for nil).
 	domains storage.DomainStore
+	// blueprints is the saved cluster-blueprint store (injected by the
+	// backend server; nil in tests that construct Server literals).
+	blueprints storage.BlueprintStore
 	// userStore resolves managed users for domain membership
 	// (injected by the backend server; nil in tests — membership
 	// resolution then falls back to explicit user IDs only).
@@ -135,6 +139,16 @@ type Server struct {
 	metricsSnap   *MetricsSnapshot
 	metricsSnapAt time.Time
 	metricsGroup  singleflight.Group
+
+	// capacityMu guards capacity: per-cluster live node capacity
+	// (apiserver-derived) for the monitoring overview, cached so an
+	// unreachable cluster is not re-probed on every poll.
+	capacityMu sync.Mutex
+	capacity   map[string]capacityEntry
+	// capacityGroup singleflights concurrent probes per cluster.
+	capacityGroup singleflight.Group
+	// capacityProbe overrides the live probe in tests (nil = k8s).
+	capacityProbe func(ctx context.Context, rec model.ClusterRecord) (cpu int, memMB int)
 }
 
 // readinessEntry is one cached effective-status probe result.

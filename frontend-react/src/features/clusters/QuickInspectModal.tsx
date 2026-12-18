@@ -123,12 +123,25 @@ function renderSummary(
 ) {
   if (!data) return null;
   const k8sVer = data.k8sVersion || data.targetK8sVersion || "";
-  const ramGb = data.totalRAMMB ? (data.totalRAMMB / 1024).toFixed(1) : "0.0";
+  // Live capacity (from the apiserver) beats the VM-pool allocation for
+  // imported/external clusters, where no pools are defined.
+  const live = !!data.metrics?.source;
+  const liveCPU = data.metrics?.cpuTotalCores ?? 0;
+  const liveMemBytes = data.metrics?.memTotalBytes ?? 0;
+  const hasLiveCapacity = live && (liveCPU > 0 || liveMemBytes > 0);
+  const cpu = hasLiveCapacity ? Math.round(liveCPU) : (data.totalCPUs ?? 0);
+  const ramGb = hasLiveCapacity
+    ? (liveMemBytes / 1024 ** 3).toFixed(1)
+    : data.totalRAMMB
+      ? (data.totalRAMMB / 1024).toFixed(1)
+      : "0.0";
   return (
     <div className="grid grid-cols-3 gap-3 text-sm">
       <div>
-        <div className="text-xs text-muted-foreground">{t("common.allocated.compute")}</div>
-        <div>{t("cluster.vcpu.gb.ram.cpu.ram", { cpu: data.totalCPUs ?? 0, ram: ramGb })}</div>
+        <div className="text-xs text-muted-foreground">
+          {hasLiveCapacity ? t("common.capacity.live") : t("common.allocated.compute")}
+        </div>
+        <div>{t("cluster.vcpu.gb.ram.cpu.ram", { cpu, ram: ramGb })}</div>
       </div>
       <div>
         <div className="text-xs text-muted-foreground">{t("common.control.vip.cidr")}</div>

@@ -9,6 +9,8 @@ import type { MeResponse } from "@/lib/api";
  */
 export const PERMS = {
   clustersRead: "clusters:read",
+  blueprintsRead: "blueprints:read",
+  blueprintsWrite: "blueprints:write",
   clustersCreate: "clusters:create",
   clustersDeploy: "clusters:deploy",
   clustersDelete: "clusters:delete",

@@ -247,8 +247,10 @@ export function MonitoringView() {
 
   const scoped = useMemo(() => {
     const nodes = scopedClusters.reduce((s, c) => s + c.nodes, 0);
-    const cpu = scopedClusters.reduce((s, c) => s + c.cpu, 0);
-    const memMB = scopedClusters.reduce((s, c) => s + c.memoryMB, 0);
+    // Live apiserver capacity wins over the static VM-pool allocation
+    // (external clusters have no pools).
+    const cpu = scopedClusters.reduce((s, c) => s + (c.liveCpu || c.cpu), 0);
+    const memMB = scopedClusters.reduce((s, c) => s + (c.liveMemoryMB || c.memoryMB), 0);
     return { nodes, cpu, memMB };
   }, [scopedClusters]);
 
@@ -319,7 +321,7 @@ export function MonitoringView() {
   const selectedCluster = allClusters.find((c) => c.id === clusterId);
   const byStatus = countByStatus(scopedClusters);
   const byRole = sumByRole(scopedClusters);
-  const maxMem = Math.max(1, ...scopedClusters.map((c) => c.memoryMB));
+  const maxMem = Math.max(1, ...scopedClusters.map((c) => c.liveMemoryMB || c.memoryMB));
 
   const scopeOptions: { value: Scope; label: string }[] = [
     { value: "whole", label: t("monitoring.scope.whole") },
@@ -438,7 +440,7 @@ export function MonitoringView() {
               accent={CHART_COLORS[0]}
               delay={120}
               label={t("monitoring.kpi.cpu")}
-              value={scoped.cpu}
+              value={scope === "cluster" && liveAvailable ? (liveMetrics?.cpuTotalCores ?? 0) : scoped.cpu}
               format={(n) => `${Math.round(n)} vCPU`}
               spark={
                 scope === "cluster"
@@ -451,7 +453,11 @@ export function MonitoringView() {
               accent={CHART_COLORS[1]}
               delay={180}
               label={t("monitoring.kpi.memory")}
-              value={scoped.memMB}
+              value={
+                scope === "cluster" && liveAvailable
+                  ? (liveMetrics?.memTotalBytes ?? 0) / (1024 * 1024)
+                  : scoped.memMB
+              }
               format={(n) => fmtGB(n)}
               spark={
                 scope === "cluster"
@@ -724,18 +730,28 @@ export function MonitoringView() {
                         </div>
                       </TableCell>
                       <TableCell className="tabular-nums">
-                        {c.cpu} <span className="text-xs text-muted-foreground">vCPU</span>
+                        {c.liveCpu || c.cpu ? (
+                          <>
+                            {c.liveCpu || c.cpu} <span className="text-xs text-muted-foreground">vCPU</span>
+                          </>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">n/a</span>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="tabular-nums">{fmtGB(c.memoryMB)}</span>
-                          <span className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-muted sm:block">
-                            <span
-                              className="block h-full rounded-full bg-primary/50 transition-all duration-700"
-                              style={{ width: `${Math.max((c.memoryMB / maxMem) * 100, 2)}%` }}
-                            />
-                          </span>
-                        </div>
+                        {c.liveMemoryMB || c.memoryMB ? (
+                          <div className="flex items-center gap-2">
+                            <span className="tabular-nums">{fmtGB(c.liveMemoryMB || c.memoryMB)}</span>
+                            <span className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-muted sm:block">
+                              <span
+                                className="block h-full rounded-full bg-primary/50 transition-all duration-700"
+                                style={{ width: `${Math.max(((c.liveMemoryMB || c.memoryMB) / maxMem) * 100, 2)}%` }}
+                              />
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">n/a</span>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

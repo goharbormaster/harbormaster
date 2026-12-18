@@ -79,6 +79,12 @@ func (s *Server) routes() []route {
 		{pattern: "DELETE /api/clusters/{id}", permission: auth.PermClustersDelete, handler: h.HandleDeleteCluster},
 		{pattern: "GET /api/kubeconfig/{id}", permission: auth.PermClustersKubeconfig, handler: h.HandleKubeconfigByName},
 		{pattern: "POST /api/clusters/import", permission: auth.PermClustersCreate, handler: h.HandleImportCluster},
+		// Cluster blueprints (saved reusable cluster specs)
+		{pattern: "GET /api/blueprints", permission: auth.PermBlueprintsRead, handler: h.HandleListBlueprints},
+		{pattern: "POST /api/blueprints", permission: auth.PermBlueprintsWrite, handler: h.HandleCreateBlueprint},
+		{pattern: "GET /api/blueprints/{id}", permission: auth.PermBlueprintsRead, handler: h.HandleGetBlueprint},
+		{pattern: "PUT /api/blueprints/{id}", permission: auth.PermBlueprintsWrite, handler: h.HandleUpdateBlueprint},
+		{pattern: "DELETE /api/blueprints/{id}", permission: auth.PermBlueprintsWrite, handler: h.HandleDeleteBlueprint},
 		// Drydocks (plugins)
 		{pattern: "GET /api/drydocks", permission: auth.PermDrydocksRead, handler: h.HandleListDrydocks},
 		{pattern: "POST /api/drydocks", permission: auth.PermDrydocksManage, handler: h.HandleInstallDrydock},

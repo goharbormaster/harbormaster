@@ -10,6 +10,7 @@ import {
 import { useT } from "@/i18n";
 import type { CatalogApp } from "@/lib/apps";
 import { AppFieldInput } from "@/features/clusters/AppFieldInputs";
+import { YamlEditor } from "@/features/inspector/YamlEditor";
 
 /**
  * Shared CNI/CRI provisioning pickers used by the create-cluster
@@ -147,6 +148,96 @@ export function ClusterCriField({
           onChange={(v) => onFieldsChange({ ...fields, [f.key]: v })}
         />
       ))}
+    </div>
+  );
+}
+
+// Sentinel for the "no storage driver" choice (Base UI selects cannot
+// carry an empty-string item value).
+const CSI_NONE = "none";
+
+export function ClusterCsiField({
+  apps,
+  value,
+  fields,
+  values,
+  onChange,
+  onFieldsChange,
+  onValuesChange,
+  disabled,
+}: {
+  apps?: CatalogApp[];
+  value: string;
+  fields: Record<string, string>;
+  /** Raw YAML values override for the selected driver. */
+  values: string;
+  /** onChange receives the picked CSI id ("" = None) plus its declared-field defaults. */
+  onChange: (value: string, defaults: Record<string, string>) => void;
+  onFieldsChange: (fields: Record<string, string>) => void;
+  onValuesChange: (values: string) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useT();
+  const csiApps = useMemo(() => appsOfType(apps, "csi"), [apps]);
+  const options = useMemo(
+    () => [
+      { value: CSI_NONE, label: t("common.csi.none") },
+      ...csiApps.map((a) => ({ value: a.id, label: a.name })),
+    ],
+    [csiApps, t],
+  );
+  const selected = csiApps.find((a) => a.id === value);
+  const pick = (v: string) => {
+    const id = v === CSI_NONE ? "" : v;
+    const app = csiApps.find((a) => a.id === id);
+    onChange(id, criFieldDefaults(app));
+    onValuesChange(app?.defaultValues ?? "");
+  };
+  return (
+    <div className="grid content-start gap-3 col-span-full sm:grid-cols-2">
+      <div className="grid content-start gap-1.5">
+        <div className="flex min-h-5 items-center gap-1.5">
+          <Label>{t("common.csi.storage.driver")}</Label>
+        </div>
+        <Select
+          value={value || CSI_NONE}
+          items={options}
+          disabled={disabled}
+          onValueChange={(v) => v && pick(v)}
+        >
+          <SelectTrigger className="w-full" aria-label={t("common.csi.storage.driver")}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {(selected?.fields ?? []).map((f) => (
+        <AppFieldInput
+          key={f.key}
+          field={f}
+          value={fields[f.key] ?? f.default ?? ""}
+          disabled={disabled}
+          onChange={(v) => onFieldsChange({ ...fields, [f.key]: v })}
+        />
+      ))}
+      {selected?.defaultValues ? (
+        <div className="grid gap-1.5 col-span-full">
+          <Label>{t("common.csi.values.yaml")}</Label>
+          <YamlEditor
+            value={values}
+            onChange={onValuesChange}
+            disabled={disabled}
+            ariaLabel={t("common.csi.values.yaml")}
+            className="min-h-[200px]"
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -44,7 +44,10 @@ import type { ClusterRecord } from "@/lib/cluster";
 import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
 import { ClusterCniField, ClusterCriField } from "@/features/clusters/ClusterRuntimeFields";
+import type { ClusterBlueprint } from "@/lib/blueprints";
+import { blueprintAsDefaults } from "@/lib/blueprints";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
+import { PoolBox } from "@/features/clusters/PoolBox";
 import { SchemaField } from "@/features/clusters/SchemaField";
 import { NetworkInterfacesField } from "@/features/clusters/NetworkInterfacesField";
 import { cn } from "@/lib/utils";
@@ -56,299 +59,6 @@ const K8S_VERSIONS = ["v1.37", "v1.36", "v1.35", "v1.34", "v1.33", "v1.32", "v1.
 // 2 ≈ 1) while costing an extra member. 9 is the practical ceiling
 // (7 already tolerates 3 simultaneous failures; beyond that, scale
 // workers/etcd separately, don't grow the CP membership).
-const CP_COUNTS = [1, 3, 5, 7, 9];
-// LB pool topologies: 0 = kube-vip on the control planes (or an
-// external/cloud LB), 1 = single dedicated LB, 2 = HA pair behind a
-// VIP. More than 2 behind one VIP adds no HA; the backend accepts
-// any count via API/YAML for exotic setups.
-const LB_COUNTS = [0, 1, 2];
-
-function numValue(v: string): number {
-  return Math.max(0, Number(v) || 0);
-}
-
-function DiskField({
-  disk,
-  index,
-  onChange,
-  onRemove,
-  schemaFields,
-}: {
-  disk: DiskSpec;
-  index: number;
-  onChange: (d: DiskSpec) => void;
-  onRemove: () => void;
-  /** Drydock per-node schema fields targeting disks. */
-  schemaFields?: SchemaFieldDef[];
-}) {
-  const { t } = useT();
-  const label = index === 0 ? "Disk (MB)" : `Disk ${index + 1} (GB)`;
-  const setMount = (i: number, v: string) =>
-    onChange({ ...disk, mountPoints: disk.mountPoints.map((m, idx) => (idx === i ? v : m)) });
-  const removeMount = (i: number) => {
-    if (disk.mountPoints.length > 1) {
-      onChange({ ...disk, mountPoints: disk.mountPoints.filter((_, idx) => idx !== i) });
-    } else {
-      setMount(i, "");
-    }
-  };
-
-  return (
-    <div className="grid gap-1.5 rounded-md border p-2">
-      <div className="flex items-center justify-between">
-        <Label>{label}</Label>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6"
-          title="Remove disk"
-          aria-label="Remove disk"
-          onClick={onRemove}
-        >
-          <X className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-      <NumberInput
-        min={10240}
-        step={1024}
-        value={disk.sizeMB}
-        aria-label={label}
-        onChange={(v) => onChange({ ...disk, sizeMB: v })}
-      />
-      <Label>{t("cluster.disk.layout")}</Label>
-      <Select
-        value={disk.layout}
-        items={[
-          { value: "default", label: t("cluster.disk.layout.default") },
-          { value: "custom", label: t("cluster.disk.layout.custom") },
-        ]}
-        onValueChange={(v) => onChange({ ...disk, layout: v === "custom" ? "custom" : "default" })}
-      >
-        <SelectTrigger className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="default">{t("cluster.disk.layout.default")}</SelectItem>
-          <SelectItem value="custom">{t("cluster.disk.layout.custom")}</SelectItem>
-        </SelectContent>
-      </Select>
-      {disk.layout === "custom" ? (
-        <div className="grid gap-1.5">
-          <Label>{t("cluster.disk.manager")}</Label>
-          <Select
-            value={disk.manager}
-            items={[
-              { value: "lvm", label: t("cluster.disk.manager.lvm") },
-              { value: "parted", label: t("cluster.disk.manager.parted") },
-            ]}
-            onValueChange={(v) => onChange({ ...disk, manager: v === "parted" ? "parted" : "lvm" })}
-          >
-            <SelectTrigger className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="lvm">{t("cluster.disk.manager.lvm")}</SelectItem>
-              <SelectItem value="parted">{t("cluster.disk.manager.parted")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <Label>{t("cluster.disk.mountpoints")}</Label>
-          <div className="grid gap-1.5">
-            {disk.mountPoints.map((mp, i) => (
-              <div key={i} className="flex items-center gap-1.5">
-                <Input
-                  value={mp}
-                  placeholder="/data"
-                  aria-label={`${t("cluster.disk.mountpoints")} ${i + 1}`}
-                  onChange={(e) => setMount(i, e.target.value)}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-8 w-8 shrink-0"
-                  title={t("cluster.disk.mountpoint.remove")}
-                  aria-label={t("cluster.disk.mountpoint.remove")}
-                  onClick={() => removeMount(i)}
-                >
-                  ×
-                </Button>
-              </div>
-            ))}
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-fit"
-            onClick={() => onChange({ ...disk, mountPoints: [...disk.mountPoints, ""] })}
-          >
-            {t("cluster.disk.mountpoint.add")}
-          </Button>
-        </div>
-      ) : null}
-      {(schemaFields ?? []).map((f) => (
-        <SchemaField
-          key={f.key}
-          field={f}
-          kind="pernode"
-          value={disk.params?.[f.key] ?? String(f.default ?? "")}
-          onChange={(v) =>
-            onChange({ ...disk, params: { ...(disk.params ?? {}), [f.key]: v } })
-          }
-        />
-      ))}
-    </div>
-  );
-}
-
-const POOL_TITLES: Record<PoolKey, { titleKey: string; pillKey: string }> = {
-  controlPlane: { titleKey: "common.control.plane.pool", pillKey: "common.quorum" },
-  worker: { titleKey: "common.worker.pool", pillKey: "common.application.workloads" },
-  lb: { titleKey: "common.load.balancer.pool", pillKey: "common.optional.0.1.2" },
-};
-
-function PoolBox({
-  poolKey,
-  pool,
-  onPoolChange,
-  networkSchema,
-  diskSchema,
-}: {
-  poolKey: PoolKey;
-  pool: CreateClusterForm["controlPlane"];
-  onPoolChange: (p: CreateClusterForm["controlPlane"]) => void;
-  /** Drydock per-node schema fields targeting networks. */
-  networkSchema?: SchemaFieldDef[];
-  /** Drydock per-node schema fields targeting disks. */
-  diskSchema?: SchemaFieldDef[];
-}) {
-  const { t } = useT();
-  const meta = POOL_TITLES[poolKey];
-
-  const setDisk = (i: number, d: DiskSpec) =>
-    onPoolChange({ ...pool, disks: pool.disks.map((x, idx) => (idx === i ? d : x)) });
-  const removeDisk = (i: number) =>
-    onPoolChange({ ...pool, disks: pool.disks.filter((_, idx) => idx !== i) });
-  const addDisk = () =>
-    onPoolChange({
-      ...pool,
-      disks: [
-        ...pool.disks,
-        { sizeMB: 10240, layout: "default", manager: "lvm", mountPoints: [""], params: {} },
-      ],
-    });
-
-  const countControl =
-    poolKey === "controlPlane" ? (
-      <Select
-        value={String(pool.count)}
-        items={CP_COUNTS.map((n) => ({ value: String(n), label: String(n) }))}
-        onValueChange={(v) => onPoolChange({ ...pool, count: Number(v) || 1 })}
-      >
-        <SelectTrigger className="w-full" aria-label={t("common.nodes")}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {CP_COUNTS.map((n) => (
-            <SelectItem key={n} value={String(n)}>
-              {n}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : poolKey === "lb" ? (
-      <Select
-        value={String(pool.count)}
-        items={LB_COUNTS.map((n) => ({ value: String(n), label: String(n) }))}
-        onValueChange={(v) => onPoolChange({ ...pool, count: Number(v) || 0 })}
-      >
-        <SelectTrigger className="w-full" aria-label={t("common.nodes")}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {LB_COUNTS.map((n) => (
-            <SelectItem key={n} value={String(n)}>
-              {n}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    ) : (
-      <NumberInput
-        min={0}
-        max={500}
-        value={pool.count}
-        aria-label={t("common.nodes")}
-        onChange={(v) => onPoolChange({ ...pool, count: v })}
-      />
-    );
-
-  return (
-    <div className="rounded-lg border p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold">{t(meta.titleKey)}</span>
-        <div className="flex items-center gap-2">
-          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{t(meta.pillKey)}</span>
-          <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addDisk}>
-            <Plus className="h-4 w-4" />
-            {t("common.add.disk")}
-          </Button>
-        </div>
-      </div>
-      <div className="grid grid-cols-3 gap-2">
-        <div className="grid gap-1.5">
-          <Label>{t("common.nodes")}</Label>
-          {countControl}
-        </div>
-        <div className="grid gap-1.5">
-          <Label>{t("common.vcpus")}</Label>
-          <NumberInput
-            min={1}
-            max={64}
-            value={pool.cpu}
-            aria-label={t("common.vcpus")}
-            onChange={(v) => onPoolChange({ ...pool, cpu: v })}
-          />
-        </div>
-        <div className="grid gap-1.5">
-          <Label>{t("common.ram.mb")}</Label>
-          <NumberInput
-            min={1024}
-            max={262144}
-            step={512}
-            value={pool.ram}
-            aria-label={t("common.ram.mb")}
-            onChange={(v) => onPoolChange({ ...pool, ram: v })}
-          />
-        </div>
-      </div>
-      {pool.disks.length > 0 ? (
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {pool.disks.map((disk, i) => (
-            <DiskField
-              key={i}
-              disk={disk}
-              index={i}
-              onChange={(d) => setDisk(i, d)}
-              onRemove={() => removeDisk(i)}
-              schemaFields={diskSchema}
-            />
-          ))}
-        </div>
-      ) : null}
-
-      <div className="mt-3">
-        <NetworkInterfacesField
-          value={pool.networks ?? []}
-          onChange={(networks) => onPoolChange({ ...pool, networks })}
-          schema={networkSchema ?? []}
-        />
-      </div>
-    </div>
-  );
-}
-
 /**
  * Free-text domain combobox: suggestions from existing domains
  * (managed + derived) with custom values allowed. Selection via
@@ -420,12 +130,15 @@ function CreateClusterModalInner({
   onClose,
   onCreated,
   initialExistingMode,
+  initialBlueprint,
 }: {
   open: boolean;
   onClose: () => void;
   onCreated?: () => void;
   /** Preset from the pre-create path chooser (existing-VM deploy). */
   initialExistingMode?: boolean;
+  /** Saved cluster spec to prefill the form with (review-first). */
+  initialBlueprint?: ClusterBlueprint | null;
 }) {
   const { t, lang } = useT();
   const queryClient = useQueryClient();
@@ -497,14 +210,19 @@ function CreateClusterModalInner({
     });
   }, [open, initialExistingMode]);
 
-  // Apply server defaults once per dialog session (legacy applies at init).
+  // Apply server defaults once per dialog session (legacy applies at init),
+  // then layer a blueprint prefill on top when one was handed over.
   useEffect(() => {
     if (open && defaultsQuery.data && !defaultsAppliedRef.current) {
       defaultsAppliedRef.current = true;
-      setForm((prev) => ({ ...prev, ...formFromDefaults(defaultsQuery.data) }));
+      setForm((prev) => ({
+        ...prev,
+        ...formFromDefaults(defaultsQuery.data),
+        ...(initialBlueprint ? formFromDefaults(blueprintAsDefaults(initialBlueprint)) : {}),
+      }));
     }
     if (!open) defaultsAppliedRef.current = false;
-  }, [open, defaultsQuery.data]);
+  }, [open, defaultsQuery.data, initialBlueprint]);
 
   // Default platform: the first installed drydock. A server
   // default naming an uninstalled drydock (or none installed at
