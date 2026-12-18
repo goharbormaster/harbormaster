@@ -75,6 +75,15 @@ func setupFakeAppsDir(t *testing.T) string {
 	if err := os.WriteFile(filepath.Join(cniDir, "app.yaml"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// containerd is the default CRI catalog app; the prepare path resolves it.
+	criDir := filepath.Join(dir, "builtin", "containerd")
+	if err := os.MkdirAll(criDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	criContent := "name: containerd\ntype: cri\ninstallScript: |\n  echo install-cri\nfields:\n  - key: socketPath\n    label: Socket\n    type: text\n    default: \"unix:///run/containerd/containerd.sock\"\n"
+	if err := os.WriteFile(filepath.Join(criDir, "app.yaml"), []byte(criContent), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
@@ -164,7 +173,7 @@ func TestJoinNodeToClusterWorker(t *testing.T) {
 	cfg.Provision.SSHConfig = ssh.SSHConfig{SSHUser: "root", SSHPassword: "pw"}
 	cfg.Provision.ControlVIP = "192.168.1.250"
 
-	if err := JoinNodeToCluster(context.Background(), existing, newNode, cfg, ""); err != nil {
+	if err := JoinNodeToCluster(context.Background(), existing, newNode, cfg, setupFakeAppsDir(t)); err != nil {
 		t.Fatalf("JoinNodeToCluster(worker): %v", err)
 	}
 	if !fake.sawOn("10.0.0.9", "sudo kubeadm join") {
@@ -188,7 +197,7 @@ func TestJoinNodeToClusterControlPlane(t *testing.T) {
 	cfg.Provision.SSHConfig = ssh.SSHConfig{SSHUser: "root", SSHPassword: "pw"}
 	cfg.Provision.ControlVIP = "192.168.1.250"
 
-	if err := JoinNodeToCluster(context.Background(), existing, newNode, cfg, ""); err != nil {
+	if err := JoinNodeToCluster(context.Background(), existing, newNode, cfg, setupFakeAppsDir(t)); err != nil {
 		t.Fatalf("JoinNodeToCluster(cp): %v", err)
 	}
 	if !fake.sawOn("10.0.0.2", "kube-vip.yaml") {
@@ -207,7 +216,7 @@ func TestJoinNodeToClusterNoControlPlane(t *testing.T) {
 	swapExecutor(t, fake)
 
 	cfg := model.ClusterConfig{ClusterName: "demo"}
-	err := JoinNodeToCluster(context.Background(), nil, model.Node{Name: "w1", IP: "10.0.0.9", Role: model.NodeRoleWorker}, cfg, "")
+	err := JoinNodeToCluster(context.Background(), nil, model.Node{Name: "w1", IP: "10.0.0.9", Role: model.NodeRoleWorker}, cfg, setupFakeAppsDir(t))
 	if err == nil || !strings.Contains(err.Error(), "no existing control plane") {
 		t.Errorf("want no-control-plane error, got: %v", err)
 	}

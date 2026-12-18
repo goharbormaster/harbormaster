@@ -158,7 +158,7 @@ func TestBuildKubeadmInitCmdOIDCFlags(t *testing.T) {
 	node := model.Node{Name: "cp1", IP: "192.0.2.1", Role: model.NodeRoleControlPlane}
 	cfg := model.ClusterProvisionConfig{PodCIDR: "10.244.0.0/16"}
 
-	plain := buildKubeadmInitCmd(node, "192.0.2.100", cfg, model.ClusterOIDCConfig{})
+	plain := buildKubeadmInitCmd(node, "192.0.2.100", cfg, model.ClusterOIDCConfig{}, "")
 	if strings.Contains(plain, "--oidc-") {
 		t.Errorf("OIDC flags must be absent when disabled:\n%s", plain)
 	}
@@ -166,7 +166,7 @@ func TestBuildKubeadmInitCmdOIDCFlags(t *testing.T) {
 	withOIDC := buildKubeadmInitCmd(node, "192.0.2.100", cfg, model.ClusterOIDCConfig{
 		Enabled: true, IssuerURL: "https://idp.example.com", ClientID: "harbormaster",
 		// Claims left empty: builder defaults must kick in.
-	})
+	}, "")
 	for _, want := range []string{
 		"--oidc-issuer-url='https://idp.example.com'",
 		"--oidc-client-id='harbormaster'",

@@ -73,7 +73,7 @@ func TestInstallScriptWaitsForDpkgLock(t *testing.T) {
 		"pkg_install kubelet kubeadm kubectl",
 		"zypper_run install -y",
 		"apt_get update -y",
-		"apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg containerd",
+		"apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg",
 		"apt_get install -y kubelet kubeadm kubectl",
 		"sysctl --system >/dev/null 2>&1 || true",
 	} {
@@ -86,10 +86,10 @@ func TestInstallScriptWaitsForDpkgLock(t *testing.T) {
 	}
 }
 
-// A non-default CRI catalog script replaces the builtin containerd
-// install/configure steps, is embedded verbatim, and the runtime
-// systemd unit restarts at the end; the default path keeps the
-// containerd package installs.
+// The selected CRI catalog script is embedded verbatim and the runtime
+// systemd unit restarts at the end; the prepare script itself contains no
+// container-runtime installation (containerd included - it is a catalog
+// app now).
 func TestInstallScriptCustomCRI(t *testing.T) {
 	custom := "echo installing-crio-marker"
 	script, err := buildOSAwareInstallScript("v1.35", custom, "crio.service")
@@ -109,56 +109,46 @@ func TestInstallScriptCustomCRI(t *testing.T) {
 	for _, notWant := range []string{
 		"curl gpg containerd",
 		"install -y containerd.io",
+		"configure_containerd",
 		"restart containerd",
 	} {
 		if strings.Contains(script, notWant) {
-			t.Errorf("custom CRI script must not contain %q", notWant)
-		}
-	}
-
-	def, err := buildOSAwareInstallScript("v1.35", "", "containerd.service")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"apt-get install -y containerd conntrack",
-		"configure_containerd",
-		"systemctl restart 'containerd.service'",
-	} {
-		// The apt line is wrapped by apt_get helper (no direct apt-get).
-		if want == "apt-get install -y containerd conntrack" {
-			want = "apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg containerd"
-		}
-		if !strings.Contains(def, want) {
-			t.Errorf("default CRI script missing %q", want)
+			t.Errorf("prepare script must not contain %q (runtime install belongs to the CRI app)", notWant)
 		}
 	}
 }
 
-func TestResolveCRIAndSocketFlag(t *testing.T) {
-	// Builtin containerd: no script, containerd.service, no flag.
-	script, svc, err := resolveCRI(model.ClusterProvisionConfig{CRI: "containerd"}, "")
-	if err != nil || script != "" || svc != "containerd.service" {
-		t.Fatalf("containerd resolve = (%q,%q,%v)", script, svc, err)
-	}
-	if flag := criSocketFlag(model.ClusterProvisionConfig{CRI: "containerd"}); flag != "" {
-		t.Errorf("containerd socket flag = %q, want empty", flag)
-	}
-	// Empty selection defaults to containerd.
-	if _, svc, err := resolveCRI(model.ClusterProvisionConfig{}, ""); err != nil || svc != "containerd.service" {
-		t.Fatalf("empty CRI resolve svc=%q err=%v", svc, err)
-	}
-
-	// Catalog CRI-O app with a declared field.
-	appsDir := t.TempDir()
-	appDir := filepath.Join(appsDir, "builtin", "crio")
+func writeCRIApp(t *testing.T, appsDir, id, content string) {
+	t.Helper()
+	appDir := filepath.Join(appsDir, "builtin", id)
 	if err := os.MkdirAll(appDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	yaml := "id: crio\nname: CRI-O\ntype: cri\ninstallScript: |\n  echo driver={{.Fields.cgroupDriver}}\nfields:\n  - key: cgroupDriver\n    label: Cgroup Driver\n    type: select\n    default: systemd\n    options: [systemd, cgroupfs]\n"
-	if err := os.WriteFile(filepath.Join(appDir, "app.yaml"), []byte(yaml), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(appDir, "app.yaml"), []byte(content), 0644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestResolveCRIAndSocketFlag(t *testing.T) {
+	appsDir := t.TempDir()
+	writeCRIApp(t, appsDir, "containerd", "id: containerd\nname: Containerd\ntype: cri\ninstallScript: |\n  echo containerd-marker\nfields:\n  - key: socketPath\n    label: Socket\n    type: text\n    default: \"unix:///run/containerd/containerd.sock\"\n")
+	writeCRIApp(t, appsDir, "crio", "id: crio\nname: CRI-O\ntype: cri\ninstallScript: |\n  echo driver={{.Fields.cgroupDriver}}\nfields:\n  - key: cgroupDriver\n    label: Cgroup Driver\n    type: select\n    default: systemd\n    options: [systemd, cgroupfs]\n  - key: socketPath\n    label: Socket\n    type: text\n    default: \"unix:///var/run/crio/crio.sock\"\n")
+
+	// The default runtime (containerd) is a catalog app too.
+	script, svc, err := resolveCRI(model.ClusterProvisionConfig{CRI: "containerd"}, appsDir)
+	if err != nil || !strings.Contains(script, "containerd-marker") || svc != "containerd.service" {
+		t.Fatalf("containerd resolve = (%q,%q,%v)", script, svc, err)
+	}
+	if flag := criSocketFlag(model.ClusterProvisionConfig{CRI: "containerd"}, appsDir); !strings.Contains(flag, "--cri-socket='unix:///run/containerd/containerd.sock'") {
+		t.Errorf("containerd socket flag = %q", flag)
+	}
+	// Empty selection defaults to containerd.
+	if _, svc, err := resolveCRI(model.ClusterProvisionConfig{}, appsDir); err != nil || svc != "containerd.service" {
+		t.Fatalf("empty CRI resolve svc=%q err=%v", svc, err)
+	}
+
+	// CRI-O: declared field defaults are rendered, and a configured
+	// socketPath overrides the declared default.
 	cfg := model.ClusterProvisionConfig{CRI: "crio", CRIFields: map[string]string{"cgroupDriver": "cgroupfs", "bogus": "x"}}
 	script, svc, err = resolveCRI(cfg, appsDir)
 	if err != nil {
@@ -167,9 +157,14 @@ func TestResolveCRIAndSocketFlag(t *testing.T) {
 	if svc != "crio.service" || !strings.Contains(script, "driver=cgroupfs") || strings.Contains(script, "{{.Fields") {
 		t.Fatalf("crio resolve svc=%q script=%q", svc, script)
 	}
-	if flag := criSocketFlag(cfg); !strings.Contains(flag, "--cri-socket='unix:///var/run/crio/crio.sock'") {
-		t.Errorf("crio socket flag = %q", flag)
+	if flag := criSocketFlag(cfg, appsDir); !strings.Contains(flag, "--cri-socket='unix:///var/run/crio/crio.sock'") {
+		t.Errorf("crio default socket flag = %q", flag)
 	}
+	cfg.CRIFields["socketPath"] = "unix:///custom/crio.sock"
+	if flag := criSocketFlag(cfg, appsDir); !strings.Contains(flag, "--cri-socket='unix:///custom/crio.sock'") {
+		t.Errorf("crio override socket flag = %q", flag)
+	}
+
 	// Missing catalog app fails loudly.
 	if _, _, err := resolveCRI(model.ClusterProvisionConfig{CRI: "nope"}, appsDir); err == nil {
 		t.Error("unknown CRI must fail")

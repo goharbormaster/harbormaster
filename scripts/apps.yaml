@@ -353,18 +353,60 @@ apps:
     type: cri
     iconURL: https://raw.githubusercontent.com/cncf/artwork/main/projects/containerd/icon/color/containerd-icon-color.png
     iconColor: "#0D93D6"
-    description: Default container runtime, installed and configured (systemd cgroup driver) by the provisioner during cluster provisioning.
-    installScript: ""
+    description: Default container runtime - installed from the catalog on every node with the systemd cgroup driver and the kubeadm pause image.
+    fields:
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///run/containerd/containerd.sock"
+        hint: "Passed to kubeadm as --cri-socket. Keep the default unless containerd listens elsewhere."
+    installScript: |
+      # containerd: distro packages, systemd cgroup driver, kubeadm pause
+      # image. Runs inside the provisioner shell (apt_get/pkg_install/
+      # zypper_run helpers available).
+      configure_containerd() {
+        sudo mkdir -p /etc/containerd
+        sudo containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+        sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
+        sudo systemctl daemon-reload
+        sudo systemctl enable --now containerd
+      }
+
+      if command -v apt-get >/dev/null 2>&1; then
+        apt_get install -y containerd
+      elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+        PKG_MGR="dnf"
+        command -v dnf >/dev/null 2>&1 || PKG_MGR="yum"
+        . /etc/os-release
+        DOCKER_REPO='https://download.docker.com/linux/centos/docker-ce.repo'
+        if [ "${ID:-}" = "fedora" ]; then
+          DOCKER_REPO='https://download.docker.com/linux/fedora/docker-ce.repo'
+        fi
+        sudo curl -fsSL "$DOCKER_REPO" -o /etc/yum.repos.d/docker-ce.repo
+        pkg_install containerd.io || pkg_install containerd
+      elif command -v zypper >/dev/null 2>&1; then
+        zypper_run install -y containerd
+      else
+        echo "containerd: unsupported package manager" >&2
+        exit 1
+      fi
+      configure_containerd
+
+      PAUSE_IMG=$(kubeadm config images list 2>/dev/null | grep pause | head -n1)
+      if [ -n "$PAUSE_IMG" ]; then
+        sudo sed -i "s|sandbox_image = .*|sandbox_image = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
+        sudo sed -i "s|sandbox = .*|sandbox = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
+      fi
     readme: |
       # Containerd
 
-      **containerd** is the default container runtime: the HarborMaster provisioner installs it on every node, enables the systemd cgroup driver, and pins the pause image to the kubeadm version. No install script is needed — select it in the CRI dropdown and the built-in installer takes care of the rest.
+      **containerd** is the default container runtime: the catalog install script (run by the provisioner on every node) installs it, enables the systemd cgroup driver, and pins the pause image to the kubeadm version.
 
       ## Good to know
 
-      - Deployment method: provisioner-built-in (Debian-family `apt` and RHEL-family `dnf`/`yum` packages; SUSE via `zypper`).
-      - kubeadm auto-detects the default containerd socket (`/run/containerd/containerd.sock`), so no `--cri-socket` flag is passed.
-      - This entry exists so containerd is selectable next to other CRI catalog apps; it is not installed like a regular app.
+      - Deployment method: catalog `installScript` - Debian-family `apt`, RHEL-family `dnf`/`yum` (Docker CE repo for `containerd.io`), SUSE via `zypper`.
+      - kubeadm gets `--cri-socket` from the `socketPath` field (default `/run/containerd/containerd.sock`).
+      - Select it in the CRI dropdown like any other catalog runtime; containerd is only special in being the default selection.
 
       ## How to enable in HarborMaster
 
@@ -383,7 +425,7 @@ apps:
       * **Category:** `Container Runtime`
       * **Type:** `cri`
       * **Version:** `Built-in Core`
-      * **Deployment method:** provisioner-built-in installer
+      * **Deployment method:** catalog install script
 
   - id: crio
     name: CRI-O
@@ -401,6 +443,11 @@ apps:
         options:
           - systemd
           - cgroupfs
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///var/run/crio/crio.sock"
+        hint: "Passed to kubeadm as --cri-socket."
     installScript: |
       # CRI-O installer: Debian-family (apt, signed-by keyring) and
       # RHEL-family (dnf/yum repo file) nodes, SUSE via zypper. The
@@ -513,6 +560,12 @@ apps:
     type: cri
     description: Docker Engine as the Kubernetes container runtime through the cri-dockerd shim (legacy, post-dockershim).
     iconURL: https://github.com/mirantis.png?size=512
+    fields:
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///var/run/cri-dockerd.sock"
+        hint: "Passed to kubeadm as --cri-socket."
     installScript: |
       # Docker Engine (the shim drives dockerd).
       if ! command -v dockerd >/dev/null 2>&1; then

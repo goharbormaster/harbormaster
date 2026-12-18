@@ -47,7 +47,7 @@ func JoinNodeToCluster(ctx context.Context, existing []model.Node, newNode model
 	}
 	baseJoinCmd := strings.TrimSpace(baseJoinOut)
 
-	joinCmd := "sudo " + baseJoinCmd + criSocketFlag(cfg)
+	joinCmd := "sudo " + baseJoinCmd + criSocketFlag(cfg, appsDir)
 	if isControlPlane {
 		certKeyOut, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, *firstCP), "sudo kubeadm init phase upload-certs --upload-certs | tail -n 1")
 		if err != nil {
@@ -59,7 +59,7 @@ func JoinNodeToCluster(ctx context.Context, existing []model.Node, newNode model
 				return fmt.Errorf("setting up kube-vip on %s: %w", newNode.Name, err)
 			}
 		}
-		joinCmd = fmt.Sprintf("sudo %s --control-plane --certificate-key %s --apiserver-advertise-address=%s", baseJoinCmd, certKey, newNode.IP) + criSocketFlag(cfg)
+		joinCmd = fmt.Sprintf("sudo %s --control-plane --certificate-key %s --apiserver-advertise-address=%s", baseJoinCmd, certKey, newNode.IP) + criSocketFlag(cfg, appsDir)
 	}
 
 	slog.Info("joining new node to cluster", "node", newNode.Name, "ip", newNode.IP, "controlPlane", isControlPlane)

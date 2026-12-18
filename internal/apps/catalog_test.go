@@ -41,9 +41,7 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 				t.Errorf("%s: cni app needs a non-empty installScript", app.ID)
 			}
 		case "cri":
-			// containerd is installed by the provisioner's builtin
-			// path; every other CRI app carries its own installScript.
-			if app.ID != "containerd" && strings.TrimSpace(app.InstallScript) == "" {
+			if strings.TrimSpace(app.InstallScript) == "" {
 				t.Errorf("%s: cri app needs a non-empty installScript", app.ID)
 			}
 		case "csi":
