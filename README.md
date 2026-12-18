@@ -40,8 +40,8 @@ HarborMaster is built to flex around your stack: provisioning
 plugins — add a platform or a notification channel without forking
 the core.
 
-**Status:** v1.1.0 is the latest release on the 1.x “Maiden Voyage”
-line (v1.0.0 shipped 2026-12-16, v1.0.1 and v1.1.0 on 2026-12-17) —
+**Status:** v1.0.2 is the latest release on the 1.x "Maiden Voyage"
+line (v1.0.0 shipped 2026-12-16, v1.0.1 and v1.0.2 on 2026-12-17) -
 see [RELEASES.md](RELEASES.md) and the
 [changelog](CHANGELOG.md).
 
@@ -407,7 +407,7 @@ docker run -d --name harbormaster -p 127.0.0.1:8080:8080 \
   -e HARBORMASTER_AUTH_USERNAME=admin \
   -e HARBORMASTER_AUTH_PASSWORD='choose-a-password' \
   -e HARBORMASTER_QUARTERMASTER_KEY="$(openssl rand -hex 32)" \
-  ghcr.io/goharbormaster/harbormaster:1.1.0 \
+  ghcr.io/goharbormaster/harbormaster:1.0.2 \
   serve --data-dir /data
 
 # UI/API: http://127.0.0.1:8080   (health: /healthz)
@@ -420,7 +420,7 @@ Or Helm, inside a cluster (optionally managing that same cluster):
 helm install harbormaster oci://ghcr.io/goharbormaster/charts/harbormaster \
   -n harbormaster --create-namespace \
   --set image.repository=ghcr.io/goharbormaster/harbormaster \
-  --set image.tag=1.1.0 \
+  --set image.tag=1.0.2 \
   --set secrets.authToken="$(openssl rand -hex 24)" \
   --set secrets.quartermasterKey="$(openssl rand -hex 32)" \
   --set ingress.enabled=true \
