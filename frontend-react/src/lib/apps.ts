@@ -44,7 +44,7 @@ export interface CatalogApp {
  */
 export function isProvisioningManagedApp(app: CatalogApp): boolean {
   const type = String(app?.type || "").trim().toLowerCase();
-  if (type === "cni" || type === "lb" || type === "oidc") return true;
+  if (type === "cni" || type === "lb" || type === "oidc" || type === "cri") return true;
   return String(app?.category || "").trim().toLowerCase() === "cni";
 }
 
