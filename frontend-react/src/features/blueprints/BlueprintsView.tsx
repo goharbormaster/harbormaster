@@ -178,16 +178,16 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
                     <Eye className="mr-1 h-3.5 w-3.5" />
                     {t("blueprints.view")}
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => exportYaml(bp)}>
-                    <Download className="mr-1 h-3.5 w-3.5" />
-                    {t("blueprints.export")}
-                  </Button>
                   {canWrite && !bp.builtIn ? (
                     <Button size="sm" variant="outline" onClick={() => startEdit(bp)}>
                       <Pencil className="mr-1 h-3.5 w-3.5" />
                       {t("blueprints.edit")}
                     </Button>
                   ) : null}
+                  <Button size="sm" variant="outline" onClick={() => exportYaml(bp)}>
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    {t("blueprints.export")}
+                  </Button>
                   {canWrite && !bp.builtIn ? (
                     <Button
                       size="sm"
