@@ -66,6 +66,8 @@ func sortJobRecords(list []model.JobRecord, f model.JobFilter) {
 		switch f.Sort {
 		case "cluster":
 			return cmpStr(a.Cluster, b.Cluster)
+		case "domain":
+			return cmpStr(a.Domain, b.Domain)
 		case "user":
 			if c := cmpStr(a.User, b.User); c != 0 {
 				return c
@@ -180,12 +182,15 @@ func (s *JSONJobStore) scheduleFlushLocked() {
 	})
 }
 
-// jobMatches applies a JobFilter: Cluster/User are case-insensitive
-// substring matches (User also matches Subject), State is exact, and
-// Subjects/Groups (when set) restrict visibility to own jobs or jobs
-// whose runner shared a group with the caller.
+// jobMatches applies a JobFilter: Cluster/Domain/User are
+// case-insensitive substring matches (User also matches Subject), State is
+// exact, and Subjects/Groups (when set) restrict visibility to own jobs or
+// jobs whose runner shared a group with the caller.
 func jobMatches(rec model.JobRecord, f model.JobFilter) bool {
 	if f.Cluster != "" && !strings.Contains(strings.ToLower(rec.Cluster), strings.ToLower(f.Cluster)) {
+		return false
+	}
+	if f.Domain != "" && !strings.Contains(strings.ToLower(rec.Domain), strings.ToLower(f.Domain)) {
 		return false
 	}
 	if f.User != "" && !strings.Contains(strings.ToLower(rec.User), strings.ToLower(f.User)) &&

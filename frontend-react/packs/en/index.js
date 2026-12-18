@@ -514,6 +514,8 @@ export const STRINGS = {
   "jobs.cancelled": "Cancelled",
   "jobs.close": "Close",
   "jobs.cluster": "Cluster",
+  "jobs.domain": "Domain",
+  "common.filter.by.domain": "Filter by domain...",
   "jobs.copied": "Copied",
   "jobs.copy.logs": "Copy logs",
   "jobs.disabled": "Disabled",
