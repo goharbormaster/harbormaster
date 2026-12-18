@@ -13,12 +13,12 @@ import { AppFieldInput } from "@/features/clusters/AppFieldInputs";
 import { YamlEditor } from "@/features/inspector/YamlEditor";
 
 /**
- * Shared CNI/CRI provisioning pickers used by the create-cluster
- * form and the cluster Settings tab. Both the network plugin and
- * the container runtime are catalog apps (type "cni" / "cri")
- * selected at provisioning time; CRI apps may declare fields
- * (rendered below the picker) whose values persist as criFields
- * on the cluster provision config.
+ * Shared CNI/CRI/CSI provisioning pickers used by the create-cluster
+ * form and the cluster Settings tab. The network plugin, container
+ * runtime and storage driver are catalog apps (type "cni" / "cri" /
+ * "csi") selected at provisioning time; CRI/CSI apps may declare
+ * fields (rendered below the picker) whose values persist as
+ * criFields / csiFields on the cluster provision config.
  */
 
 export function appsOfType(
@@ -191,6 +191,7 @@ export function ClusterCsiField({
     const id = v === CSI_NONE ? "" : v;
     const app = csiApps.find((a) => a.id === id);
     onChange(id, criFieldDefaults(app));
+    // Seed the values editor with the driver's default values.
     onValuesChange(app?.defaultValues ?? "");
   };
   return (

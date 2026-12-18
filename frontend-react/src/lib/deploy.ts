@@ -189,6 +189,12 @@ export interface DefaultsProvision {
   cri?: string;
   criFields?: Record<string, string>;
   CRIFields?: Record<string, string>;
+  CSI?: string;
+  csi?: string;
+  csiFields?: Record<string, string>;
+  CSIFields?: Record<string, string>;
+  CSIValues?: string;
+  csiValues?: string;
   KubernetesVersion?: string;
   ControlVIP?: string;
   PodCIDR?: string;
@@ -279,6 +285,9 @@ export interface CreateClusterForm {
   cniManifest: string;
   cri: string;
   criFields: Record<string, string>;
+  csi: string;
+  csiFields: Record<string, string>;
+  csiValues: string;
   sshUser: string;
   sshPassword: string;
   sshKey: string;
@@ -495,6 +504,11 @@ export function buildCreateClusterPayload(
     ...(form.criFields && Object.keys(form.criFields).length
       ? { criFields: { ...form.criFields } }
       : {}),
+    CSI: form.csi || "",
+    ...(form.csiFields && Object.keys(form.csiFields).length
+      ? { csiFields: { ...form.csiFields } }
+      : {}),
+    CSIValues: form.csiValues,
     KubernetesVersion: form.k8sVersion || "v1.35",
     SSHConfig: {
       ...(prevProvision.SSHConfig || {}),
@@ -556,6 +570,9 @@ export function formFromDefaults(data: DefaultsResponse | undefined): Partial<Cr
     cniManifest: prov.CNIManifest || "",
     cri: prov.CRI || prov.cri || "containerd",
     criFields: { ...(prov.criFields ?? prov.CRIFields ?? {}) },
+    csi: prov.CSI || prov.csi || "",
+    csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
+    csiValues: prov.CSIValues || prov.csiValues || "",
     controlVIP: prov.ControlVIP || "",
     podCIDR: prov.PodCIDR || "10.244.0.0/16",
     sshUser: prov.SSHConfig?.SSHUser || "",
@@ -613,6 +630,9 @@ export function emptyForm(): CreateClusterForm {
     cniManifest: "",
     cri: "containerd",
     criFields: {},
+    csi: "",
+    csiFields: {},
+    csiValues: "",
     sshUser: "",
     sshPassword: "",
     sshKey: "",

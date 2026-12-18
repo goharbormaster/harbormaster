@@ -342,6 +342,8 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 			{"cni", w.CNI, l.CNI},
 			{"cniManifest", w.CNIManifest, l.CNIManifest},
 			{"cri", w.CRI, l.CRI},
+			{"csi", w.CSI, l.CSI},
+			{"csiValues", w.CSIValues, l.CSIValues},
 			{"controlVIP", w.ControlVIP, l.ControlVIP},
 			{"podCIDR", w.PodCIDR, l.PodCIDR},
 			{"netInterface", w.NetInterface, l.NetInterface},
@@ -353,6 +355,9 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 		}
 		if mapDiffers(w.CRIFields, l.CRIFields) {
 			updates = append(updates, "provision.criFields differ")
+		}
+		if mapDiffers(w.CSIFields, l.CSIFields) {
+			updates = append(updates, "provision.csiFields differ")
 		}
 	}
 	if want.NodeAutoscaler != nil && live.NodeAutoscaler != nil {

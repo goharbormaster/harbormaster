@@ -16,6 +16,8 @@ func criSocketFor(criID string) string {
 	switch strings.ToLower(strings.TrimSpace(criID)) {
 	case "crio":
 		return "unix:///var/run/crio/crio.sock"
+	case "cri-dockerd":
+		return "unix:///var/run/cri-dockerd.sock"
 	default:
 		return ""
 	}
@@ -30,15 +32,15 @@ func criSocketFlag(cfg model.ClusterProvisionConfig) string {
 	return ""
 }
 
-// renderCRIFields substitutes {{.Fields.<key>}} placeholders with
-// the declared field defaults overlaid by the cluster's configured
-// values (empty configured values keep the default).
-func renderCRIFields(script string, fields []apps.AppFieldSchema, cfg model.ClusterProvisionConfig) string {
+// renderAppFields substitutes {{.Fields.<key>}} placeholders with
+// the declared field defaults overlaid by the configured values
+// (empty configured values keep the default).
+func renderAppFields(script string, fields []apps.AppFieldSchema, configured map[string]string) string {
 	values := make(map[string]string, len(fields))
 	for _, f := range fields {
 		values[f.Key] = f.Default
 	}
-	for k, v := range cfg.CRIFields {
+	for k, v := range configured {
 		if _, declared := values[k]; declared && strings.TrimSpace(v) != "" {
 			values[k] = v
 		}
@@ -69,7 +71,7 @@ func resolveCRI(cfg model.ClusterProvisionConfig, appsDir string) (script, runti
 	if strings.TrimSpace(script) == "" {
 		return "", "", fmt.Errorf("CRI %q at %q has empty installScript (only %s uses the builtin installer)", app.ID, app.ArchivePath, model.DefaultCRI)
 	}
-	script = renderCRIFields(script, app.Fields, cfg)
+	script = renderAppFields(script, app.Fields, cfg.CRIFields)
 	service := id + ".service"
 	slog.Info("using catalog container runtime", "cri", id, "app", app.ID, "service", service)
 	return script, service, nil

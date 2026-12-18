@@ -31,7 +31,7 @@ import type { CatalogApp } from "@/lib/apps";
 import type { DrydockInfo } from "@/lib/deploy";
 import { SchemaField } from "@/features/clusters/SchemaField";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
-import { ClusterCniField, ClusterCriField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { usePermission, PERMS } from "@/lib/perms";
 
@@ -44,6 +44,9 @@ interface SettingsForm {
   cniManifest: string;
   cri: string;
   criFields: Record<string, string>;
+  csi: string;
+  csiFields: Record<string, string>;
+  csiValues: string;
   controlVIP: string;
   podCIDR: string;
   netInterface: string;
@@ -84,6 +87,9 @@ export function ClusterSettingsTab({
     cniManifest: "",
     cri: "containerd",
     criFields: {},
+    csi: "",
+    csiFields: {},
+    csiValues: "",
     controlVIP: "",
     podCIDR: "",
     netInterface: "ens33",
@@ -154,6 +160,9 @@ export function ClusterSettingsTab({
       cniManifest: prov.CNIManifest || "",
       cri: prov.CRI || prov.cri || "containerd",
       criFields: { ...(prov.criFields ?? prov.CRIFields ?? {}) },
+      csi: prov.CSI || prov.csi || "",
+      csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
+      csiValues: prov.CSIValues || prov.csiValues || "",
       controlVIP: prov.ControlVIP || "",
       podCIDR: prov.PodCIDR || "",
       netInterface: prov.NetInterface || "ens33",
@@ -227,6 +236,9 @@ export function ClusterSettingsTab({
         cniManifest: form.cniManifest.trim(),
         cri: form.cri,
         criFields: { ...form.criFields },
+        csi: form.csi,
+        csiFields: { ...form.csiFields },
+        csiValues: form.csiValues,
         controlVIP: form.controlVIP.trim(),
         podCIDR: form.podCIDR.trim(),
         netInterface: form.netInterface.trim(),
@@ -287,7 +299,7 @@ export function ClusterSettingsTab({
     if (form.applyNow) {
       setConfirm({
         title: "Apply New Cluster Settings",
-        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}) and re-bootstrap cluster "${refLabel}" now? Existing workloads will be reset.`,
+        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${refLabel}" now? Existing workloads will be reset.`,
         confirmText: "Apply & Re-deploy",
         variant: "warn",
         onConfirm: async () => {
@@ -412,6 +424,15 @@ export function ClusterSettingsTab({
             fields={form.criFields}
             onChange={(cri, criFields) => setForm((prev) => ({ ...prev, cri, criFields }))}
             onFieldsChange={(criFields) => set("criFields", criFields)}
+          />
+          <ClusterCsiField
+            apps={appsQuery.data}
+            value={form.csi}
+            fields={form.csiFields}
+            values={form.csiValues}
+            onChange={(csi, csiFields) => setForm((prev) => ({ ...prev, csi, csiFields }))}
+            onFieldsChange={(csiFields) => set("csiFields", csiFields)}
+            onValuesChange={(csiValues) => set("csiValues", csiValues)}
           />
         </div>
         {form.cni === "custom" ? (
