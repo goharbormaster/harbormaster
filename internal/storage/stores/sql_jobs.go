@@ -80,6 +80,16 @@ func (s *SQLJobStore) whereClause(filter model.JobFilter) (string, []any) {
 		args = append(args, "%"+escapeLike(filter.Cluster)+"%")
 		conds = append(conds, fmt.Sprintf("cluster LIKE %s %s", ph, escapeClause))
 	}
+	if filter.Domain != "" {
+		ph := next()
+		args = append(args, "%"+escapeLike(filter.Domain)+"%")
+		// Domain lives in the JSON payload (no dedicated column).
+		expr := "payload->>'domain'"
+		if s.isMySQL() {
+			expr = "JSON_UNQUOTE(JSON_EXTRACT(payload, '$.domain'))"
+		}
+		conds = append(conds, fmt.Sprintf("%s LIKE %s %s", expr, ph, escapeClause))
+	}
 	if filter.User != "" {
 		like := "%" + escapeLike(filter.User) + "%"
 		phUser := next()
@@ -143,6 +153,13 @@ func (s *SQLJobStore) List(parentCtx context.Context, filter model.JobFilter, li
 	switch filter.Sort {
 	case "cluster":
 		orderCol = "cluster"
+	case "domain":
+		// Domain lives in the JSON payload (no dedicated column).
+		if s.isMySQL() {
+			orderCol = "JSON_UNQUOTE(JSON_EXTRACT(payload, '$.domain'))"
+		} else {
+			orderCol = "payload->>'domain'"
+		}
 	case "user":
 		orderCol = "username"
 	case "action":

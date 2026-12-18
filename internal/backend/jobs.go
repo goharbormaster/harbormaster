@@ -21,12 +21,22 @@ import (
 // record hook (see jobs.Manager.SetRecordHook), and listed here with
 // server-side pagination/filtering for the Jobs view:
 //
-//	GET /api/jobs?limit=25&offset=0&cluster=&user=&state=&from=&to=
+//	GET /api/jobs?limit=25&offset=0&cluster=&domain=&user=&state=&from=&to=
 //	  -> {jobs: [...], total: N, limit, offset}
 //
 // Retention (settings storage.jobsRetentionDays / env
 // HARBORMASTER_JOBS_RETENTION_DAYS, 0 = unlimited) prunes old records at
 // startup, on settings save, and opportunistically after writes.
+
+func jobDomain(rec model.ClusterRecord) string {
+	if d := strings.TrimSpace(rec.Domain); d != "" {
+		return d
+	}
+	if d := strings.TrimSpace(rec.Config.ClusterDomain); d != "" {
+		return d
+	}
+	return "default"
+}
 
 func (s *Server) recordJob(rec model.JobRecord) {
 	if s.jobStore == nil {
@@ -34,6 +44,19 @@ func (s *Server) recordJob(rec model.JobRecord) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Snapshot the cluster's domain so the Jobs view can label and
+	// filter by it (best effort; legacy records may lack it).
+	if rec.Domain == "" && s.storeBackend != nil && s.storeBackend.Clusters != nil {
+		if rec.ClusterID != "" {
+			if cl, err := s.storeBackend.Clusters.Get(ctx, rec.ClusterID); err == nil {
+				rec.Domain = jobDomain(cl)
+			}
+		} else if rec.Cluster != "" {
+			if list, err := s.storeBackend.Clusters.GetByName(ctx, rec.Cluster); err == nil && len(list) > 0 {
+				rec.Domain = jobDomain(list[0])
+			}
+		}
+	}
 	if err := s.jobStore.Upsert(ctx, rec); err != nil {
 		slog.Warn("persist job history record failed", "job", rec.ID, "cluster", rec.Cluster, "error", err)
 		// Still drop dedup state at terminal states, or failed
@@ -286,6 +309,7 @@ func (s *Server) parseJobListFilter(r *http.Request) (model.JobFilter, int, int,
 	}
 	filter := model.JobFilter{
 		Cluster: strings.TrimSpace(q.Get("cluster")),
+		Domain:  strings.TrimSpace(q.Get("domain")),
 		User:    strings.TrimSpace(q.Get("user")),
 		State:   strings.TrimSpace(q.Get("state")),
 		Sort:    strings.TrimSpace(q.Get("sort")),
@@ -332,7 +356,7 @@ func (s *Server) parseJobListFilter(r *http.Request) (model.JobFilter, int, int,
 	filter.From = fromDate
 	filter.To = toDate
 	switch filter.Sort {
-	case "", "startedAt", "cluster", "user", "action", "state":
+	case "", "startedAt", "cluster", "domain", "user", "action", "state":
 	default:
 		return filter, limit, offset, "invalid sort field"
 	}
@@ -403,13 +427,13 @@ func (s *Server) handleExportJobs(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", "attachment; filename=harbormaster-jobs-export.csv")
 		cw := csv.NewWriter(w)
-		_ = cw.Write([]string{"id", "cluster", "clusterId", "user", "subject", "provider", "action", "appId", "appName", "state", "startedAt", "finishedAt", "error", "groups"})
+		_ = cw.Write([]string{"id", "cluster", "clusterId", "domain", "user", "subject", "provider", "action", "appId", "appName", "state", "startedAt", "finishedAt", "error", "groups"})
 		for _, j := range all {
 			finished := ""
 			if j.FinishedAt != nil {
 				finished = j.FinishedAt.Format(time.RFC3339)
 			}
-			_ = cw.Write([]string{j.ID, j.Cluster, j.ClusterID, j.User, j.Subject, j.Provider, j.Action, j.AppID, j.AppName, j.State, j.StartedAt.Format(time.RFC3339), finished, j.Error, strings.Join(j.Groups, ";")})
+			_ = cw.Write([]string{j.ID, j.Cluster, j.ClusterID, j.Domain, j.User, j.Subject, j.Provider, j.Action, j.AppID, j.AppName, j.State, j.StartedAt.Format(time.RFC3339), finished, j.Error, strings.Join(j.Groups, ";")})
 		}
 		cw.Flush()
 		return

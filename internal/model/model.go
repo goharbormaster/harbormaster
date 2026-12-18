@@ -604,19 +604,23 @@ type APIToken struct {
 // terminal transition (completed/failed/cancelled). The Jobs view and
 // GET /api/jobs read these; retention pruning (settings) bounds growth.
 type JobRecord struct {
-	ID        string   `json:"id"`
-	Cluster   string   `json:"cluster"`
-	ClusterID string   `json:"clusterId,omitempty"` // cluster primary key at job start ("" on legacy records)
-	User      string   `json:"user,omitempty"`      // username ("" when auth disabled/unknown)
-	Subject   string   `json:"subject,omitempty"`
-	Provider  string   `json:"provider,omitempty"` // local/managed/oidc/ldap/token
-	Groups    []string `json:"groups,omitempty"`   // runner's groups at start (visibility scoping)
-	Action    string   `json:"action"`
-	AppID     string   `json:"appId,omitempty"`
-	AppName   string   `json:"appName,omitempty"`
-	State     string   `json:"state"` // running|completed|failed|cancelled
-	Error     string   `json:"error,omitempty"`
-	Progress  int      `json:"progress"`
+	ID        string `json:"id"`
+	Cluster   string `json:"cluster"`
+	ClusterID string `json:"clusterId,omitempty"` // cluster primary key at job start ("" on legacy records)
+	// Domain is the cluster's managed domain at job start ("" when the
+	// cluster has none or on legacy records) - filters and labels the
+	// Jobs view.
+	Domain   string   `json:"domain,omitempty"`
+	User     string   `json:"user,omitempty"` // username ("" when auth disabled/unknown)
+	Subject  string   `json:"subject,omitempty"`
+	Provider string   `json:"provider,omitempty"` // local/managed/oidc/ldap/token
+	Groups   []string `json:"groups,omitempty"`   // runner's groups at start (visibility scoping)
+	Action   string   `json:"action"`
+	AppID    string   `json:"appId,omitempty"`
+	AppName  string   `json:"appName,omitempty"`
+	State    string   `json:"state"` // running|completed|failed|cancelled
+	Error    string   `json:"error,omitempty"`
+	Progress int      `json:"progress"`
 	// Logs holds the tail of the job's log buffer, persisted when the
 	// job reaches a terminal state (running records carry none; the
 	// detail endpoint merges live logs for running jobs).
@@ -625,7 +629,7 @@ type JobRecord struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
-// JobFilter narrows job-history listings. Cluster/User are
+// JobFilter narrows job-history listings. Cluster/Domain/User are
 // case-insensitive substring matches (User also matches Subject);
 // State is exact ("" = any). Subjects/Groups implement
 // group-based visibility scoping: when either is set, a record
@@ -634,6 +638,7 @@ type JobRecord struct {
 // callers and internal queries).
 type JobFilter struct {
 	Cluster string `json:"cluster,omitempty"`
+	Domain  string `json:"domain,omitempty"`
 	User    string `json:"user,omitempty"`
 	State   string `json:"state,omitempty"`
 	// From/To bound StartedAt as a half-open interval [From, To);
