@@ -48,12 +48,13 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 			}
 		case "csi":
 			// Storage drivers install through the app manager at
-			// provisioning time; entries carrying a chart need both
-			// Helm coordinates.
-			if app.HelmRepoURL != "" || app.HelmChart != "" {
-				if app.HelmRepoURL == "" || app.HelmChart == "" {
-					t.Errorf("%s: csi helm app needs both helmRepoURL and helmChart (got repo=%q chart=%q)", app.ID, app.HelmRepoURL, app.HelmChart)
-				}
+			// provisioning time: either a Helm chart or a builtin
+			// installScript (run server-side with KUBECONFIG set).
+			if app.HelmRepoURL == "" && strings.TrimSpace(app.InstallScript) == "" {
+				t.Errorf("%s: csi app needs a Helm chart or an installScript", app.ID)
+			}
+			if (app.HelmRepoURL == "") != (app.HelmChart == "") {
+				t.Errorf("%s: csi helm app needs both helmRepoURL and helmChart (got repo=%q chart=%q)", app.ID, app.HelmRepoURL, app.HelmChart)
 			}
 		case "oidc":
 			if len(app.Fields) == 0 {

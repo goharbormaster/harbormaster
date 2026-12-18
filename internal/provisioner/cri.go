@@ -16,6 +16,8 @@ func criSocketFor(criID string) string {
 	switch strings.ToLower(strings.TrimSpace(criID)) {
 	case "crio":
 		return "unix:///var/run/crio/crio.sock"
+	case "cri-dockerd":
+		return "unix:///var/run/cri-dockerd.sock"
 	default:
 		return ""
 	}
