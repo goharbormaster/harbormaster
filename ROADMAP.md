@@ -47,8 +47,8 @@ platform coverage is the next step.
 
 | Target | Headline change | Also bundled |
 |---|---|---|
-| Q1 2027 | Quartermaster coverage: every remaining secret as a credential reference | Signed plugin index |
-| Q2 2027 | GPU node pools + K3s edge mode | HarborMaster-as-Code wider surface |
+| Q1 2027 | Quartermaster coverage: every remaining secret as a credential reference | Signed plugin index, SBOM & provenance |
+| Q2 2027 | GPU node pools + K3s edge mode | HarborMaster-as-Code wider surface, GitOps hand-off, blueprint gallery |
 | **Q3 2027 (major)** | **Velero scheduling + restore wizard** | Cost & quota views |
 | Q4 2027 | Policy pack + observability bundle | Admission-violation visibility, inspection reports |
 | **Q1 2028 (major)** | **Managed-cloud drydocks (EKS/AKS/GKE)** | Terraform/OpenTofu adapter drydock |
@@ -85,6 +85,9 @@ platform coverage is the next step.
   index/checksums (`index/plugins.json`), on top of the shipped
   by-name installs, so `drydock install <name>` can verify what it
   downloads end-to-end.
+- **SBOM & provenance** for release artifacts (core binaries, image,
+  Helm chart and plugin index entries) so operators can audit what a
+  tag actually contains.
 
 ### v1.3.0 (Q2 2027)
 
@@ -99,6 +102,12 @@ platform coverage is the next step.
   export-import with lockout safety rails, bare-metal host records
   (credentials by env ref only), opt-in prune, and per-cluster
   apply locking via the job manager.
+- **GitOps hand-off**: export a cluster's app set (and a blueprint's) as
+  Argo CD / Flux manifests, so HarborMaster owns the fleet spec while a
+  dedicated delivery engine runs the loop.
+- **Blueprint gallery**: shareable starter blueprints in the website
+  repository, installable by URL or file - an open, file-based catalog
+  instead of a proprietary app store.
 
 ## v2.0.0 (Q3 2027) — Backup & restore
 
@@ -181,3 +190,6 @@ platform coverage is the next step.
 - **HarborMaster-as-Code Terraform provider**.
 - **Desktop companion** (Tauri shell reusing the web UI) — the web
   UI stays canonical.
+- **Terminal UI (TUI) companion** for the CLI, shipped from its own
+  `harbormaster-tui` repository, for quick fleet checks over SSH without a
+  browser.
