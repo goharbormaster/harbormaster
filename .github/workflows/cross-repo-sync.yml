@@ -30,9 +30,9 @@ on:
           - drydock-libvirt
           - drydock-openstack
           - drydock-ec2
-          - barrelmen-telegram
+          - barrelman-telegram
           - barrelman-email
-          - barrelmen-webhook
+          - barrelman-webhook
           - drydock-template
           - barrelmen-template
       dry_run:
@@ -144,7 +144,7 @@ jobs:
             checkout_dir: drydock
             ext: hdp
             asset_prefix: harbormaster-ec2
-          - repo: barrelmen-telegram
+          - repo: barrelman-telegram
             kind: barrelman
             kind_cap: Barrelman
             label: Telegram barrelman
@@ -160,7 +160,7 @@ jobs:
             checkout_dir: barrelman
             ext: hbp
             asset_prefix: barrelman-email
-          - repo: barrelmen-webhook
+          - repo: barrelman-webhook
             kind: barrelman
             kind_cap: Barrelman
             label: Webhook barrelman

@@ -232,7 +232,7 @@ harbormaster drydock install proxmox
 harbormaster drydock list
 
 # Barrelman by repo slug, or by bare name via the plugin index:
-harbormaster barrelman install goharbormaster/barrelmen-telegram
+harbormaster barrelman install goharbormaster/barrelman-telegram
 harbormaster barrelman install email
 harbormaster barrelman list
 ```

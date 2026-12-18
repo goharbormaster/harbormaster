@@ -17,7 +17,7 @@ func TestResolvePluginSpecViaIndex(t *testing.T) {
 			"version": 1,
 			"plugins": [
 				{"name": "vmware-workstation", "kind": "drydock", "repo": "goharbormaster/drydock-vmware-workstation", "latest": "v1.2.3"},
-				{"name": "telegram", "kind": "barrelman", "repo": "goharbormaster/barrelmen-telegram", "latest": "v1.0.1"},
+				{"name": "telegram", "kind": "barrelman", "repo": "goharbormaster/barrelman-telegram", "latest": "v1.0.1"},
 				{"name": "mock", "kind": "drydock", "repo": "goharbormaster/drydock-mock"}
 			]
 		}`))
@@ -44,7 +44,7 @@ func TestResolvePluginSpecViaIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "goharbormaster/barrelmen-telegram@v9.9.9" {
+	if got != "goharbormaster/barrelman-telegram@v9.9.9" {
 		t.Errorf("resolved = %q", got)
 	}
 
