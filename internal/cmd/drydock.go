@@ -512,7 +512,7 @@ func selectReleaseAsset(assets []githubAsset, repo, goos, goarch string) (github
 }
 
 // pluginShortNames returns the plugin short name when repo carries a
-// known plugin prefix (drydock-ec2 -> ec2, barrelmen-webhook -> webhook).
+// known plugin prefix (drydock-ec2 -> ec2, barrelman-webhook -> webhook).
 func pluginShortNames(repo string) []string {
 	for _, prefix := range []string{"drydock-", "barrelmen-", "barrelman-"} {
 		if short, ok := strings.CutPrefix(repo, prefix); ok && short != "" {
