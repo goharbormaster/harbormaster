@@ -62,5 +62,8 @@ __pycache__/
 .vscode/
 *.swp
 
-# Local test certificates for TLS runs (never commit)
+# Staged GitHub wiki content (published to <repo>.wiki.git, not the main repo)
+/wiki/
+
+# Local TLS test certificates (generated, never commit)
 /.certs/
