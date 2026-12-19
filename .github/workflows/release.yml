@@ -96,6 +96,10 @@ jobs:
           # Drop the "# HarborMaster x.y.z" heading and the
           # "**Release date:**" line (the release title carries both).
           grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
+          # Relative doc images (../assets/screenshots/x.png) break in a
+          # release body, which has no repository context: point them at
+          # the raw files of the tagged commit instead.
+          sed -i -E "s#\]\(\.\./assets/#](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/assets/#g" release-notes.md
           # Release candidates get a banner on top of the notes.
           if [[ "$version" == *-* ]]; then
             { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
