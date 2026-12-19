@@ -195,7 +195,9 @@ sudo systemctl daemon-reload && sudo systemctl enable --now harbormaster
 ```
 
 Unit binds `127.0.0.1:8080` — put a TLS reverse proxy in front beyond
-loopback. Logs: `journalctl -u harbormaster`. Health:
+loopback, or serve HTTPS directly with `--tls-cert`/`--tls-key` (Settings →
+Server & Logging shows and imports the certificate). Logs:
+`journalctl -u harbormaster`. Health:
 `curl -fs http://127.0.0.1:8080/healthz`.
 
 **Upgrade:** replace binary and plugins (and `apps/` catalog under the

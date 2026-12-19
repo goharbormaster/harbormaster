@@ -73,6 +73,13 @@ type Server struct {
 	// barrelman alerts (the record hook also fires mid-job, e.g.
 	// SetAppInfo); entries are dropped at the terminal state.
 	startedJobs sync.Map
+	// tlsStop/tlsWG own the certificate-expiry alert loop; tlsStopOnce
+	// guards closing it; tlsMu guards tlsAlerted (last alert per severity).
+	tlsStop     chan struct{}
+	tlsStopOnce sync.Once
+	tlsWG       sync.WaitGroup
+	tlsMu       sync.Mutex
+	tlsAlerted  map[string]time.Time
 	// loginThrottle rate-limits failed sign-ins (see auth.go).
 	loginThrottle *loginThrottle
 }
@@ -318,10 +325,18 @@ func NewServer(cfg config.Config) (*Server, error) {
 	if !authSvc.Enabled() {
 		slog.Warn("authentication is DISABLED (set HARBORMASTER_TOKEN or HARBORMASTER_AUTH_USERNAME/HARBORMASTER_AUTH_PASSWORD to enable)")
 	}
+	srv.tlsStop = make(chan struct{})
+	srv.tlsAlerted = make(map[string]time.Time)
+	srv.tlsWG.Add(1)
+	go srv.tlsCertExpiryLoop()
 	return srv, nil
 }
 
 func (s *Server) Close() error {
+	if s.tlsStop != nil {
+		s.tlsStopOnce.Do(func() { close(s.tlsStop) })
+		s.tlsWG.Wait()
+	}
 	var errs []error
 	if s.tokenStore != nil {
 		errs = append(errs, s.tokenStore.Close())

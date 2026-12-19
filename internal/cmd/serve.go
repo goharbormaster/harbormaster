@@ -2,13 +2,16 @@ package cmd
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,7 +24,9 @@ func RunServe(args []string) error {
 	cfg := config.FromEnv()
 
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "HTTP listen address (e.g. :8080)")
+	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "Listen address (default :8080, or :8443 when TLS is configured)")
+	fs.StringVar(&cfg.TLSCertFile, "tls-cert", cfg.TLSCertFile, "TLS certificate file (PEM). With --tls-key the server speaks HTTPS; unset serves plain HTTP (env HARBORMASTER_TLS_CERT_FILE)")
+	fs.StringVar(&cfg.TLSKeyFile, "tls-key", cfg.TLSKeyFile, "TLS private key file (PEM), paired with --tls-cert (env HARBORMASTER_TLS_KEY_FILE)")
 	fs.StringVar(&cfg.StoreDSN, "store", cfg.StoreDSN, "Entity store DSN for all stores (settings, clusters, users, groups, domains, jobs, tokens, bare-metal hosts): file path, postgres://..., or mysql://...")
 	fs.StringVar(&cfg.RedisURL, "redis-url", cfg.RedisURL, "Optional Redis/Valkey URL for login sessions (redis:// or rediss://; env HARBORMASTER_REDIS_URL). Default: sessions use the entity store")
 	fs.StringVar(&cfg.RedisKeyPrefix, "redis-key-prefix", cfg.RedisKeyPrefix, "Key prefix for session keys in Redis (env HARBORMASTER_REDIS_KEY_PREFIX)")
@@ -50,11 +55,12 @@ func RunServe(args []string) error {
 	}
 	cfg.Normalize()
 
-	// Persisted settings (managed via the Settings UI) override
-	// env/flag values for the sections they specify. They live on
-	// the selected store backend (settings.OpenStore): the
-	// settings.json file for JSON DSNs, the hm_settings table for
-	// SQL DSNs — the startup DSN (env/flag) locates them.
+	// Persisted settings (managed via the Settings UI) are applied on top
+	// of env values, then explicit command-line flags are re-applied on
+	// top of that (flags win). They live on the selected store backend
+	// (settings.OpenStore): the settings.json file for JSON DSNs, the
+	// hm_settings table for SQL DSNs — the startup DSN (env/flag)
+	// locates them.
 	loadedSettings := false
 	settingsStore, err := settings.OpenStore(cfg.StoreDSN, settings.Path(cfg.DataDir))
 	if err != nil {
@@ -75,9 +81,23 @@ func RunServe(args []string) error {
 		loadedSettings = true
 	}
 
+	// Explicit command-line flags win over persisted settings: re-apply
+	// them on the config the settings produced. The first parse located
+	// the settings; the file still supplies everything the flags don't set.
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg.Normalize()
+
 	if err := validateServeAuth(cfg); err != nil {
 		return err
 	}
+	if err := validateTLS(cfg); err != nil {
+		return err
+	}
+	// TLS serves on 8443 by default: an address still on the plain-HTTP
+	// port 8080 is moved over.
+	cfg.Addr = tlsAddr(cfg.Addr, strings.TrimSpace(cfg.TLSCertFile) != "")
 
 	initLogger(cfg.LogLevel)
 	if loadedSettings {
@@ -110,6 +130,7 @@ func RunServe(args []string) error {
 		Handler:           webSrv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 
 	// /api/shutdown drains in-flight requests instead of exiting abruptly.
@@ -125,15 +146,26 @@ func RunServe(args []string) error {
 	defer stop()
 
 	errCh := make(chan error, 1)
+	scheme := "http"
+	if strings.TrimSpace(cfg.TLSCertFile) != "" {
+		scheme = "https"
+	}
 	go func() {
 		slog.Info("starting HarborMaster server",
 			"version", Version,
 			"addr", cfg.Addr,
+			"scheme", scheme,
 			"store", maskDSN(cfg.StoreDSN),
 			"dataDir", cfg.DataDir,
 			"authEnabled", cfg.AuthEnabled(),
 		)
-		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		var err error
+		if scheme == "https" {
+			err = httpSrv.ListenAndServeTLS(cfg.TLSCertFile, cfg.TLSKeyFile)
+		} else {
+			err = httpSrv.ListenAndServe()
+		}
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
 		close(errCh)
@@ -148,6 +180,43 @@ func RunServe(args []string) error {
 		defer cancel()
 		return httpSrv.Shutdown(shutdownCtx)
 	}
+}
+
+// tlsAddr adjusts the listen address when TLS is on: the plain-HTTP
+// default port 8080 becomes the TLS default (8443; any other port is kept
+// as chosen).
+func tlsAddr(addr string, tlsEnabled bool) string {
+	if !tlsEnabled {
+		return addr
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port != "8080" {
+		return addr
+	}
+	_, tlsPort, err := net.SplitHostPort(config.DefaultTLSAddr)
+	if err != nil {
+		tlsPort = "8443"
+	}
+	return net.JoinHostPort(host, tlsPort)
+}
+
+// validateTLS enforces the all-or-nothing TLS pair: both files set means
+// HTTPS, neither means plain HTTP (the default), one alone is an error.
+func validateTLS(cfg config.Config) error {
+	cert := strings.TrimSpace(cfg.TLSCertFile)
+	key := strings.TrimSpace(cfg.TLSKeyFile)
+	if (cert == "") != (key == "") {
+		return fmt.Errorf("TLS needs both a certificate and a key: set --tls-cert and --tls-key (or HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE)")
+	}
+	if cert == "" {
+		return nil
+	}
+	for _, f := range []string{cert, key} {
+		if _, err := os.Stat(f); err != nil {
+			return fmt.Errorf("TLS file %q is not readable: %w", f, err)
+		}
+	}
+	return nil
 }
 
 // validateServeAuth enforces the unauthenticated-server rule: an unauthenticated server

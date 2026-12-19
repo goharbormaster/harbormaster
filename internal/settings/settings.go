@@ -42,6 +42,14 @@ const RedactedSecret = "********"
 type ServerSettings struct {
 	Addr     string `json:"addr"`
 	LogLevel string `json:"logLevel"`
+	// TLSCertFile/TLSKeyFile enable HTTPS when both are set (PEM
+	// paths). Applied at startup - changing them requires a restart.
+	TLSCertFile string `json:"tlsCertFile,omitempty"`
+	TLSKeyFile  string `json:"tlsKeyFile,omitempty"`
+	// TLSCertWarnDays/TLSCertCriticalDays tune the barrelman expiry
+	// alerts (warning/critical). 0 = defaults (30/14).
+	TLSCertWarnDays     int `json:"tlsCertWarnDays,omitempty"`
+	TLSCertCriticalDays int `json:"tlsCertCriticalDays,omitempty"`
 }
 
 type StorageSettings struct {
@@ -300,6 +308,8 @@ func FromConfig(cfg config.Config) Settings {
 	st := Default()
 	st.Server.Addr = cfg.Addr
 	st.Server.LogLevel = cfg.LogLevel
+	st.Server.TLSCertFile = cfg.TLSCertFile
+	st.Server.TLSKeyFile = cfg.TLSKeyFile
 	st.Storage.StoreDSN = cfg.StoreDSN
 	st.Sessions.TTLMinutes = int(cfg.SessionTTL.Minutes())
 	st.Sessions.RedisURL = cfg.RedisURL
@@ -595,6 +605,14 @@ func (s *Settings) MergeSecretFrom(existing Settings) {
 func (s Settings) ApplyServerStorage(cfg *config.Config) {
 	if strings.TrimSpace(s.Server.Addr) != "" {
 		cfg.Addr = s.Server.Addr
+	}
+	// TLS paths: settings can enable/override, but an empty stored value
+	// must not clear a --tls-cert/--tls-key (or env) configuration.
+	if s.Server.TLSCertFile != "" {
+		cfg.TLSCertFile = s.Server.TLSCertFile
+	}
+	if s.Server.TLSKeyFile != "" {
+		cfg.TLSKeyFile = s.Server.TLSKeyFile
 	}
 	if strings.TrimSpace(s.Storage.StoreDSN) != "" {
 		cfg.StoreDSN = s.Storage.StoreDSN
