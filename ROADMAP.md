@@ -49,9 +49,9 @@ platform coverage is the next step.
 |---|---|---|
 | Q1 2027 | Quartermaster coverage: every remaining secret as a credential reference | Signed plugin index, SBOM & provenance |
 | Q2 2027 | GPU node pools + K3s edge mode | HarborMaster-as-Code wider surface, GitOps hand-off, blueprint gallery |
-| **Q3 2027 (major)** | **Velero scheduling + restore wizard** | Cost & quota views |
+| **Q3 2027 (major)** | **Velero scheduling + restore wizard** | Cost & quota views, Terraform/OpenTofu adapter drydock |
 | Q4 2027 | Policy pack + observability bundle | Admission-violation visibility, inspection reports |
-| **Q1 2028 (major)** | **Managed-cloud drydocks (EKS/AKS/GKE)** | Terraform/OpenTofu adapter drydock |
+| **Q1 2028 (major)** | **Managed-cloud drydocks (EKS/AKS/GKE)** | — |
 | Q2 2028 | Always-on core: active-passive HA + active-active multi-replica | Fleet view, upgrade waves |
 | **Q3 2028 (major)** | **Real bare-metal provisioning (Redfish/IPMI + PXE)** | — |
 | Q4 2028 | GitOps continuous sync mode | — |
@@ -117,6 +117,9 @@ platform coverage is the next step.
 - **Cost & quota views**: per-namespace resource requests/limits
   and node-capacity allocation charts from existing inspect data,
   expressed in units, not currency.
+- **Terraform/OpenTofu adapter drydock**: one stack per cluster
+  behind the drydock contract. Native `apply` remains the
+  recommended path.
 
 ## v2.x line
 
@@ -135,9 +138,6 @@ platform coverage is the next step.
 - **Hosted clouds (EKS/AKS/GKE)**: a "managed drydock" contract
   mode (no VMs to create, API-driven control planes), proven by
   demand.
-- **Terraform/OpenTofu adapter drydock**: one stack per cluster
-  behind the drydock contract. Native `apply` remains the
-  recommended path.
 
 ## v3.x line
 

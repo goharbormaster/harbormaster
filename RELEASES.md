@@ -31,11 +31,13 @@ tarballs).
 line: persistent login sessions (entity store or optional Redis
 backend), OIDC/LDAP group mapping onto local groups with permission
 presets replacing the role model (Users & Groups tables,
-`api:access` for bearer tokens), live Pluto/Trivy download progress
-in Settings, versioned SQL schema migrations, release-candidate tag
-support, CI dependency/tool caching with CI now running on pull
-requests only, and the new `docs/auth.md` guide plus animated UI
-demos.
+`api:access` for bearer tokens), storage (CSI) selection at cluster
+create and in Cluster Settings with a YAML values editor, cluster
+blueprints (builtin starters, form editing, YAML import/export,
+save-as), a broader catalog (Antrea, Kube-router, cri-dockerd,
+TopoLVM, Democratic-CSI, CDI), the jobs domain column and filter,
+live capacity in Monitoring and Quick Inspect, versioned SQL schema
+migrations, and the new `docs/auth.md` guide plus animated UI demos.
 
 ## Versioning
 
