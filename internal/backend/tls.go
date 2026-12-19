@@ -233,6 +233,9 @@ func (s *Server) handlePutTLS(w http.ResponseWriter, r *http.Request) {
 // day; barrelmen apply their own reminder intervals on top.
 func (s *Server) tlsCertExpiryLoop() {
 	defer s.tlsWG.Done()
+	// Capture the channel: Close only closes it (never rewrites the
+	// field), so there is no race on the struct field.
+	stop := s.tlsStop
 
 	check := func() {
 		info := s.tlsInfo()
@@ -279,7 +282,7 @@ func (s *Server) tlsCertExpiryLoop() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-s.tlsStop:
+		case <-stop:
 			return
 		case <-ticker.C:
 			check()

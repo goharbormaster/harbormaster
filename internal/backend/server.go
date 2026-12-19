@@ -73,12 +73,13 @@ type Server struct {
 	// barrelman alerts (the record hook also fires mid-job, e.g.
 	// SetAppInfo); entries are dropped at the terminal state.
 	startedJobs sync.Map
-	// tlsStop/tlsWG own the certificate-expiry alert loop; tlsMu guards
-	// tlsAlerted (last alert per severity).
-	tlsStop    chan struct{}
-	tlsWG      sync.WaitGroup
-	tlsMu      sync.Mutex
-	tlsAlerted map[string]time.Time
+	// tlsStop/tlsWG own the certificate-expiry alert loop; tlsStopOnce
+	// guards closing it; tlsMu guards tlsAlerted (last alert per severity).
+	tlsStop     chan struct{}
+	tlsStopOnce sync.Once
+	tlsWG       sync.WaitGroup
+	tlsMu       sync.Mutex
+	tlsAlerted  map[string]time.Time
 	// loginThrottle rate-limits failed sign-ins (see auth.go).
 	loginThrottle *loginThrottle
 }
@@ -333,8 +334,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 
 func (s *Server) Close() error {
 	if s.tlsStop != nil {
-		close(s.tlsStop)
-		s.tlsStop = nil
+		s.tlsStopOnce.Do(func() { close(s.tlsStop) })
 		s.tlsWG.Wait()
 	}
 	var errs []error
