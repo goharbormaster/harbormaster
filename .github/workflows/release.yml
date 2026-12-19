@@ -120,6 +120,14 @@ jobs:
         with:
           name: ${{ steps.prepare.outputs.name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
+          # Immutable releases only accept asset uploads while the
+          # release is a draft: create it as one, then publish below.
+          draft: true
           fail_on_unmatched_files: true
           files: dist/*
           body_path: release-notes.md
+
+      - name: Publish the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ github.ref_name }}" --draft=false
