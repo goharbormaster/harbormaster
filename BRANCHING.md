@@ -25,8 +25,10 @@ branches, and when the release is done the branch is merged into
   integration branch for one release, cut from `main` when the
   release cycle starts. Features and fixes for the release land
   on it through topic branches; the version locations and
-  `changelogs/<version>.md` are finalized on it. When the release
-  work is done, the branch is merged into `main` (PR) and
+  `changelogs/<version>.md` are finalized on it. Release
+  candidates (`vX.Y.Z-rc.N`) are tagged **on the release branch
+  itself** - it is merged into `main` only at the final release. When
+  the release work is done, the branch is merged into `main` (PR) and
   `vX.Y.Z` is tagged there. The branch then stays available for
   patch maintenance of that line (`vX.Y.1`, …: fixes are
   cherry-picked from `main` or developed on topic branches based
