@@ -16,6 +16,7 @@ controller, and a separate autoscaler.**
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-frontend.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-frontend.yml/badge.svg" alt="Frontend CI"></a>
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-gitleaks.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-gitleaks.yml/badge.svg" alt="Secret scan"></a>
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/helm.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/helm.yml/badge.svg" alt="Helm chart"></a>
+  <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/docker.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/docker.yml/badge.svg" alt="Docker image"></a>
   <a href="https://github.com/goharbormaster/harbormaster/releases"><img src="https://img.shields.io/github/v/release/goharbormaster/harbormaster?sort=semver&color=326ce5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/golang-00ADD8?logo=go&logoColor=white" alt="Golang">
