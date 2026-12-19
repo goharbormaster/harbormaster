@@ -30,6 +30,7 @@ import { FieldHint } from "@/components/FieldHint";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { PERMS, hasPermission, usePermission } from "@/lib/perms";
 import { UsersPanel } from "./UsersPanel";
+import { TLSSettingsCard } from "./TLSSettingsCard";
 import { cn } from "@/lib/utils";
 
 interface SettingsShape {
@@ -768,6 +769,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
                 {t("settings.metrics.scrapeHint")}
               </p>
             </div>
+            <TLSSettingsCard />
             </>
           ) : null}
 

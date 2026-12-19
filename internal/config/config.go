@@ -19,7 +19,10 @@ import (
 )
 
 const (
-	DefaultAddr      = ":8080"
+	DefaultAddr = ":8080"
+	// DefaultTLSAddr is the listen address used when TLS is configured
+	// and no address was given explicitly.
+	DefaultTLSAddr   = ":8443"
 	DefaultAPIURL    = "http://127.0.0.1:8080"
 	DefaultStoreDSN  = "harbormaster.db"
 	DefaultLogLevel  = "info"
@@ -55,6 +58,12 @@ type Config struct {
 	StoreDSN string
 	DataDir  string
 	LogLevel string
+
+	// TLSCertFile/TLSKeyFile enable HTTPS when both are set
+	// (HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE, or
+	// --tls-cert/--tls-key). Empty means plain HTTP - the default.
+	TLSCertFile string
+	TLSKeyFile  string
 
 	// RedisURL is an optional operator-provided Redis/Valkey URL
 	// (redis:// or rediss:// for TLS; HARBORMASTER_REDIS_URL). When
@@ -255,6 +264,12 @@ func FromEnv() Config {
 	cfg := Default()
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_ADDR")); v != "" {
 		cfg.Addr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_CERT_FILE")); v != "" {
+		cfg.TLSCertFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_KEY_FILE")); v != "" {
+		cfg.TLSKeyFile = v
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_STORE")); v != "" {
 		cfg.StoreDSN = v

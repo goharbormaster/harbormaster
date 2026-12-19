@@ -61,3 +61,6 @@ __pycache__/
 .idea/
 .vscode/
 *.swp
+
+# Local test certificates for TLS runs (never commit)
+/.certs/

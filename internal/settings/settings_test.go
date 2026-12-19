@@ -52,6 +52,7 @@ func TestApplyToConfigOverridesNonEmptyOnly(t *testing.T) {
 		Addr: "127.0.0.1:8080", LogLevel: "warn", TokenGroup: "admin",
 		OIDCIssuerURL: "https://old.example.com", OIDCClientSecret: "old-secret",
 		GroupMappings: []config.GroupMapping{{External: "x", Local: "y"}},
+		TLSCertFile:   "flag.crt", TLSKeyFile: "flag.key",
 	}
 	st := Default()
 	st.Server.LogLevel = "debug"
@@ -65,6 +66,17 @@ func TestApplyToConfigOverridesNonEmptyOnly(t *testing.T) {
 	}
 	if cfg.Addr != "127.0.0.1:8080" {
 		t.Errorf("empty addr must keep existing, got %q", cfg.Addr)
+	}
+	// Empty TLS settings must not clear a --tls-cert/--tls-key (or env)
+	// configuration; non-empty ones override it.
+	if cfg.TLSCertFile != "flag.crt" || cfg.TLSKeyFile != "flag.key" {
+		t.Errorf("empty TLS settings must keep existing, got %q/%q", cfg.TLSCertFile, cfg.TLSKeyFile)
+	}
+	st.Server.TLSCertFile = "imported.crt"
+	st.Server.TLSKeyFile = "imported.key"
+	st.ApplyToConfig(&cfg)
+	if cfg.TLSCertFile != "imported.crt" || cfg.TLSKeyFile != "imported.key" {
+		t.Errorf("TLS settings not overridden: %q/%q", cfg.TLSCertFile, cfg.TLSKeyFile)
 	}
 	if cfg.OIDCClientSecret != "old-secret" {
 		t.Errorf("sentinel secret must not overwrite, got %q", cfg.OIDCClientSecret)

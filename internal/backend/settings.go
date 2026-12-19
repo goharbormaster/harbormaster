@@ -79,6 +79,12 @@ func (s *Server) requiresRestart(st settings.Settings) []string {
 	if st.Server.Addr != "" && st.Server.Addr != cfg.Addr {
 		out = append(out, "server.addr")
 	}
+	if st.Server.TLSCertFile != "" && st.Server.TLSCertFile != cfg.TLSCertFile {
+		out = append(out, "server.tlsCertFile")
+	}
+	if st.Server.TLSKeyFile != "" && st.Server.TLSKeyFile != cfg.TLSKeyFile {
+		out = append(out, "server.tlsKeyFile")
+	}
 	if st.Storage.StoreDSN != "" {
 		if config.ResolveStoreDSN(cfg.DataDir, st.Storage.StoreDSN) != cfg.StoreDSN {
 			out = append(out, "storage.storeDSN")
@@ -272,6 +278,12 @@ func requiresRestartAgainst(st settings.Settings, cfg config.Config) []string {
 	out := []string{}
 	if st.Server.Addr != "" && st.Server.Addr != cfg.Addr {
 		out = append(out, "server.addr")
+	}
+	if st.Server.TLSCertFile != "" && st.Server.TLSCertFile != cfg.TLSCertFile {
+		out = append(out, "server.tlsCertFile")
+	}
+	if st.Server.TLSKeyFile != "" && st.Server.TLSKeyFile != cfg.TLSKeyFile {
+		out = append(out, "server.tlsKeyFile")
 	}
 	if st.Storage.StoreDSN != "" && config.ResolveStoreDSN(cfg.DataDir, st.Storage.StoreDSN) != cfg.StoreDSN {
 		out = append(out, "storage.storeDSN")
