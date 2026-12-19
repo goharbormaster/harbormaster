@@ -41,7 +41,7 @@ clusters:
       baseURL: "http://127.0.0.1:8697"
       password: "${VMWARE_PASSWORD}"
     pools: { controlPlane: { count: 1, cpu: 2, ram: 2048 }, worker: { count: 3 } }
-    provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster
+    provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, csi: longhorn, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster; csiFields/csiValues tune the driver
     nodeAutoscaler: { enabled: true, minWorkers: 1, maxWorkers: 6 }
 
 apps:

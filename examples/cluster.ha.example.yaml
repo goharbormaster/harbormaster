@@ -1,0 +1,101 @@
+# HA example cluster config for `harbormaster cluster create -f`.
+# Three control planes behind one VIP, three workers, a dedicated load
+# balancer, CRI-O as the container runtime, Calico networking, OIDC +
+# webhook authentication and the node autoscaler enabled.
+#
+#   harbormaster cluster create -f examples/cluster.ha.example.yaml --platform vmware-workstation --conn baseURL=http://127.0.0.1:8697
+#
+# The drydock platform and its connection values are deploy flags, not
+# ClusterConfig fields (the As-Code spec carries them per cluster).
+#
+# Parsed strictly by model.LoadClusterConfig (unknown fields are errors);
+# see docs/cli.md and the create dialog for the same fields.
+
+clusterName: ha-cluster
+clusterDomain: prod.example.com
+
+controlPlane:
+  role: control-plane
+  count: 3
+  vmConfig:
+    cpu: 4
+    ram: 8192 # MB
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+worker:
+  role: worker
+  count: 3
+  vmConfig:
+    cpu: 8
+    ram: 16384
+    disks:
+      - sizeGB: 100 # custom layout: carve a dedicated /data volume
+        layout: custom
+        diskManager: lvm
+        mountPoints: ["/data"]
+        diskConfig:
+          diskController: virtio # per-node drydock param (schema key)
+    networks:
+      - ip: ""
+        networkConfig:
+          networkType: bridge
+    template: ""
+    force: false
+
+lb:
+  role: lb
+  count: 1
+  vmConfig:
+    cpu: 2
+    ram: 2048
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+provision:
+  controlVIP: 10.0.0.50 # keep one unused IP on the node subnet
+  podCIDR: 192.168.0.0/16 # Calico's default; Flannel prefers 10.244.0.0/16
+  kubernetesVersion: v1.35
+  cni: calico # flannel | calico | cilium | custom
+  cniManifest: "" # required when cni: custom (URL or inline YAML)
+  cri: crio # containerd (default) | crio | cri-dockerd (catalog installScripts)
+  criFields: # declared fields of the selected CRI app
+    cgroupDriver: systemd
+    socketPath: "unix:///var/run/crio/crio.sock"
+  kubeVIPImage: "" # empty = default kube-vip image
+  netInterface: "" # empty = auto-detect
+  kubeconfigOut: ha-cluster.yaml
+  sshConfig:
+    sshUser: root
+    sshPassword: "" # set a password OR a key (or a Quartermaster reference)
+    sshKey: ""
+    insecureHostKey: false # lab only: skip SSH host-key verification
+
+nodeAutoscaler:
+  enabled: true
+  minWorkers: 3
+  maxWorkers: 9
+  scaleDownEnabled: true
+  pendingThresholdMinutes: 3
+  cooldownMinutes: 5
+  scaleUpUtilizationPercent: 70
+  scaleDownUtilizationPercent: 30
+
+oidc:
+  enabled: true
+  issuerUrl: https://idp.example.com/realms/harbormaster
+  clientId: harbormaster
+  usernameClaim: preferred_username
+  groupsClaim: groups
+  providerAppId: "" # optional catalog oidc provider app (e.g. dex)
+  providerFields: {}
+
+webhookAuth:
+  enabled: false # true routes apiserver TokenReview to HarborMaster
+  url: https://harbormaster.example.com/api/webhook/tokenreview
+  caCertData: ""
+  insecureSkipTlsVerify: false
