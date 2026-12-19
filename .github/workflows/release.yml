@@ -9,9 +9,6 @@ env:
 on:
   push:
     tags: ["v*"]
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run release.yml --ref <tag>
-  workflow_dispatch:
 
 permissions:
   contents: write

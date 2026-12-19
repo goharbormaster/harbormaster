@@ -12,9 +12,6 @@ env:
 on:
   push:
     tags: ["v*"]
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run docker.yml --ref <tag>
-  workflow_dispatch:
 
 # One publish per tag ref at a time; tag builds are never cancelled.
 concurrency:
