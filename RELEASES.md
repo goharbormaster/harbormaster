@@ -165,23 +165,23 @@ website, rulesets) use the SHA-256 Git object format
 ## Release candidates
 
 Pre-release builds use semver pre-release tags on the release
-branch: `vX.Y.Z-rc.N` (e.g. `v1.1.0-rc.1`). They exercise the
+branch: `vX.Y.Z-rcN` (e.g. `v1.1.0-rc1`). They exercise the
 full release pipeline without claiming the final version:
 
 - `release.yml` marks the GitHub Release as a **pre-release**
   (`prerelease` is set whenever the tag contains `-`) and prepends
   a release-candidate banner to the notes.
-- Changelog for an RC: `changelogs/<X.Y.Z-rc.N>.md` when present,
+- Changelog for an RC: `changelogs/<X.Y.Z-rcN>.md` when present,
   otherwise the base version's `changelogs/<X.Y.Z>.md` is reused.
 - `docker.yml` publishes
-  `ghcr.io/goharbormaster/harbormaster:X.Y.Z-rc.N` (plus the short
+  `ghcr.io/goharbormaster/harbormaster:X.Y.Z-rcN` (plus the short
   SHA) but **not** `latest` - `docker/metadata-action`'s
   `latest=auto` skips pre-releases.
 - `helm.yml` packages the chart under the tag's version
-  (`X.Y.Z-rc.N`) so an RC chart never overwrites the final `X.Y.Z`
+  (`X.Y.Z-rcN`) so an RC chart never overwrites the final `X.Y.Z`
   chart in GHCR.
 - The three version locations stay at the final version during RC
-  testing - the tag, not the files, carries the `-rc.N` suffix;
+  testing - the tag, not the files, carries the `-rcN` suffix;
   binaries are stamped from the tag via ldflags.
 
 ## Support policy
