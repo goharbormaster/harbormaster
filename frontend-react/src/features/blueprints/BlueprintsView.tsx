@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BlueprintEditor } from "./BlueprintEditor";
 import type { ClusterBlueprint } from "@/lib/blueprints";
+import type { CatalogApp } from "@/lib/apps";
 import { PERMS, usePermission } from "@/lib/perms";
 
 /**
@@ -24,6 +25,13 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
     queryKey: ["blueprints"],
     queryFn: () => api.get<ClusterBlueprint[]>("/api/blueprints"),
   });
+  // Catalog names for the apps a blueprint will install.
+  const appsQuery = useQuery<CatalogApp[]>({
+    queryKey: ["apps"],
+    queryFn: () => api.get<CatalogApp[]>("/api/apps"),
+  });
+  const appName = (id: string) =>
+    (appsQuery.data ?? []).find((a) => a.id === id)?.name ?? id;
 
   const [open, setOpen] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
@@ -169,6 +177,18 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
                     </span>
                   ))}
                 </div>
+                {bp.apps?.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {bp.apps.map((a) => (
+                      <span
+                        key={a.appId}
+                        className="rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                      >
+                        {appName(a.appId)}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-auto flex flex-wrap gap-2 pt-2">
                   <Button size="sm" onClick={() => onUse(bp)}>
                     <Play className="mr-1 h-3.5 w-3.5" />

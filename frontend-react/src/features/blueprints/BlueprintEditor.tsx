@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
 import { PoolBox, nearestPoolCount } from "@/features/clusters/PoolBox";
+import { AppSetPicker } from "@/features/apps/AppSetPicker";
 import type { CatalogApp } from "@/lib/apps";
 import { POOL_DEFS, type DrydockInfo, type PoolKey, type PoolSpec } from "@/lib/deploy";
 import { blueprintSpec, type ClusterBlueprint } from "@/lib/blueprints";
@@ -244,6 +245,43 @@ export function BlueprintEditor({
   const patchProvisionMany = (patch: Dict) =>
     patchCluster("provision", { ...provision, ...patch });
 
+  // Builtin blueprints store bare app IDs: seed each entry with its catalog
+  // field defaults and values once the catalog loads (display + edit).
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      seededRef.current = false;
+      return;
+    }
+    const catalog = appsQuery.data;
+    if (seededRef.current || !catalog) return;
+    seededRef.current = true;
+    const byId = new Map(catalog.map((a) => [a.id, a]));
+    setSpec((prev) => {
+      const list = Array.isArray(prev.apps) ? (prev.apps as Dict[]) : [];
+      let changed = false;
+      const next = list.map((entry) => {
+        const app = byId.get(str(entry.appId));
+        if (!app) return entry;
+        let out = entry;
+        if (!Object.keys(asDict(entry.fields)).length) {
+          const fields: Record<string, string> = {};
+          for (const f of app.fields ?? []) fields[f.key] = f.default ?? "";
+          if (Object.keys(fields).length) {
+            out = { ...out, fields };
+            changed = true;
+          }
+        }
+        if (!str(entry.valuesYaml) && app.defaultValues) {
+          out = { ...out, valuesYaml: app.defaultValues };
+          changed = true;
+        }
+        return out;
+      });
+      return changed ? { ...prev, apps: next } : prev;
+    });
+  }, [open, appsQuery.data]);
+
   const save = useMutation({
     mutationFn: async () => {
       const body = { name: name.trim(), description: description.trim(), ...spec };
@@ -265,6 +303,10 @@ export function BlueprintEditor({
   const networkSchema = perNodeSchema.filter((f) => f.target === "network");
   const diskSchema = perNodeSchema.filter((f) => f.target === "disk");
   const runtimeApps = useMemo(() => appsQuery.data, [appsQuery.data]);
+
+  // App set saved in the blueprint: preselected in the create-cluster
+  // view when the blueprint is instantiated.
+  const apps = Array.isArray(spec.apps) ? (spec.apps as Dict[]) : [];
 
   const title = readOnly
     ? initial?.name || t("blueprints.view")
@@ -398,6 +440,26 @@ export function BlueprintEditor({
                 onChange={(csi, csiFields) => patchProvisionMany({ CSI: csi, csiFields })}
                 onFieldsChange={(fields) => patchProvision("csiFields", fields)}
                 onValuesChange={(v) => patchProvision("csiValues", v)}
+                disabled={readOnly}
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>{t("cluster.install.apps.title")}</Label>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  {apps.length}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">{t("blueprints.apps.hint")}</p>
+              <AppSetPicker
+                apps={runtimeApps}
+                value={apps.map((a) => ({
+                  appId: str(a.appId),
+                  fields: asDict(a.fields) as Record<string, string>,
+                  valuesYaml: str(a.valuesYaml),
+                }))}
+                onChange={(next) => apply({ ...spec, apps: next })}
                 disabled={readOnly}
               />
             </div>

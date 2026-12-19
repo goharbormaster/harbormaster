@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/api"
+	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -548,6 +549,14 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	// Installing the blueprint's app set after deploy is an app install:
+	// clusters:deploy alone must not grant it.
+	if len(req.Apps) > 0 {
+		if identity, ok := auth.IdentityFromContext(r.Context()); ok && identity != nil && !identity.HasPermission(auth.PermAppsInstall) {
+			writeError(w, http.StatusForbidden, "installing apps requires apps:install")
+			return
+		}
 	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)

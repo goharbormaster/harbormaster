@@ -193,6 +193,13 @@ func (s *Server) startJob(ctx context.Context, action string, req api.DeployRequ
 func (s *Server) runWorkflow(ctx context.Context, cancel context.CancelFunc, job *jobs.Job, action string, req api.DeployRequest, existing model.ClusterRecord, hasExisting bool) {
 	defer cancel()
 
+	// A deploy can carry an app set (from a blueprint): keep it on the
+	// record so every deploy path installs it once the cluster is up.
+	if action == "deploy" && len(req.Apps) > 0 && hasExisting {
+		existing.BlueprintApps = req.Apps
+		_ = s.store.Upsert(ctx, existing)
+	}
+
 	if action == "deploy" && len(req.ExistingNodes) > 0 {
 		s.executeExistingDeployWorkflow(ctx, job, req, existing, hasExisting)
 		return
@@ -256,6 +263,7 @@ func (s *Server) deployOntoExistingNodes(ctx context.Context, job *jobs.Job, exi
 	_ = s.store.Upsert(ctx, existing)
 
 	s.installSelectedCSI(ctx, job, existing)
+	s.installBlueprintApps(ctx, job, &existing)
 	job.Complete(nodes, existing.Kubeconfig)
 }
 
@@ -307,6 +315,8 @@ func (s *Server) executeExistingDeployWorkflow(ctx context.Context, job *jobs.Jo
 			Domain:     cfg.ClusterDomain,
 			CreatedAt:  time.Now(),
 			Kubeconfig: cfg.Provision.KubeconfigOut,
+			// Blueprint app set: installed after the deploy succeeds.
+			BlueprintApps: req.Apps,
 		}
 	}
 	record.Platform = "existing"
@@ -345,6 +355,7 @@ func (s *Server) executeExistingDeployWorkflow(ctx context.Context, job *jobs.Jo
 	record.Nodes = nodes
 	_ = s.store.Upsert(ctx, record)
 	s.installSelectedCSI(ctx, job, record)
+	s.installBlueprintApps(ctx, job, &record)
 	job.Complete(nodes, record.Kubeconfig)
 }
 
@@ -436,6 +447,8 @@ func (s *Server) executeFullDeployWorkflow(ctx context.Context, job *jobs.Job, d
 		CreatedAt:  createdAt,
 		Config:     req.Cluster,
 		PluginConn: req.PluginConn,
+		// Blueprint app set: installed after the deploy succeeds.
+		BlueprintApps: req.Apps,
 	}
 	_ = s.store.Upsert(ctx, record)
 	if !hasExisting {
@@ -478,6 +491,7 @@ func (s *Server) executeFullDeployWorkflow(ctx context.Context, job *jobs.Job, d
 	_ = s.store.Upsert(ctx, record)
 
 	s.installSelectedCSI(ctx, job, record)
+	s.installBlueprintApps(ctx, job, &record)
 
 	// Node-as-Pod representation for autoscaler-enabled clusters
 	// (best-effort: the reconciler re-syncs every tick regardless).
@@ -565,6 +579,42 @@ func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec mode
 	job.Log(fmt.Sprintf("CSI storage driver %q installed", req.AppID))
 }
 
+// installBlueprintApps installs the app set carried from a blueprint once
+// the cluster is up, then clears the successful entries from the record.
+// A failure is a warning (the app can be installed from the Apps tab) and
+// stays on the record for the next deploy attempt.
+func (s *Server) installBlueprintApps(ctx context.Context, job *jobs.Job, rec *model.ClusterRecord) {
+	if rec == nil || len(rec.BlueprintApps) == 0 {
+		return
+	}
+	kubeconfig := rec.Kubeconfig
+	if kubeconfig == "" {
+		kubeconfig = rec.Config.Provision.KubeconfigOut
+	}
+	if strings.TrimSpace(kubeconfig) == "" || s.appsMgr == nil {
+		job.Log("WARNING: blueprint apps pending but the cluster kubeconfig or app manager is unavailable; install them from the Apps tab")
+		return
+	}
+	job.Log(fmt.Sprintf("Installing %d app(s) from the blueprint...", len(rec.BlueprintApps)))
+	var remaining []model.AppBlueprint
+	for _, app := range rec.BlueprintApps {
+		req := apps.InstallRequest{
+			AppID:      app.AppID,
+			Cluster:    rec.Name,
+			Fields:     app.Fields,
+			ValuesYAML: app.ValuesYAML,
+		}
+		if err := s.appsMgr.InstallAppStream(ctx, kubeconfig, req, *rec, job.Log); err != nil {
+			job.Log(fmt.Sprintf("WARNING: blueprint app %q failed to install (install it from the Apps tab): %v", app.AppID, err))
+			remaining = append(remaining, app)
+			continue
+		}
+		job.Log(fmt.Sprintf("Installed blueprint app %q", app.AppID))
+	}
+	rec.BlueprintApps = remaining
+	_ = s.store.Upsert(ctx, *rec)
+}
+
 func (s *Server) runCleanJob(ctx context.Context, cancel context.CancelFunc, job *jobs.Job, rec model.ClusterRecord) {
 	defer cancel()
 
@@ -623,6 +673,7 @@ func (s *Server) runReconfigureJob(ctx context.Context, cancel context.CancelFun
 	rec.Kubeconfig = rec.Config.Provision.KubeconfigOut
 	_ = s.store.Upsert(ctx, rec)
 	s.installSelectedCSI(ctx, job, rec)
+	s.installBlueprintApps(ctx, job, &rec)
 	job.Complete(rec.Nodes, rec.Kubeconfig)
 }
 

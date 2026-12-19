@@ -40,10 +40,12 @@ import {
   type SchemaField as SchemaFieldDef,
 } from "@/lib/deploy";
 import type { CatalogApp } from "@/lib/apps";
+import { seedAppSpecs } from "@/lib/apps";
 import type { ClusterRecord } from "@/lib/cluster";
 import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
 import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
+import { AppSetPicker } from "@/features/apps/AppSetPicker";
 import type { ClusterBlueprint } from "@/lib/blueprints";
 import { blueprintAsDefaults } from "@/lib/blueprints";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
@@ -219,10 +221,32 @@ function CreateClusterModalInner({
         ...prev,
         ...formFromDefaults(defaultsQuery.data),
         ...(initialBlueprint ? formFromDefaults(blueprintAsDefaults(initialBlueprint)) : {}),
+        // The app set is per-create-session: a blueprint prefill fills it,
+        // a plain "Create cluster" starts empty (never the last selection).
+        installApps: initialBlueprint
+          ? (initialBlueprint.apps ?? []).map((a) => ({
+              appId: a.appId,
+              fields: a.fields,
+              valuesYaml: a.valuesYaml,
+            }))
+          : [],
       }));
     }
     if (!open) defaultsAppliedRef.current = false;
   }, [open, defaultsQuery.data, initialBlueprint]);
+
+  // A blueprint's app entries can be bare IDs: seed their fields/values
+  // from the catalog. Idempotent (only fills empty entries), so it also
+  // re-runs when the async defaults populate the list after the catalog.
+  useEffect(() => {
+    if (!open) return;
+    const catalog = appsQuery.data;
+    if (!catalog) return;
+    setForm((prev) => {
+      const next = seedAppSpecs(prev.installApps, catalog);
+      return next === prev.installApps ? prev : { ...prev, installApps: next };
+    });
+  }, [open, appsQuery.data, defaultsQuery.data]);
 
   // Default platform: the first installed drydock. A server
   // default naming an uninstalled drydock (or none installed at
@@ -305,6 +329,9 @@ function CreateClusterModalInner({
       return { ...prev, cni: value, podCIDR };
     });
   };
+
+  // Toggle one catalog app in the post-deploy app set (blueprint apps
+  // arrive preselected and can be removed or extended here).
 
   const setPlatform = (platform: string) => {
     // Legacy re-renders schema fields from base defaults on switch.
@@ -930,6 +957,23 @@ function CreateClusterModalInner({
                   }
                 />
               ) : null}
+            </section>
+
+            <section className="border-t pt-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">{t("cluster.install.apps.title")}</h3>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+                  {form.installApps.length}
+                </span>
+              </div>
+              <p className="mb-2 text-xs text-muted-foreground">
+                {t("cluster.install.apps.hint")}
+              </p>
+              <AppSetPicker
+                apps={appsQuery.data}
+                value={form.installApps}
+                onChange={(v) => set("installApps", v)}
+              />
             </section>
           </div>
 
