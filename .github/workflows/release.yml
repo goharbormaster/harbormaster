@@ -86,7 +86,7 @@ jobs:
           base="${version%%-*}"
           notes="changelogs/${version}.md"
           if [ ! -f "$notes" ]; then
-            # release candidates (vX.Y.Z-rc.N) reuse the base changelog
+            # release candidates (vX.Y.Z-rcN) reuse the base changelog
             notes="changelogs/${base}.md"
           fi
           if [ ! -f "$notes" ]; then
