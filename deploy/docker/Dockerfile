@@ -27,29 +27,37 @@ ARG TARGETARCH
 # (upstream 404) to github.com/Azure/kubelogin; aws-iam-authenticator
 # v0.7.11 is the latest release whose go.mod has no replace directives,
 # which `go install pkg@version` rejects (v0.7.12+ pin protobuf via
-# replace).
+# replace). Kept above the source copy: independent of the tree, so the
+# layer stays cached across code changes. The binaries land in the
+# runtime PATH where client-go exec kubeconfigs resolve them.
 ARG KUBELOGIN_VERSION=v0.2.22
 ARG AWS_IAM_AUTHENTICATOR_VERSION=v0.7.11
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go install github.com/Azure/kubelogin@${KUBELOGIN_VERSION} \
+ && go install sigs.k8s.io/aws-iam-authenticator/cmd/aws-iam-authenticator@${AWS_IAM_AUTHENTICATOR_VERSION}
+
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=frontend-builder /src/dist ./frontend-react/dist
 # Builtin app catalog is generated from scripts/apps.yaml (the apps/
 # tree is gitignored, not tracked). Online generation downloads the
 # real app icons; download failures fall back to generated icons.
-RUN go run ./cmd/tools/makebuiltinapps
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run ./cmd/tools/makebuiltinapps
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -o /out/harbormaster ./cmd/harbormaster
-RUN go run ./cmd/tools/buildplugins \
+# Plugin builds last: plugin sources change often and must not invalidate
+# the main binary layer.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run ./cmd/tools/buildplugins \
     -platforms ${TARGETOS:-linux}/${TARGETARCH:-amd64} -out /out/plugins
-
-# Exec credential plugins for imported OIDC/IAM clusters: kubelogin
-# (Azure AKS / generic OIDC) and aws-iam-authenticator (EKS). Built
-# from Go modules in the builder stage (go.sum-verified), copied to
-# the runtime PATH where client-go exec kubeconfigs resolve them.
-RUN go install github.com/Azure/kubelogin@${KUBELOGIN_VERSION} \
- && go install sigs.k8s.io/aws-iam-authenticator/cmd/aws-iam-authenticator@${AWS_IAM_AUTHENTICATOR_VERSION}
 
 FROM debian:bookworm-slim AS runtime
 ARG TARGETOS

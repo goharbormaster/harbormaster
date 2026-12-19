@@ -6,13 +6,17 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+
+	"golang.org/x/sync/errgroup"
 )
 
 func main() {
@@ -104,6 +108,10 @@ func buildCategory(srcDir, outDir, category string, platforms []string) error {
 	}
 
 	fmt.Printf("Building %s plugins...\n", category)
+	// Builds are independent go invocations: run them in parallel, capped
+	// at the CPU count (each go build is itself parallel).
+	g, _ := errgroup.WithContext(context.Background())
+	g.SetLimit(runtime.GOMAXPROCS(0))
 	for _, pluginName := range pluginDirs {
 		pluginPath := filepath.Join(categorySrc, pluginName)
 		for _, platform := range platforms {
@@ -121,19 +129,23 @@ func buildCategory(srcDir, outDir, category string, platforms []string) error {
 				ext = ".hbp"
 			}
 			outBinary := filepath.Join(targetDir, pluginName+ext)
-			fmt.Printf(" -> Building %s for %s/%s\n", pluginName, goos, goarch)
-			if err := goBuild(pluginPath, outBinary, goos, goarch); err != nil {
-				return fmt.Errorf("go build failed for %s (%s/%s): %w", pluginName, goos, goarch, err)
-			}
-			readmeSrc := filepath.Join(pluginPath, "README.md")
-			if data, err := os.ReadFile(readmeSrc); err == nil {
-				if err := os.WriteFile(filepath.Join(targetDir, pluginName+".md"), data, 0o644); err != nil {
-					return err
+			name, src, out := pluginName, pluginPath, outBinary
+			g.Go(func() error {
+				fmt.Printf(" -> Building %s for %s/%s\n", name, goos, goarch)
+				if err := goBuild(src, out, goos, goarch); err != nil {
+					return fmt.Errorf("go build failed for %s (%s/%s): %w", name, goos, goarch, err)
 				}
-			}
+				readmeSrc := filepath.Join(src, "README.md")
+				if data, err := os.ReadFile(readmeSrc); err == nil {
+					if err := os.WriteFile(filepath.Join(targetDir, name+".md"), data, 0o644); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
 		}
 	}
-	return nil
+	return g.Wait()
 }
 
 func cleanCategoryOut(categoryOut string) error {
