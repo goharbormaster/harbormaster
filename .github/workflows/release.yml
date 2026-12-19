@@ -9,9 +9,6 @@ env:
 on:
   push:
     tags: ["v*"]
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run release.yml --ref <tag>
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -89,7 +86,7 @@ jobs:
           base="${version%%-*}"
           notes="changelogs/${version}.md"
           if [ ! -f "$notes" ]; then
-            # release candidates (vX.Y.Z-rc.N) reuse the base changelog
+            # release candidates (vX.Y.Z-rcN) reuse the base changelog
             notes="changelogs/${base}.md"
           fi
           if [ ! -f "$notes" ]; then
@@ -99,6 +96,10 @@ jobs:
           # Drop the "# HarborMaster x.y.z" heading and the
           # "**Release date:**" line (the release title carries both).
           grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
+          # Relative doc images (../assets/screenshots/x.png) break in a
+          # release body, which has no repository context: point them at
+          # the raw files of the tagged commit instead.
+          sed -i -E "s#\]\(\.\./assets/#](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/assets/#g" release-notes.md
           # Release candidates get a banner on top of the notes.
           if [[ "$version" == *-* ]]; then
             { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
@@ -120,14 +121,6 @@ jobs:
         with:
           name: ${{ steps.prepare.outputs.name }}
           prerelease: ${{ contains(github.ref_name, '-') }}
-          # Immutable releases only accept asset uploads while the
-          # release is a draft: create it as one, then publish below.
-          draft: true
           fail_on_unmatched_files: true
           files: dist/*
           body_path: release-notes.md
-
-      - name: Publish the draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ github.ref_name }}" --draft=false
