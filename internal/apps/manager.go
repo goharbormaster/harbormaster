@@ -514,13 +514,19 @@ func (m *Manager) installOne(ctx context.Context, env []string, target AppPackag
 	if err != nil {
 		return err
 	}
+	// An empty override means "use the catalog's values template" (the
+	// install dialog normally sends it prefilled; API callers may not).
+	valuesYAML := req.ValuesYAML
+	if strings.TrimSpace(valuesYAML) == "" {
+		valuesYAML = target.DefaultValues
+	}
 	repoURL := m.resolvedHelmRepoURL(target)
 	_, imageMirror := m.repositorySettings()
 	if repoURL != "" && target.HelmRepoURL != "" {
-		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, req.ValuesYAML, rec, logFn, fieldValues)
+		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, rec, logFn, fieldValues)
 	}
 	if target.ArchivePath != "" {
-		return installLocalPackageStream(ctx, env, target, release, ns, req.ValuesYAML, rec, imageMirror, logFn, fieldValues)
+		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues)
 	}
 	return fmt.Errorf("app %q has no installable chart, repository, or manifests", target.Name)
 }

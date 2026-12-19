@@ -54,6 +54,13 @@ export interface NetworkSpec {
   params: Record<string, string>;
 }
 
+/** One catalog app to install after the cluster deploys. */
+export interface InstallAppSpec {
+  appId: string;
+  fields?: Record<string, string>;
+  valuesYaml?: string;
+}
+
 export interface PoolSpec {
   count: number;
   cpu: number;
@@ -299,6 +306,8 @@ export interface CreateClusterForm {
   nodeAutoscaler: NodeAutoscalerSpec;
   oidc: ClusterOIDCSpec;
   webhookAuth: ClusterWebhookSpec;
+  /** Catalog apps installed once the cluster is up (blueprint app set). */
+  installApps: InstallAppSpec[];
 }
 
 export const POOL_DEFS = [
@@ -382,6 +391,13 @@ export function buildCreateClusterPayload(
     additional: { ...form.additional },
   };
   payload.force = form.forceRecreate;
+
+  // Apps to install after the deploy succeeds (requires apps:install).
+  payload.apps = (form.installApps ?? []).map((a) => ({
+    appId: a.appId,
+    ...(a.fields && Object.keys(a.fields).length ? { fields: { ...a.fields } } : {}),
+    ...(a.valuesYaml ? { valuesYaml: a.valuesYaml } : {}),
+  }));
 
   const clusterName = form.clusterName.trim();
   cluster.ClusterName = clusterName;
@@ -644,5 +660,6 @@ export function emptyForm(): CreateClusterForm {
     nodeAutoscaler: { ...DEFAULT_NODE_AUTOSCALER },
     oidc: { ...DEFAULT_CLUSTER_OIDC },
     webhookAuth: { ...DEFAULT_CLUSTER_WEBHOOK },
+    installApps: [],
   };
 }

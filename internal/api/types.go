@@ -128,6 +128,9 @@ type DeployRequest struct {
 	// before destroying VMs / unregistering the cluster. Aborts the
 	// destroy when a node cannot be cleaned.
 	CleanNodes bool `json:"cleanNodes,omitempty"`
+	// Apps is the catalog app set to install once the deploy succeeds
+	// (a blueprint's saved apps). Requires apps:install.
+	Apps []model.AppBlueprint `json:"apps,omitempty"`
 }
 
 // DomainCreateRequest is the payload for POST /api/domains.

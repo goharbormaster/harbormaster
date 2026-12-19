@@ -302,10 +302,8 @@ func groupsFromClaims(claims map[string]any, claim string) []string {
 }
 
 // contextWithIdentity stores the authenticated identity on the request context.
-type identityContextKey struct{}
-
 func contextWithIdentity(ctx context.Context, identity *auth.Identity) context.Context {
-	return context.WithValue(ctx, identityContextKey{}, identity)
+	return auth.WithIdentity(ctx, identity)
 }
 
 func permissionStrings(perms []auth.Permission) []string {
@@ -318,6 +316,5 @@ func permissionStrings(perms []auth.Permission) []string {
 
 // IdentityFromContext returns the authenticated identity, if any.
 func IdentityFromContext(ctx context.Context) (*auth.Identity, bool) {
-	id, ok := ctx.Value(identityContextKey{}).(*auth.Identity)
-	return id, ok && id != nil
+	return auth.IdentityFromContext(ctx)
 }

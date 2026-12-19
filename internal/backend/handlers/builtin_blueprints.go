@@ -35,6 +35,7 @@ func builtinBlueprints() []model.ClusterBlueprint {
 	single.Cluster.ControlPlane = model.NodePoolConfig{Role: model.NodeRoleControlPlane, Count: 1, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 4096}}
 	single.Cluster.Worker = model.NodePoolConfig{Role: model.NodeRoleWorker, Count: 0}
 	single.Cluster.LB = model.NodePoolConfig{Role: model.NodeRoleLB, Count: 0}
+	single.Apps = []model.AppBlueprint{{AppID: "metrics-server"}}
 
 	ha := base("builtin-ha-production", "HA production",
 		"Three control planes behind a VIP, three workers and a load-balancer node, Cilium networking.")
@@ -42,6 +43,11 @@ func builtinBlueprints() []model.ClusterBlueprint {
 	ha.Cluster.ControlPlane = model.NodePoolConfig{Role: model.NodeRoleControlPlane, Count: 3, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 4096}}
 	ha.Cluster.Worker = model.NodePoolConfig{Role: model.NodeRoleWorker, Count: 3, VMConfig: model.CreateVMArgs{CPU: 4, RAM: 8192}}
 	ha.Cluster.LB = model.NodePoolConfig{Role: model.NodeRoleLB, Count: 1, VMConfig: model.CreateVMArgs{CPU: 1, RAM: 1024}}
+	ha.Apps = []model.AppBlueprint{
+		{AppID: "metrics-server"},
+		{AppID: "ingress-nginx"},
+		{AppID: "cert-manager"},
+	}
 
 	edge := base("builtin-edge-light", "Edge / lightweight",
 		"A single control plane plus one worker, Calico networking and CRI-O.")
@@ -50,6 +56,7 @@ func builtinBlueprints() []model.ClusterBlueprint {
 	edge.Cluster.ControlPlane = model.NodePoolConfig{Role: model.NodeRoleControlPlane, Count: 1, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 2048}}
 	edge.Cluster.Worker = model.NodePoolConfig{Role: model.NodeRoleWorker, Count: 1, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 2048}}
 	edge.Cluster.LB = model.NodePoolConfig{Role: model.NodeRoleLB, Count: 0}
+	edge.Apps = []model.AppBlueprint{{AppID: "metrics-server"}}
 
 	return []model.ClusterBlueprint{single, ha, edge}
 }

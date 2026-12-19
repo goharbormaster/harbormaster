@@ -111,7 +111,9 @@ harbormaster serve [flags]
 
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
-| `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`) |
+| `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`); with TLS an address still on port 8080 moves to 8443 |
+| `--tls-cert` | `HARBORMASTER_TLS_CERT_FILE` | - | TLS certificate (PEM); with `--tls-key` serves HTTPS, unset serves plain HTTP |
+| `--tls-key` | `HARBORMASTER_TLS_KEY_FILE` | - | TLS private key (PEM), paired with `--tls-cert` |
 | `--detached` | `HARBORMASTER_DETACHED` | `false` | Run in the background: re-execs detached (new session/process group), logs to `<data-dir>/harbormaster.log`, waits for `/healthz`, prints the PID and exits |
 | `--store` | `HARBORMASTER_STORE` | `harbormaster.db` | Entity store DSN for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts): file path, `postgres://…`, `mysql://…` |
 | `--data-dir` | `HARBORMASTER_DATA_DIR` | `.` | Base dir for `apps/`, `kubeconfigs/`, `plugins/`, `credentials/`, relative store paths |

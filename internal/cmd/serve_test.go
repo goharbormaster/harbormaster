@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/goharbormaster/harbormaster/internal/config"
@@ -29,5 +31,50 @@ func TestValidateServeAuth(t *testing.T) {
 				t.Errorf("want nil, got %v", err)
 			}
 		})
+	}
+}
+
+func TestValidateTLS(t *testing.T) {
+	dir := t.TempDir()
+	cert := filepath.Join(dir, "server.crt")
+	key := filepath.Join(dir, "server.key")
+	for _, p := range []string{cert, key} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := validateTLS(config.Config{}); err != nil {
+		t.Errorf("no TLS configured must stay valid HTTP: %v", err)
+	}
+	if err := validateTLS(config.Config{TLSCertFile: cert}); err == nil {
+		t.Error("cert without key must fail")
+	}
+	if err := validateTLS(config.Config{TLSKeyFile: key}); err == nil {
+		t.Error("key without cert must fail")
+	}
+	if err := validateTLS(config.Config{TLSCertFile: filepath.Join(dir, "missing.crt"), TLSKeyFile: key}); err == nil {
+		t.Error("unreadable cert must fail")
+	}
+	if err := validateTLS(config.Config{TLSCertFile: cert, TLSKeyFile: key}); err != nil {
+		t.Errorf("valid pair: %v", err)
+	}
+}
+
+func TestTLSAddr(t *testing.T) {
+	cases := []struct {
+		addr string
+		tls  bool
+		want string
+	}{
+		{":8080", false, ":8080"},
+		{":8080", true, ":8443"},
+		{"127.0.0.1:8080", true, "127.0.0.1:8443"},
+		{"127.0.0.1:9000", true, "127.0.0.1:9000"},
+	}
+	for _, c := range cases {
+		if got := tlsAddr(c.addr, c.tls); got != c.want {
+			t.Errorf("tlsAddr(%q, %v) = %q, want %q", c.addr, c.tls, got, c.want)
+		}
 	}
 }

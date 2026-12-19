@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/api"
+	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/config"
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -582,6 +583,49 @@ func TestHandleDeployRejectsInvalidConfig(t *testing.T) {
 	}
 	if s.jobMgr.IsRunning("demo") {
 		t.Error("no job may start for an invalid config")
+	}
+}
+
+func TestHandleDeployAppsRequireAppsInstall(t *testing.T) {
+	s := newTestServer(newFakeClusterStore())
+
+	cfg := model.DefaultClusterConfig()
+	cfg.ClusterName = "demo"
+	cfg.Provision.PodCIDR = "not-a-cidr" // stops right after the permission gate
+	body, err := json.Marshal(api.DeployRequest{
+		Platform: "vmware-workstation",
+		Cluster:  cfg,
+		Apps:     []model.AppBlueprint{{AppID: "metrics-server"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// An identity without apps:install may not smuggle app installs
+	// through the deploy endpoint.
+	limited := &auth.Identity{Username: "limited", Permissions: []auth.Permission{auth.PermClustersDeploy}}
+	ctx := auth.WithIdentity(context.Background(), limited)
+	req := httptest.NewRequest(http.MethodPost, "/api/deploy", strings.NewReader(string(body))).WithContext(ctx)
+	resp := httptest.NewRecorder()
+	s.HandleDeploy(resp, req)
+	if resp.Code != http.StatusForbidden {
+		t.Errorf("status = %d, want 403; body: %s", resp.Code, resp.Body.String())
+	}
+	if s.jobMgr.IsRunning("demo") {
+		t.Error("no job may start without apps:install")
+	}
+
+	// With apps:install the gate passes and validation reports the bad CIDR.
+	allowed := &auth.Identity{Username: "root", Permissions: []auth.Permission{auth.PermAppsInstall}}
+	ctx = auth.WithIdentity(context.Background(), allowed)
+	req = httptest.NewRequest(http.MethodPost, "/api/deploy", strings.NewReader(string(body))).WithContext(ctx)
+	resp = httptest.NewRecorder()
+	s.HandleDeploy(resp, req)
+	if resp.Code == http.StatusForbidden {
+		t.Errorf("apps:install holder must pass the gate: %s", resp.Body.String())
+	}
+	if resp.Code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 for the bad CIDR; body: %s", resp.Code, resp.Body.String())
 	}
 }
 

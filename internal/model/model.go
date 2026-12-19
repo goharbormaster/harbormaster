@@ -545,6 +545,10 @@ type ClusterRecord struct {
 	Nodes                   []Node        `json:"nodes,omitempty"`
 	Config                  ClusterConfig `json:"config"`
 	PluginConn              PluginConfig  `json:"pluginConn"`
+	// BlueprintApps is the app set carried from the blueprint a cluster
+	// was created from: installed once the next deploy succeeds, then
+	// cleared (failed entries stay for the next attempt).
+	BlueprintApps []AppBlueprint `json:"blueprintApps,omitempty"`
 }
 
 // Domain is a managed domain record (Domains view). Domains also

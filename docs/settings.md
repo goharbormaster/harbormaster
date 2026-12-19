@@ -4,19 +4,22 @@ Configuration resolves from these layers (later wins):
 
 1. Built-in defaults
 2. Environment variables (`HARBORMASTER_*`)
-3. `harbormaster serve` flags, for the fields that have flags (they
-   override env values already loaded into the same fields)
-4. Persisted settings on the selected store (the `settings.json`
+3. Persisted settings on the selected store (the `settings.json`
    file in the data directory by default, or the `hm_settings` SQL
    table), edited in the Web UI under **Settings** (`settings:read`
    to view, `settings:write` to change; read without write shows a
    read-only form)
+4. `harbormaster serve` flags, for the fields that have flags: explicit
+   command-line flags are re-applied last and win over everything,
+   including persisted settings
 
-At startup, the persisted settings override the earlier layers. At
-runtime, saving in the UI validates the whole candidate config
+At startup, the persisted settings override env values, then explicit
+flags override both. At runtime, saving in the UI validates the whole
+candidate config
 first — a failed validation changes nothing — then persists and
-applies it live. Only two fields are restart-required, flagged as
-`requiresRestart` in the UI/API: listen address (`server.addr`) and
+applies it live. A few fields are restart-required, flagged as
+`requiresRestart` in the UI/API: listen address (`server.addr`), the
+TLS certificate/key paths (`server.tlsCertFile`/`server.tlsKeyFile`) and
 store DSN (`storage.storeDSN`). With a SQL store, the startup DSN
 (env/`--store` flag) locates the settings table and stays
 authoritative for every store — restart with the new
@@ -28,7 +31,9 @@ authoritative for every store — restart with the new
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `HARBORMASTER_ADDR` | Listen address | `:8080` |
+| `HARBORMASTER_ADDR` | Listen address | `:8080` (plain HTTP) or `:8443` when TLS is configured |
+| `HARBORMASTER_TLS_CERT_FILE` | TLS certificate file (PEM) - set with the key file to serve HTTPS; unset serves plain HTTP | - |
+| `HARBORMASTER_TLS_KEY_FILE` | TLS private key file (PEM), paired with the certificate | - |
 | `HARBORMASTER_DATA_DIR` | Base dir for store, `settings.json`, kubeconfigs, apps, plugins, themes, credentials | `.` |
 | `HARBORMASTER_STORE` | Entity store for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts, credentials): file path, `postgres://…`, `mysql://…` (tables are created automatically) | `harbormaster.db` under the data dir |
 | `HARBORMASTER_QUARTERMASTER_KEY` | Quartermaster master key (32 bytes, base64 or hex) — **required** (or `--quartermaster-key` / `--quartermaster-key-file` flags, or `HARBORMASTER_QUARTERMASTER_KEY_FILE`); the server refuses to start without a key. Inject it from your secret manager and back it up together with the Quartermaster data. | — (required) |
@@ -82,6 +87,31 @@ mixed concurrent load sustains ~1,280 req/s; at 10,000 clusters /
 roughly 1,000 clusters or 50k job records, prefer Postgres/MySQL
 via `HARBORMASTER_STORE` — filtering moves to SQL indexes and all
 entity stores share one pool.
+
+## TLS / HTTPS
+
+`serve` speaks HTTPS when a certificate and key are configured, and plain
+HTTP otherwise:
+
+```bash
+harbormaster serve --tls-cert /etc/harbormaster/server.crt \
+                   --tls-key /etc/harbormaster/server.key
+# equivalently: HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE
+```
+
+- Both files are required together; setting only one refuses to start.
+- The default port follows the scheme: `:8080` for plain HTTP, `:8443`
+  with TLS (an address still on port 8080 is moved to 8443). Any other
+  explicit port is kept.
+- Minimum TLS version is 1.2, and the session cookie is marked `Secure`
+  automatically on HTTPS.
+- Settings → Server & Logging shows the served certificate (subject,
+  issuer, expiry) and can import a replacement pair. Imported files are
+  written to `<data-dir>/tls/` (`server.key` is 0600) and apply on the
+  next start.
+- Global barrelmen are alerted as the certificate nears expiry: warning
+  below the warn window (default 30 days), critical below the critical
+  window (default 14 days). Both are editable in the same card.
 
 ## Persisted settings sections
 

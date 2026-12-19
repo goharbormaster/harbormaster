@@ -178,6 +178,11 @@ func (s *Server) routes() []route {
 		// Global settings (persisted; see backend/settings.go)
 		{pattern: "GET /api/settings", permission: auth.PermSettingsRead, handler: s.handleGetSettings},
 		{pattern: "PUT /api/settings", permission: auth.PermSettingsWrite, handler: s.handlePutSettings, body: jsonBodyOf(settings.Settings{})},
+		// TLS management (Settings → Server & Logging)
+		{pattern: "GET /api/settings/tls", permission: auth.PermSettingsRead, handler: s.handleGetTLS},
+		{pattern: "PUT /api/settings/tls", permission: auth.PermSettingsWrite, handler: s.handlePutTLS, body: explicitBody(objSchema(map[string]any{
+			"cert": strProp(), "key": strProp(), "warnDays": intProp(), "criticalDays": intProp(),
+		}), false)},
 		// Bare-metal host inventory (cluster Nodes tab; fixed
 		// physical hosts added to clusters manually, never autoscaled)
 		{pattern: "GET /api/baremetal-hosts", permission: auth.PermBareMetalRead, handler: h.HandleListBareMetalHosts},
