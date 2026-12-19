@@ -1,6 +1,8 @@
 # Example cluster config for `harbormaster cluster create -f`.
 # Copy, edit, deploy:
-#   harbormaster cluster create -f examples/cluster.example.yaml --conn baseURL=http://127.0.0.1:8697
+#   harbormaster cluster create -f examples/cluster.example.yaml --platform vmware-workstation --conn baseURL=http://127.0.0.1:8697
+# The drydock platform and its connection values are deploy flags, not
+# ClusterConfig fields (the As-Code spec carries them per cluster).
 # Parsed strictly by model.LoadClusterConfig (unknown fields are
 # errors); defaults mirror GET /api/defaults and the create dialog.
 # See docs/cli.md for the flag reference.
@@ -53,7 +55,7 @@ provision:
   kubernetesVersion: v1.35
   cni: flannel # flannel | calico | cilium | custom
   cniManifest: "" # required when cni: custom (URL or inline YAML)
-  cri: containerd # containerd (default, built-in installer) | crio (catalog installScript)
+  cri: containerd # containerd (default) | crio | cri-dockerd - each installs from its catalog app
   criFields: {} # values for the selected CRI app's declared fields (e.g. cgroupDriver: systemd for crio)
   kubeVIPImage: "" # empty = default kube-vip image
   netInterface: "" # empty = auto-detect

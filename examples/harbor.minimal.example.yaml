@@ -1,0 +1,18 @@
+# Minimal HarborMaster-as-Code fleet spec.
+# Usage:
+#   harbormaster validate -f examples/harbor.minimal.example.yaml
+#   harbormaster plan     -f examples/harbor.minimal.example.yaml
+#   harbormaster apply    -f examples/harbor.minimal.example.yaml
+# Full format: docs/as-code.md (schema: schemas/harbor.schema.json)
+
+version: 1
+
+clusters:
+  # Import an existing cluster from a kubeconfig file on the runner.
+  - name: imported-01
+    kubeconfig: ./imported-01.kubeconfig.yaml
+
+apps:
+  # Install metrics-server on it through the catalog.
+  - cluster: imported-01
+    app: metrics-server
