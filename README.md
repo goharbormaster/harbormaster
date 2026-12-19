@@ -35,10 +35,9 @@ executable. No agent runs inside your clusters: it talks to them
 directly over kubeconfig (client-go) and provisions nodes over SSH
 with kubeadm. Drydock plugins (standalone RPC binaries) create the
 VMs underneath; HarborMaster handles everything above them.
-HarborMaster is built to flex around your stack: provisioning
-(drydocks) and alerting (barrelmen) are community-extensible
-plugins — add a platform or a notification channel without forking
-the core.
+Provisioning (drydocks) and alerting (barrelmen) are plugins, so you
+can add a platform or a notification channel without forking the
+core.
 
 **Status:** v1.1.0 is the latest release on the 1.x “Maiden Voyage”
 line (v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on
@@ -173,12 +172,11 @@ with live logs.
 
 ### Application delivery (CD)
 
-- Built-in catalog (generated from `scripts/apps.yaml`, 50+ apps:
+- Built-in catalog (generated from `scripts/apps.yaml`, 60 apps:
   ingress, GitOps, storage, observability, databases) deployed as
   Helm charts or raw/kustomize manifests.
-- Declared per-app fields (passwords, passwords generated on first
-  install and reused on upgrade, replica counts) validated before
-  anything runs.
+- Per-app fields (a password generated on first install and reused on
+  upgrade, replica counts) are validated before anything runs.
 - Requirement groups: suggested companions are surfaced, required
   ones installed automatically.
 - Custom app repositories from git or local directories, synced into
