@@ -1,8 +1,31 @@
 .git
+# Nested checkouts (plugin repos) carry their own .git dirs
+**/.git
 frontend-react/node_modules
+**/node_modules
 frontend-react/dist
+/dist
 # Generated locally; regenerated inside the builder stage
 /plugins
 /apps
+# Local binaries and runtime state (never shipped)
+*.exe
+*.hdp
+*.hbp
+/harbormaster
+/harbormaster.db
+/cluster.json
+/settings.json
+/groups.json
+/jobs.json
+/kubeconfigs
+/credentials
 # Local audit notes (gitignored, never shipped)
 /AUDIT.md
+# Local staging/scratch trees (gitignored, never shipped)
+/wiki
+/concepts
+/dev-stand.yaml
+# Local TLS test certificates - the private key must never enter the
+# build context
+/.certs

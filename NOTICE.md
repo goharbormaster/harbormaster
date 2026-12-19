@@ -56,7 +56,7 @@ Apache-2.0 (55):
   go.yaml.in/yaml/v2 v2.4.4
   go.yaml.in/yaml/v3 v3.0.6
   google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa
-  google.golang.org/grpc v1.83.1
+  google.golang.org/grpc v1.83.2
   gopkg.in/yaml.v3 v3.0.1
   k8s.io/api v0.37.3
   k8s.io/apimachinery v0.37.3
@@ -69,8 +69,10 @@ Apache-2.0 (55):
   sigs.k8s.io/structured-merge-diff/v6 v6.4.2
   sigs.k8s.io/yaml v1.6.0
 
-BSD-2-Clause (2):
+BSD-2-Clause (4):
   github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
+  github.com/redis/go-redis/v9 v9.24.1
+  github.com/zeebo/xxh3 v1.1.0
   gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c
 
 BSD-3-Clause (23):
@@ -101,8 +103,12 @@ BSD-3-Clause (23):
 ISC (1):
   github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 
-MIT (25):
+MIT (30):
   github.com/Azure/go-ntlmssp v0.1.1
+  github.com/KyleBanks/depth v1.2.1
+  github.com/alicebob/miniredis/v2 v2.41.0
+  github.com/bsm/ginkgo/v2 v2.12.0
+  github.com/bsm/gomega v1.27.10
   github.com/cespare/xxhash/v2 v2.3.0
   github.com/emicklei/go-restful/v3 v3.13.0
   github.com/fatih/color v1.13.0
@@ -115,18 +121,19 @@ MIT (25):
   github.com/jackc/pgx/v5 v5.13.0
   github.com/jackc/puddle/v2 v2.2.3
   github.com/json-iterator/go v1.1.12
+  github.com/klauspost/cpuid/v2 v2.4.0
   github.com/kr/pretty v0.3.1
   github.com/kr/text v0.2.0
-  github.com/KyleBanks/depth v1.2.1
   github.com/mattn/go-colorable v0.1.12
   github.com/mattn/go-isatty v0.0.17
   github.com/stretchr/objx v0.5.3
-  github.com/stretchr/testify v1.11.1
+  github.com/stretchr/testify v1.12.1
   github.com/swaggo/files v1.0.1
   github.com/swaggo/http-swagger v1.3.4
   github.com/swaggo/swag v1.16.6
   github.com/x448/float16 v0.8.4
-  khroma 2.1.0
+  github.com/yuin/gopher-lua v1.1.1
+  go.uber.org/atomic v1.12.0
 
 MPL-2.0 (4):
   github.com/go-sql-driver/mysql v1.11.0
@@ -134,7 +141,7 @@ MPL-2.0 (4):
   github.com/hashicorp/go-uuid v1.0.3
   github.com/hashicorp/yamux v0.1.2
 
-Total: 110 packages.
+Total: 117 packages.
 
 ## npm packages (frontend bundle)
 
@@ -566,11 +573,14 @@ MPL-2.0 (12):
 Unlicense (1):
   robust-predicates 3.0.3
 
-Total: 402 packages.
+unknown (1):
+  khroma 2.1.0
+
+Total: 405 packages.
 
 ## Built-in app catalog (third-party applications)
 
-The built-in catalog (54 entries, generated from `scripts/apps.yaml`)
+The built-in catalog (60 entries, generated from `scripts/apps.yaml`)
 contains HarborMaster-authored Helm values, install scripts,
 descriptions, and icons for third-party applications. HarborMaster
 does **not** redistribute those applications' binaries: Helm charts
@@ -583,8 +593,9 @@ different terms (for example Elastic License, BUSL, or AGPL-family
 terms); the upstream terms for the application you install govern.
 
 - **CNI** (`type: cni`, provisioner-installed): Flannel (VXLAN),
-  Calico (Tigera Operator), Cilium (eBPF)
-- **CRI** (`type: cri`, provisioner-installed): Containerd, CRI-O
+  Calico (Tigera Operator), Cilium (eBPF), Antrea, Kube-router
+- **CRI** (`type: cri`, provisioner-installed): Containerd, CRI-O,
+  Docker Engine (cri-dockerd)
 - **Load balancer** (`type: lb`, provisioner-installed): kube-vip
 - **OIDC providers** (`type: oidc`, provisioning-managed): Dex,
   Keycloak, Zitadel
@@ -597,7 +608,8 @@ terms); the upstream terms for the application you install govern.
   Longhorn, MetalLB, Metrics Server, MongoDB (Community Operator),
   MySQL, NATS, Node Exporter, OpenEBS, OpenTelemetry Collector,
   PostgreSQL, Prometheus, Redis, Rook-Ceph, Sealed Secrets,
-  Snapshot Controller, Tempo, Traefik, Vault, Velero, and Keycloak
+  Snapshot Controller, Tempo, Traefik, Vault, Velero, TopoLVM,
+  Democratic-CSI, CDI (Containerized Data Importer), and Keycloak
   (community chart)
 
 Application and project names above are trademarks of their
