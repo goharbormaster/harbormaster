@@ -1,0 +1,40 @@
+# SQL demo: Postgres as the single entity store.
+#   docker compose -f demos/sql/docker-compose.yml up -d
+#   open http://127.0.0.1:8080 (admin / harbormaster-admin)
+name: hm-demo-sql
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: harbormaster
+      POSTGRES_PASSWORD: harbormaster
+      POSTGRES_DB: harbormaster
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harbormaster -d harbormaster"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+  harbormaster:
+    image: ${HARBORMASTER_IMAGE:-ghcr.io/goharbormaster/harbormaster:latest}
+    command: ["serve", "--data-dir", "/data"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      HARBORMASTER_AUTH_USERNAME: admin
+      HARBORMASTER_AUTH_PASSWORD: harbormaster-admin
+      HARBORMASTER_STORE: postgres://harbormaster:harbormaster@postgres:5432/harbormaster?sslmode=disable
+      # Demo-only key: data is unreadable if it changes. Never use for real.
+      HARBORMASTER_QUARTERMASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    volumes:
+      - hm-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  hm-data:
+  pg-data:

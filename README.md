@@ -437,6 +437,19 @@ OIDC, or create one with a drydock plugin. Full modes (systemd,
 Docker Compose from a checkout, upgrades, troubleshooting):
 [`INSTALL.md`](INSTALL.md).
 
+## Try it locally
+
+The [`demos/`](demos/README.md) folder has ready-to-run Docker Compose
+installations for trying HarborMaster on your machine: minimal (JSON
+store), Postgres, Redis sessions, HTTPS with a generated certificate,
+Keycloak SSO, and a full stand with LDAP + OIDC + Postgres + Redis.
+
+```bash
+docker compose -f demos/minimal/docker-compose.yml up -d
+# open http://127.0.0.1:8080 (admin / harbormaster-admin)
+docker compose -f demos/minimal/docker-compose.yml down -v
+```
+
 ## CLI: `harbormaster` (h10r)
 
 One binary is both server and client — no separate install. Like

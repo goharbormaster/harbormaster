@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +45,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
   const [focusAppId, setFocusAppId] = useState<string | null>(null);
   // Running install job mirrored from the Apps tab pipeline: live logs
   // polled from the app-job status endpoint until the job finishes.
-  const [pendingInstall, setPendingInstall] = useState<{ label: string } | null>(null);
+  const [pendingInstall, setPendingInstall] = useState<{ appId: string; label: string } | null>(null);
   const [installLogs, setInstallLogs] = useState("");
   // Poll on the cluster page's Auto-refresh cadence (0 = off).
   const refetchInterval = refreshMs && refreshMs > 0 ? refreshMs : false;
@@ -148,13 +148,19 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
         force: form.force,
       }),
     onSuccess: () => {
-      if (installApp) setPendingInstall({ label: installApp.name || installApp.id });
+      if (installApp) setPendingInstall({ appId: installApp.id, label: installApp.name || installApp.id });
       setInstallApp(null);
       setInstallLogs("");
       void queryClient.invalidateQueries({ queryKey: ["cluster-apps", refLabel] });
       void queryClient.invalidateQueries({ queryKey: ["cluster-manifest-apps", refLabel] });
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error(t("structure.install.busy"));
+        return;
+      }
+      toast.error(err instanceof Error ? err.message : String(err));
+    },
   });
 
   // Poll the app-install job while it runs, like the Apps tab does.
@@ -275,7 +281,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
         byId={catalogById}
         onClose={() => setInstallApp(null)}
         onSubmit={(form) => installApp && installMutation.mutate({ app: installApp, form })}
-        submitting={installMutation.isPending || !!pendingInstall}
+        submitting={installMutation.isPending || pendingInstall?.appId === installApp?.id}
         onOpenDetail={(id) => setInstallApp(catalogById.get(id) ?? null)}
       />
     </div>
