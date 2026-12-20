@@ -114,6 +114,11 @@ templates, rules, and reminder intervals.*
 *Themes — four built-in families × dark/light (Neon Grid shown),
 plus runtime-pluggable themes and language packs.*
 
+<p align="center">
+  <img src="assets/screenshots/structure.png" alt="HarborMaster cluster structure" width="900">
+</p>
+
+*Structure - app dependency graph, drilling into each app's Kubernetes objects.*
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
