@@ -67,3 +67,6 @@ __pycache__/
 
 # Local TLS test certificates (generated, never commit)
 /.certs/
+
+# Demo seed data is documentation, not runtime state
+!demos/seed/*

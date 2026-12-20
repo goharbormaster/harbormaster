@@ -30,8 +30,26 @@ services:
       timeout: 3s
       retries: 20
 
+
+  seed:
+    image: alpine:3.20
+    volumes:
+      - hm-data:/data
+      - ../seed:/seed:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /data/harbormaster.db ]; then echo "already seeded"; exit 0; fi
+        cp /seed/clusters.json /data/harbormaster.db
+        cp /seed/jobs.json /data/jobs.json
+        echo "seeded demo fleet"
+
   harbormaster:
-    image: ${HARBORMASTER_IMAGE:-ghcr.io/goharbormaster/harbormaster:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:dev
     command: ["serve", "--data-dir", "/data"]
     ports:
       - "127.0.0.1:8080:8080"
@@ -58,6 +76,8 @@ services:
     depends_on:
       keycloak:
         condition: service_started
+      seed:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 

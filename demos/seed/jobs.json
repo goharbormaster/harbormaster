@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "jobs": [
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660011",
+      "cluster": "harbor-prod",
+      "clusterId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "domain": "prod.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "deploy",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[09:12:03] Initializing primary control plane",
+        "[09:18:41] Joining control plane harbor-prod-cp-02",
+        "[09:26:10] Cluster deployed successfully"
+      ],
+      "startedAt": "2026-12-18T09:12:03Z",
+      "finishedAt": "2026-12-18T09:26:10Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660012",
+      "cluster": "harbor-prod",
+      "clusterId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "domain": "prod.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "install",
+      "appId": "grafana",
+      "appName": "Grafana",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[09:31:02] Installing Grafana",
+        "[09:33:40] release \"grafana\" installed",
+        "[09:33:40] Operation completed successfully."
+      ],
+      "startedAt": "2026-12-18T09:31:02Z",
+      "finishedAt": "2026-12-18T09:33:40Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660013",
+      "cluster": "harbor-prod",
+      "clusterId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "domain": "prod.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "install",
+      "appId": "longhorn",
+      "appName": "Longhorn",
+      "state": "failed",
+      "error": "helm upgrade failed: timed out waiting for the condition",
+      "progress": 60,
+      "logs": [
+        "[09:40:11] Installing Longhorn",
+        "[09:40:11] $ helm upgrade --install longhorn longhorn/longhorn",
+        "[09:52:47] Error: timed out waiting for the condition",
+        "[09:52:47] Operation failed."
+      ],
+      "startedAt": "2026-12-18T09:40:11Z",
+      "finishedAt": "2026-12-18T09:52:47Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660014",
+      "cluster": "harbor-stage",
+      "clusterId": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+      "domain": "stage.example.com",
+      "user": "alice",
+      "subject": "user:alice",
+      "provider": "managed",
+      "action": "install",
+      "appId": "ingress-nginx",
+      "appName": "Nginx Ingress Controller",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[10:02:15] Installing Nginx Ingress Controller",
+        "[10:03:51] release \"ingress-nginx\" installed"
+      ],
+      "startedAt": "2026-12-19T10:02:15Z",
+      "finishedAt": "2026-12-19T10:03:51Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660015",
+      "cluster": "harbor-stage",
+      "clusterId": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+      "domain": "stage.example.com",
+      "user": "alice",
+      "subject": "user:alice",
+      "provider": "managed",
+      "action": "uninstall",
+      "appId": "argo-rollouts",
+      "appName": "Argo Rollouts",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[10:10:02] Uninstalling release \"argo-rollouts\" from namespace \"argo-rollouts\"...",
+        "[10:10:02] release \"argo-rollouts\" uninstalled",
+        "[10:10:02] Operation completed successfully."
+      ],
+      "startedAt": "2026-12-19T10:10:02Z",
+      "finishedAt": "2026-12-19T10:10:05Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660016",
+      "cluster": "harbor-stage",
+      "clusterId": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+      "domain": "stage.example.com",
+      "user": "bob",
+      "subject": "user:bob",
+      "provider": "managed",
+      "action": "k8s-upgrade",
+      "state": "failed",
+      "error": "kubeadm upgrade apply failed on harbor-stage-cp-01",
+      "progress": 45,
+      "logs": [
+        "[11:20:00] Upgrading Kubernetes from v1.34 to v1.35 on 5 node(s)",
+        "[11:20:00] Upgrading primary control plane harbor-stage-cp-01",
+        "[11:26:31] error: failed to download the kubelet package",
+        "[11:26:31] Operation failed."
+      ],
+      "startedAt": "2026-12-19T11:20:00Z",
+      "finishedAt": "2026-12-19T11:26:31Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660017",
+      "cluster": "harbor-stage",
+      "clusterId": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+      "domain": "stage.example.com",
+      "user": "bob",
+      "subject": "user:bob",
+      "provider": "managed",
+      "action": "vuln-scan",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[12:00:00] Scanning 14 images with Trivy",
+        "[12:02:44] 3 images with vulnerabilities (critical 1, high 4)",
+        "[12:02:44] Operation completed successfully."
+      ],
+      "startedAt": "2026-12-19T12:00:00Z",
+      "finishedAt": "2026-12-19T12:02:44Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660018",
+      "cluster": "harbor-lab",
+      "clusterId": "c3d4e5f60718293a4b5c6d7e8f90a1b2",
+      "domain": "lab.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "deploy",
+      "state": "failed",
+      "error": "kubeadm init failed on harbor-lab-cp-01",
+      "progress": 70,
+      "logs": [
+        "[13:05:22] Preparing container runtime/k8s on node harbor-lab-cp-01",
+        "[13:11:47] kubeadm init failed",
+        "[13:11:47] Operation failed."
+      ],
+      "startedAt": "2026-12-19T13:05:22Z",
+      "finishedAt": "2026-12-19T13:11:47Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff660019",
+      "cluster": "harbor-lab",
+      "clusterId": "c3d4e5f60718293a4b5c6d7e8f90a1b2",
+      "domain": "lab.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "clean",
+      "state": "cancelled",
+      "progress": 20,
+      "logs": [
+        "[13:20:00] Cleaning node harbor-lab-cp-01",
+        "[13:20:31] Cancel requested",
+        "[13:20:31] Operation cancelled."
+      ],
+      "startedAt": "2026-12-19T13:20:00Z",
+      "finishedAt": "2026-12-19T13:20:31Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff66001a",
+      "cluster": "harbor-edge",
+      "clusterId": "d4e5f60718293a4b5c6d7e8f90a1b2c3",
+      "domain": "edge.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "scale",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[14:00:00] Scaling workers 0 -> 1",
+        "[14:04:12] Node harbor-edge-worker-01 joined"
+      ],
+      "startedAt": "2026-12-19T14:00:00Z",
+      "finishedAt": "2026-12-19T14:04:12Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff66001b",
+      "cluster": "harbor-edge",
+      "clusterId": "d4e5f60718293a4b5c6d7e8f90a1b2c3",
+      "domain": "edge.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "clean",
+      "state": "completed",
+      "progress": 100,
+      "logs": [
+        "[14:10:00] Cleaning node harbor-edge-cp-01",
+        "[14:11:20] All cluster nodes cleaned successfully"
+      ],
+      "startedAt": "2026-12-19T14:10:00Z",
+      "finishedAt": "2026-12-19T14:11:20Z"
+    },
+    {
+      "id": "0001aa11bb22cc33dd44ee55ff66001c",
+      "cluster": "harbor-prod",
+      "clusterId": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      "domain": "prod.example.com",
+      "user": "admin",
+      "subject": "local:admin",
+      "provider": "local",
+      "action": "install",
+      "appId": "metrics-server",
+      "appName": "Metrics Server",
+      "state": "running",
+      "progress": 35,
+      "logs": [
+        "[15:00:00] Installing Metrics Server",
+        "[15:00:12] $ helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server/",
+        "[15:00:30] Hang tight while we grab the latest from your chart repositories..."
+      ],
+      "startedAt": "2026-12-19T15:00:00Z"
+    }
+  ]
+}
