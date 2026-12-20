@@ -18,8 +18,29 @@ services:
     volumes:
       - pg-data:/var/lib/postgresql/data
 
+
+  seed:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../seed:/seed:ro
+    environment:
+      PGPASSWORD: harbormaster
+    command:
+      - sh
+      - -c
+      - |
+        # Wait for HarborMaster to create its schema, then load the demo fleet.
+        until psql -h postgres -U harbormaster -d harbormaster -tAc "SELECT 1 FROM clusters LIMIT 1" >/dev/null 2>&1; do sleep 2; done
+        psql -h postgres -U harbormaster -d harbormaster -v ON_ERROR_STOP=1 -f /seed/seed.sql
+
   harbormaster:
-    image: ${HARBORMASTER_IMAGE:-ghcr.io/goharbormaster/harbormaster:latest}
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:dev
     command: ["serve", "--data-dir", "/data"]
     ports:
       - "127.0.0.1:8080:8080"
