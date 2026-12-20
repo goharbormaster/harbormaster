@@ -34,8 +34,8 @@ ARG KUBELOGIN_VERSION=v0.2.22
 ARG AWS_IAM_AUTHENTICATOR_VERSION=v0.7.11
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go install github.com/Azure/kubelogin@${KUBELOGIN_VERSION} \
- && go install sigs.k8s.io/aws-iam-authenticator/cmd/aws-iam-authenticator@${AWS_IAM_AUTHENTICATOR_VERSION}
+    go install -ldflags="-s -w" github.com/Azure/kubelogin@${KUBELOGIN_VERSION} \
+ && go install -ldflags="-s -w" sigs.k8s.io/aws-iam-authenticator/cmd/aws-iam-authenticator@${AWS_IAM_AUTHENTICATOR_VERSION}
 
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -51,7 +51,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
-    go build -trimpath -o /out/harbormaster ./cmd/harbormaster
+    go build -trimpath -ldflags="-s -w" -o /out/harbormaster ./cmd/harbormaster
 # Plugin builds last: plugin sources change often and must not invalidate
 # the main binary layer.
 RUN --mount=type=cache,target=/go/pkg/mod \
