@@ -455,30 +455,32 @@ export function BarrelmanScopeEditor({
                   {t("barrelmen.actionsHint")}
                 </p>
               </div>
-              <div className="grid gap-1.5">
-                <Label>{t("settings.barrelmen.minSeverity")}</Label>
-                <Select
-                  value={rule.minSeverity || "info"}
-                  items={[
-                    { value: "info", label: "info" },
-                    { value: "warning", label: "warning" },
-                    { value: "critical", label: "critical" },
-                  ]}
-                  disabled={!canWrite}
-                  onValueChange={(v) => v !== null && updateRule(idx, { minSeverity: v })}
-                >
-                  <SelectTrigger className="w-full" aria-label={t("settings.barrelmen.minSeverity")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="info">info</SelectItem>
-                    <SelectItem value="warning">warning</SelectItem>
-                    <SelectItem value="critical">critical</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {!restrictToScope ? (
-                <>
+              {/* Severity and cluster filters share one explicit row so they
+                  always stay parallel. */}
+              <div className="grid items-start gap-3 sm:col-span-2 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label>{t("settings.barrelmen.minSeverity")}</Label>
+                  <Select
+                    value={rule.minSeverity || "info"}
+                    items={[
+                      { value: "info", label: "info" },
+                      { value: "warning", label: "warning" },
+                      { value: "critical", label: "critical" },
+                    ]}
+                    disabled={!canWrite}
+                    onValueChange={(v) => v !== null && updateRule(idx, { minSeverity: v })}
+                  >
+                    <SelectTrigger className="w-full" aria-label={t("settings.barrelmen.minSeverity")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="info">info</SelectItem>
+                      <SelectItem value="warning">warning</SelectItem>
+                      <SelectItem value="critical">critical</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {!restrictToScope ? (
                   <div className="grid gap-1.5">
                     <Label>{t("settings.barrelmen.clusters")}</Label>
                     <Input
@@ -495,6 +497,10 @@ export function BarrelmanScopeEditor({
                       {t("settings.barrelmen.clustersHint")}
                     </p>
                   </div>
+                ) : null}
+              </div>
+              {!restrictToScope ? (
+                <>
                   <div className="grid gap-1.5">
                     <Label>{t("barrelmen.domains")}</Label>
                     <Input
