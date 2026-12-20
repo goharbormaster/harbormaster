@@ -429,9 +429,10 @@ export function BarrelmanScopeEditor({
                   </SelectContent>
                 </Select>
               </div>
+              {ruleEventValue(rule).startsWith("job.") ? (
               <div className="sm:col-span-2">
                 <Label>{t("barrelmen.actions")}</Label>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
                   {Array.from(new Set([...BARRELMAN_JOB_ACTIONS, ...ruleActionsValue(rule)])).map(
                     (action) => (
                       <label key={action} className="flex items-center gap-1.5 font-mono text-sm">
@@ -455,6 +456,7 @@ export function BarrelmanScopeEditor({
                   {t("barrelmen.actionsHint")}
                 </p>
               </div>
+              ) : null}
               <div className="grid gap-1.5">
                 <Label>{t("settings.barrelmen.minSeverity")}</Label>
                 <Select
@@ -513,7 +515,7 @@ export function BarrelmanScopeEditor({
               ) : null}
               <div className="sm:col-span-2">
                 <Label>{t("settings.barrelmen.targets")}</Label>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1.5">
+                <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
                   {barrelmen.map((b) => (
                     <label key={b.name} className="flex items-center gap-1.5 text-sm">
                       <Checkbox
