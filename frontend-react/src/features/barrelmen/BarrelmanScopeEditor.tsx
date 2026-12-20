@@ -101,6 +101,26 @@ const KNOWN_RULE_EVENTS = [
   "baremetal.host-removed",
   "domain.created",
   "domain.deleted",
+  "app.installed",
+  "app.install-failed",
+  "app.updated",
+  "cluster.power-on",
+  "cluster.power-off",
+  "auth.locked-out",
+  "token.created",
+  "token.revoked",
+  "user.created",
+  "user.updated",
+  "user.deleted",
+  "group.created",
+  "group.updated",
+  "group.deleted",
+  "quartermaster.credential-created",
+  "quartermaster.credential-rotated",
+  "quartermaster.credential-deleted",
+  "settings.updated",
+  "oidc.mapping-updated",
+  "barrelman.delivery-failed",
 ];
 
 const JOB_STATES = ["started", "completed", "failed", "cancelled"];
@@ -404,6 +424,26 @@ export function BarrelmanScopeEditor({
                     { value: "baremetal.host-removed", label: "baremetal.host-removed" },
                     { value: "domain.created", label: "domain.created" },
                     { value: "domain.deleted", label: "domain.deleted" },
+                    { value: "app.installed", label: "app.installed" },
+                    { value: "app.install-failed", label: "app.install-failed" },
+                    { value: "app.updated", label: "app.updated" },
+                    { value: "cluster.power-on", label: "cluster.power-on" },
+                    { value: "cluster.power-off", label: "cluster.power-off" },
+                    { value: "auth.locked-out", label: "auth.locked-out" },
+                    { value: "token.created", label: "token.created" },
+                    { value: "token.revoked", label: "token.revoked" },
+                    { value: "user.created", label: "user.created" },
+                    { value: "user.updated", label: "user.updated" },
+                    { value: "user.deleted", label: "user.deleted" },
+                    { value: "group.created", label: "group.created" },
+                    { value: "group.updated", label: "group.updated" },
+                    { value: "group.deleted", label: "group.deleted" },
+                    { value: "quartermaster.credential-created", label: "quartermaster.credential-created" },
+                    { value: "quartermaster.credential-rotated", label: "quartermaster.credential-rotated" },
+                    { value: "quartermaster.credential-deleted", label: "quartermaster.credential-deleted" },
+                    { value: "settings.updated", label: "settings.updated" },
+                    { value: "oidc.mapping-updated", label: "oidc.mapping-updated" },
+                    { value: "barrelman.delivery-failed", label: "barrelman.delivery-failed" },
                   ]}
                   disabled={!canWrite}
                   onValueChange={(v) =>
@@ -442,6 +482,26 @@ export function BarrelmanScopeEditor({
                     <SelectItem value="baremetal.host-removed">baremetal.host-removed</SelectItem>
                     <SelectItem value="domain.created">domain.created</SelectItem>
                     <SelectItem value="domain.deleted">domain.deleted</SelectItem>
+                    <SelectItem value="app.installed">app.installed</SelectItem>
+                    <SelectItem value="app.install-failed">app.install-failed</SelectItem>
+                    <SelectItem value="app.updated">app.updated</SelectItem>
+                    <SelectItem value="cluster.power-on">cluster.power-on</SelectItem>
+                    <SelectItem value="cluster.power-off">cluster.power-off</SelectItem>
+                    <SelectItem value="auth.locked-out">auth.locked-out</SelectItem>
+                    <SelectItem value="token.created">token.created</SelectItem>
+                    <SelectItem value="token.revoked">token.revoked</SelectItem>
+                    <SelectItem value="user.created">user.created</SelectItem>
+                    <SelectItem value="user.updated">user.updated</SelectItem>
+                    <SelectItem value="user.deleted">user.deleted</SelectItem>
+                    <SelectItem value="group.created">group.created</SelectItem>
+                    <SelectItem value="group.updated">group.updated</SelectItem>
+                    <SelectItem value="group.deleted">group.deleted</SelectItem>
+                    <SelectItem value="quartermaster.credential-created">quartermaster.credential-created</SelectItem>
+                    <SelectItem value="quartermaster.credential-rotated">quartermaster.credential-rotated</SelectItem>
+                    <SelectItem value="quartermaster.credential-deleted">quartermaster.credential-deleted</SelectItem>
+                    <SelectItem value="settings.updated">settings.updated</SelectItem>
+                    <SelectItem value="oidc.mapping-updated">oidc.mapping-updated</SelectItem>
+                    <SelectItem value="barrelman.delivery-failed">barrelman.delivery-failed</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
