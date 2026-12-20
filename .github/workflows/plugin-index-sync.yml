@@ -63,9 +63,12 @@ jobs:
             drydock-libvirt
             drydock-openstack
             drydock-ec2
+            drydock-kubevirt
             barrelman-telegram
             barrelman-email
             barrelman-webhook
+            barrelman-discord
+            barrelman-slack
       - name: Mint token for website repo
         id: app_site
         uses: actions/create-github-app-token@v2
