@@ -198,7 +198,7 @@ export function BarrelmanScopeEditor({
   const eventOptions = [
     { value: "__all__", label: t("settings.barrelmen.allEvents") },
     ...EVENT_CATEGORIES.flatMap((cat) => [
-      { value: `${cat}.*`, label: cat === "job" ? t("barrelmen.allJobEvents") : `${cat}.*` },
+      { value: `${cat}.*`, label: `${cat}.*` },
       ...KNOWN_RULE_EVENTS.filter((e) => e.startsWith(cat + ".") && !e.endsWith(".*")).map(
         (e) => ({ value: e, label: e }),
       ),
