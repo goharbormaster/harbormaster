@@ -24,6 +24,25 @@ env:
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
 
+  # Plugin repositories tracked by the index (token scope + updater input).
+  PLUGIN_REPOS: |
+    drydock-vmware-workstation
+    drydock-proxmox
+    drydock-hetzner
+    drydock-mock
+    drydock-incus
+    drydock-docker
+    drydock-vsphere
+    drydock-libvirt
+    drydock-openstack
+    drydock-ec2
+    drydock-kubevirt
+    barrelman-telegram
+    barrelman-email
+    barrelman-webhook
+    barrelman-discord
+    barrelman-slack
+
 permissions:
   contents: read
 
@@ -52,23 +71,7 @@ jobs:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
           owner: goharbormaster
-          repositories: |
-            drydock-vmware-workstation
-            drydock-proxmox
-            drydock-hetzner
-            drydock-mock
-            drydock-incus
-            drydock-docker
-            drydock-vsphere
-            drydock-libvirt
-            drydock-openstack
-            drydock-ec2
-            drydock-kubevirt
-            barrelman-telegram
-            barrelman-email
-            barrelman-webhook
-            barrelman-discord
-            barrelman-slack
+          repositories: ${{ env.PLUGIN_REPOS }}
       - name: Mint token for website repo
         id: app_site
         uses: actions/create-github-app-token@v2
@@ -96,6 +99,7 @@ jobs:
         env:
           SITE_DIR: ${{ github.workspace }}/site
           PLUGINS_TOKEN: ${{ steps.app_plugins.outputs.token }}
+          REPOSITORIES: ${{ env.PLUGIN_REPOS }}
         run: python3 source/.github/sync/update_plugin_index.py
       - name: Commit index update if changed
         env:
