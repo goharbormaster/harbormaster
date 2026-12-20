@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -97,6 +98,30 @@ func safeNextPath(next string) string {
 
 // handleOIDCLogin starts the flow: GET /auth/login?next=/cluster…
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
+	cfg := s.configSnapshot()
+	// The state/PKCE cookies are host-scoped. When the configured redirect
+	// URL names another host than the one the browser is on (localhost vs
+	// 127.0.0.1, or a proxy host), the callback lands where those cookies
+	// don't exist: the first attempt fails back to the login page and a
+	// retry (now on the callback host) succeeds. Start the flow on the
+	// callback host instead.
+	if cfg.OIDCRedirectURL != "" {
+		if u, err := url.Parse(cfg.OIDCRedirectURL); err == nil && u.Host != "" && !strings.EqualFold(u.Host, r.Host) {
+			scheme := u.Scheme
+			if scheme == "" {
+				scheme = "http"
+				if cookieSecure(r) {
+					scheme = "https"
+				}
+			}
+			target := scheme + "://" + u.Host + "/auth/login"
+			if next := safeNextPath(r.URL.Query().Get("next")); next != "/" {
+				target += "?next=" + url.QueryEscape(next)
+			}
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+	}
 	if s.oidcProv() == nil {
 		http.Redirect(w, r, "/login?error=oidc_not_configured", http.StatusFound)
 		return
