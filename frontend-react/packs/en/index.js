@@ -854,7 +854,7 @@ export const STRINGS = {
   "jobs.username": "Username",
   "jobs.view.job.log": "View job log",
   "jobs.view.user.information": "View user information",
-  "logs.apps": "Apps",
+  "logs.apps": "Apps operations",
   "logs.close.tab": "Close log tab",
   "logs.cluster.operations": "Cluster operations",
   "logs.no.app.logs": "No app activity yet - install, update or uninstall an app and its log tab appears here.",
