@@ -1,0 +1,50 @@
+# TLS demo: HTTPS with a self-signed certificate generated on first start.
+#   docker compose -f demos/tls/docker-compose.yml up -d
+#   open https://127.0.0.1:8443 (accept the certificate warning;
+#   admin / harbormaster-admin)
+name: hm-demo-tls
+
+services:
+  certs:
+    image: alpine/openssl
+    volumes:
+      - certs:/certs
+    command:
+      - req
+      - -x509
+      - -newkey
+      - -rsa:2048
+      - -nodes
+      - -days
+      - "365"
+      - -keyout
+      - /certs/server.key
+      - -out
+      - /certs/server.crt
+      - -subj
+      - /CN=localhost
+      - -addext
+      - subjectAltName=DNS:localhost,IP:127.0.0.1
+
+  harbormaster:
+    image: ${HARBORMASTER_IMAGE:-ghcr.io/goharbormaster/harbormaster:latest}
+    command: ["serve", "--data-dir", "/data"]
+    ports:
+      - "127.0.0.1:8443:8443"
+    environment:
+      HARBORMASTER_AUTH_USERNAME: admin
+      HARBORMASTER_AUTH_PASSWORD: harbormaster-admin
+      HARBORMASTER_TLS_CERT_FILE: /certs/server.crt
+      HARBORMASTER_TLS_KEY_FILE: /certs/server.key
+      # Demo-only key: data is unreadable if it changes. Never use for real.
+      HARBORMASTER_QUARTERMASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    volumes:
+      - hm-data:/data
+      - certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+
+volumes:
+  hm-data:
+  certs:

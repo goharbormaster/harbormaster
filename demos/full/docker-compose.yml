@@ -1,0 +1,273 @@
+# HarborMaster local dev stand (not committed: listed in .gitignore).
+#
+#   docker compose -f dev-stand.yaml up -d --build
+#   open https://localhost:8443    (self-signed cert from .certs/ - accept the warning)
+#   local login: admin / harbormaster-admin
+#
+# Services
+#   harbormaster  https://localhost:8443  Postgres entity store, Redis sessions
+#                 (TLS cert/key from ./.certs/server.crt + server.key)
+#   keycloak      http://localhost:8090   OIDC (admin / admin, realm "harbormaster")
+#   ldap          ldap://localhost:1389   bind: cn=admin,dc=example,dc=org / admin
+#   postgres      postgres://localhost:5432   harbormaster / harbormaster
+#   redis         redis://localhost:16379  (host port 6379 is often taken)
+#
+# Test accounts (same passwords in LDAP and Keycloak)
+#   alice / alicepass   group "admins"      -> HarborMaster admin
+#   bob   / bobpass     group "developers"  -> HarborMaster operator
+#   carol / carolpass   no group           -> default role only (LDAP only)
+#
+# Notes
+#   - The UI is reachable at localhost:8080 while the harbormaster container
+#     also resolves "localhost" to the Docker host (extra_hosts), so it can
+#     fetch the Keycloak discovery document under the exact issuer URL the
+#     browser uses.
+#   - Set HARBORMASTER_REDIS_URL to "" to fall back to SQL/JSON sessions,
+#     or HARBORMASTER_STORE to a file path to test the JSON entity store.
+#   - Reset everything with: docker compose -f dev-stand.yaml down -v
+
+name: hm-demo-full
+
+services:
+  ldap:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: HarborMaster Dev
+      LDAP_DOMAIN: example.org
+      LDAP_ADMIN_PASSWORD: admin
+    ports:
+      - "127.0.0.1:1389:389"
+    volumes:
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+    configs:
+      - source: ldap-bootstrap
+        target: /container/service/slapd/assets/config/bootstrap/ldif/custom/50-harbormaster-users.ldif
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8090
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+    configs:
+      - source: keycloak-realm
+        target: /opt/keycloak/data/import/harbormaster-realm.json
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: harbormaster
+      POSTGRES_PASSWORD: harbormaster
+      POSTGRES_DB: harbormaster
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harbormaster -d harbormaster"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  harbormaster:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:dev
+    ports:
+      - "127.0.0.1:8443:8443"
+    extra_hosts:
+      # Resolve "localhost" to the Docker host so the container reaches the
+      # published Keycloak port under the issuer URL the browser uses.
+      - "localhost:host-gateway"
+    environment:
+      HARBORMASTER_AUTH_USERNAME: admin
+      HARBORMASTER_AUTH_PASSWORD: harbormaster-admin
+      HARBORMASTER_AUTH_EMAIL: admin@example.org
+      HARBORMASTER_QUARTERMASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      # Entity store: Postgres. Use a file path (e.g. /data/clusters.json) for JSON.
+      HARBORMASTER_STORE: postgres://harbormaster:harbormaster@postgres:5432/harbormaster?sslmode=disable
+      # Session store: Redis (empty = sessions live in the entity store).
+      HARBORMASTER_REDIS_URL: redis://redis:6379/0
+      HARBORMASTER_REDIS_KEY_PREFIX: "hm:session:"
+      HARBORMASTER_SESSION_TTL: 24h
+      HARBORMASTER_LOG_LEVEL: info
+      # TLS: serve HTTPS on :8443 with the local self-signed pair.
+      HARBORMASTER_TLS_CERT_FILE: /certs/server.crt
+      HARBORMASTER_TLS_KEY_FILE: /certs/server.key
+      # LDAP directory
+      HARBORMASTER_LDAP_URL: ldap://ldap:389
+      HARBORMASTER_LDAP_BIND_DN: cn=admin,dc=example,dc=org
+      HARBORMASTER_LDAP_BIND_PASSWORD: admin
+      HARBORMASTER_LDAP_BASE_DN: ou=users,dc=example,dc=org
+      HARBORMASTER_LDAP_USER_FILTER: "(uid=%s)"
+      HARBORMASTER_LDAP_USERNAME_ATTR: uid
+      HARBORMASTER_LDAP_EMAIL_ATTR: mail
+      HARBORMASTER_LDAP_GROUP_BASE_DN: ou=groups,dc=example,dc=org
+      HARBORMASTER_LDAP_GROUP_FILTER: "(member=%s)"
+      HARBORMASTER_LDAP_GROUP_NAME_ATTR: cn
+      # OIDC via Keycloak
+      HARBORMASTER_OIDC_ISSUER_URL: http://localhost:8090/realms/harbormaster
+      HARBORMASTER_OIDC_CLIENT_ID: harbormaster
+      HARBORMASTER_OIDC_CLIENT_SECRET: harbormaster-dev-secret
+      HARBORMASTER_OIDC_REDIRECT_URL: https://localhost:8443/auth/callback
+      HARBORMASTER_OIDC_GROUPS_CLAIM: groups
+      HARBORMASTER_OIDC_USERNAME_CLAIM: preferred_username
+      # External group -> local group mapping (names as returned by LDAP/OIDC groups)
+      HARBORMASTER_GROUP_MAPPINGS_JSON: '[{"external":"admins","local":"admin"},{"external":"developers","local":"operator"}]'
+      HARBORMASTER_DEFAULT_GROUP: user
+    volumes:
+      - harbormaster-data:/data
+      - ./.certs:/certs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ldap:
+        condition: service_started
+      keycloak:
+        condition: service_started
+
+volumes:
+  harbormaster-data:
+  postgres-data:
+  ldap-data:
+  ldap-config:
+  keycloak-data:
+
+configs:
+  ldap-bootstrap:
+    content: |
+      # Test users and groups for the HarborMaster dev stand.
+      dn: ou=users,dc=example,dc=org
+      objectClass: organizationalUnit
+      ou: users
+
+      dn: ou=groups,dc=example,dc=org
+      objectClass: organizationalUnit
+      ou: groups
+
+      dn: uid=alice,ou=users,dc=example,dc=org
+      objectClass: inetOrgPerson
+      uid: alice
+      cn: Alice Admin
+      sn: Admin
+      givenName: Alice
+      mail: alice@example.org
+      userPassword: alicepass
+
+      dn: uid=bob,ou=users,dc=example,dc=org
+      objectClass: inetOrgPerson
+      uid: bob
+      cn: Bob Developer
+      sn: Developer
+      givenName: Bob
+      mail: bob@example.org
+      userPassword: bobpass
+
+      dn: uid=carol,ou=users,dc=example,dc=org
+      objectClass: inetOrgPerson
+      uid: carol
+      cn: Carol Viewer
+      sn: Viewer
+      givenName: Carol
+      mail: carol@example.org
+      userPassword: carolpass
+
+      dn: cn=admins,ou=groups,dc=example,dc=org
+      objectClass: groupOfNames
+      cn: admins
+      member: uid=alice,ou=users,dc=example,dc=org
+
+      dn: cn=developers,ou=groups,dc=example,dc=org
+      objectClass: groupOfNames
+      cn: developers
+      member: uid=bob,ou=users,dc=example,dc=org
+
+  keycloak-realm:
+    content: |
+      {
+        "realm": "harbormaster",
+        "enabled": true,
+        "displayName": "HarborMaster Dev",
+        "registrationAllowed": false,
+        "loginWithEmailAllowed": true,
+        "groups": [
+          { "name": "admins" },
+          { "name": "developers" }
+        ],
+        "users": [
+          {
+            "username": "alice",
+            "enabled": true,
+            "emailVerified": true,
+            "email": "alice@example.org",
+            "firstName": "Alice",
+            "lastName": "Admin",
+            "credentials": [
+              { "type": "password", "value": "alicepass", "temporary": false }
+            ],
+            "groups": ["/admins"]
+          },
+          {
+            "username": "bob",
+            "enabled": true,
+            "emailVerified": true,
+            "email": "bob@example.org",
+            "firstName": "Bob",
+            "lastName": "Developer",
+            "credentials": [
+              { "type": "password", "value": "bobpass", "temporary": false }
+            ],
+            "groups": ["/developers"]
+          }
+        ],
+        "clients": [
+          {
+            "clientId": "harbormaster",
+            "name": "HarborMaster",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "harbormaster-dev-secret",
+            "redirectUris": ["https://localhost:8443/*"],
+            "webOrigins": ["https://localhost:8443"],
+            "standardFlowEnabled": true,
+            "directAccessGrantsEnabled": true,
+            "protocolMappers": [
+              {
+                "name": "groups",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-group-membership-mapper",
+                "consentRequired": false,
+                "config": {
+                  "claim.name": "groups",
+                  "full.path": "false",
+                  "id.token.claim": "true",
+                  "access.token.claim": "true",
+                  "userinfo.token.claim": "true"
+                }
+              }
+            ]
+          }
+        ]
+      }
