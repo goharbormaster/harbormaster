@@ -74,54 +74,59 @@ export const BARRELMAN_JOB_ACTIONS = [
 
 /** Every operational event HarborMaster dispatches to barrelmen. */
 const KNOWN_RULE_EVENTS = [
-  "job.started",
-  "job.completed",
-  "job.failed",
-  "job.cancelled",
-  "job.*",
-  "autoscaler.scale-up",
-  "autoscaler.scale-down",
-  "cluster.imported",
-  "cluster.deleted",
-  "cluster.degraded",
-  "cluster.recovered",
+  "app.install-failed",
+  "app.installed",
   "app.uninstalled",
-  "node.cordon",
-  "node.uncordon",
-  "node.drain",
-  "node.remove",
-  "pluto.scan-completed",
-  "plugin.installed",
-  "plugin.removed",
-  "cluster.created",
-  "cluster.settings-updated",
-  "vuln.scan-completed",
+  "app.updated",
+  "auth.locked-out",
   "auth.login-failed",
+  "autoscaler.scale-down",
+  "autoscaler.scale-up",
   "baremetal.host-added",
   "baremetal.host-removed",
+  "barrelman.delivery-failed",
+  "cluster.created",
+  "cluster.degraded",
+  "cluster.deleted",
+  "cluster.imported",
+  "cluster.power-off",
+  "cluster.power-on",
+  "cluster.recovered",
+  "cluster.settings-updated",
   "domain.created",
   "domain.deleted",
-  "app.installed",
-  "app.install-failed",
-  "app.updated",
-  "cluster.power-on",
-  "cluster.power-off",
-  "auth.locked-out",
+  "group.created",
+  "group.deleted",
+  "group.updated",
+  "job.*",
+  "job.cancelled",
+  "job.completed",
+  "job.failed",
+  "job.started",
+  "node.cordon",
+  "node.drain",
+  "node.remove",
+  "node.uncordon",
+  "oidc.mapping-updated",
+  "plugin.installed",
+  "plugin.removed",
+  "pluto.scan-completed",
+  "quartermaster.credential-created",
+  "quartermaster.credential-deleted",
+  "quartermaster.credential-rotated",
+  "settings.updated",
   "token.created",
   "token.revoked",
   "user.created",
-  "user.updated",
   "user.deleted",
-  "group.created",
-  "group.updated",
-  "group.deleted",
-  "quartermaster.credential-created",
-  "quartermaster.credential-rotated",
-  "quartermaster.credential-deleted",
-  "settings.updated",
-  "oidc.mapping-updated",
-  "barrelman.delivery-failed",
+  "user.updated",
+  "vuln.scan-completed",
 ];
+
+// One wildcard per event category (job.*, app.*, ...), sorted.
+const EVENT_CATEGORIES = [
+  ...new Set(KNOWN_RULE_EVENTS.map((e) => e.split(".")[0])),
+].sort();
 
 const JOB_STATES = ["started", "completed", "failed", "cancelled"];
 
@@ -135,7 +140,7 @@ function ruleEventValue(rule: BarrelmanRuleShape): string {
   // backend keeps honoring the stored pattern forms via the API.
   const state = e.split(".").pop() ?? "";
   if (JOB_STATES.includes(state)) return `job.${state}`;
-  if (e.endsWith(".*")) return "job.*";
+  if (e.endsWith(".*")) return e;
   return "__all__";
 }
 
@@ -188,6 +193,17 @@ export function BarrelmanScopeEditor({
   testingName?: string | null;
 }) {
   const { t } = useT();
+  // __all__ stays on top; then one wildcard per category followed by its
+  // (sorted) events - the same list feeds the trigger and the item list.
+  const eventOptions = [
+    { value: "__all__", label: t("settings.barrelmen.allEvents") },
+    ...EVENT_CATEGORIES.flatMap((cat) => [
+      { value: `${cat}.*`, label: cat === "job" ? t("barrelmen.allJobEvents") : `${cat}.*` },
+      ...KNOWN_RULE_EVENTS.filter((e) => e.startsWith(cat + ".") && !e.endsWith(".*")).map(
+        (e) => ({ value: e, label: e }),
+      ),
+    ]),
+  ];
   const [addName, setAddName] = useState("");
 
   const configs = value.configs ?? {};
@@ -395,56 +411,7 @@ export function BarrelmanScopeEditor({
                 <Label>{t("settings.barrelmen.event")}</Label>
                 <Select
                   value={ruleEventValue(rule)}
-                  items={[
-                    { value: "__all__", label: t("settings.barrelmen.allEvents") },
-                    { value: "job.*", label: t("barrelmen.allJobEvents") },
-                    { value: "job.started", label: "job.started" },
-                    { value: "job.completed", label: "job.completed" },
-                    { value: "job.failed", label: "job.failed" },
-                    { value: "job.cancelled", label: "job.cancelled" },
-                    { value: "autoscaler.scale-up", label: "autoscaler.scale-up" },
-                    { value: "autoscaler.scale-down", label: "autoscaler.scale-down" },
-                    { value: "cluster.imported", label: "cluster.imported" },
-                    { value: "cluster.deleted", label: "cluster.deleted" },
-                    { value: "cluster.degraded", label: "cluster.degraded" },
-                    { value: "cluster.recovered", label: "cluster.recovered" },
-                    { value: "app.uninstalled", label: "app.uninstalled" },
-                    { value: "node.cordon", label: "node.cordon" },
-                    { value: "node.uncordon", label: "node.uncordon" },
-                    { value: "node.drain", label: "node.drain" },
-                    { value: "node.remove", label: "node.remove" },
-                    { value: "pluto.scan-completed", label: "pluto.scan-completed" },
-                    { value: "plugin.installed", label: "plugin.installed" },
-                    { value: "plugin.removed", label: "plugin.removed" },
-                    { value: "cluster.created", label: "cluster.created" },
-                    { value: "cluster.settings-updated", label: "cluster.settings-updated" },
-                    { value: "vuln.scan-completed", label: "vuln.scan-completed" },
-                    { value: "auth.login-failed", label: "auth.login-failed" },
-                    { value: "baremetal.host-added", label: "baremetal.host-added" },
-                    { value: "baremetal.host-removed", label: "baremetal.host-removed" },
-                    { value: "domain.created", label: "domain.created" },
-                    { value: "domain.deleted", label: "domain.deleted" },
-                    { value: "app.installed", label: "app.installed" },
-                    { value: "app.install-failed", label: "app.install-failed" },
-                    { value: "app.updated", label: "app.updated" },
-                    { value: "cluster.power-on", label: "cluster.power-on" },
-                    { value: "cluster.power-off", label: "cluster.power-off" },
-                    { value: "auth.locked-out", label: "auth.locked-out" },
-                    { value: "token.created", label: "token.created" },
-                    { value: "token.revoked", label: "token.revoked" },
-                    { value: "user.created", label: "user.created" },
-                    { value: "user.updated", label: "user.updated" },
-                    { value: "user.deleted", label: "user.deleted" },
-                    { value: "group.created", label: "group.created" },
-                    { value: "group.updated", label: "group.updated" },
-                    { value: "group.deleted", label: "group.deleted" },
-                    { value: "quartermaster.credential-created", label: "quartermaster.credential-created" },
-                    { value: "quartermaster.credential-rotated", label: "quartermaster.credential-rotated" },
-                    { value: "quartermaster.credential-deleted", label: "quartermaster.credential-deleted" },
-                    { value: "settings.updated", label: "settings.updated" },
-                    { value: "oidc.mapping-updated", label: "oidc.mapping-updated" },
-                    { value: "barrelman.delivery-failed", label: "barrelman.delivery-failed" },
-                  ]}
+                  items={eventOptions}
                   disabled={!canWrite}
                   onValueChange={(v) =>
                     updateRule(idx, { events: !v || v === "__all__" ? [] : [v] })
@@ -454,54 +421,11 @@ export function BarrelmanScopeEditor({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="__all__">{t("settings.barrelmen.allEvents")}</SelectItem>
-                    <SelectItem value="job.*">{t("barrelmen.allJobEvents")}</SelectItem>
-                    <SelectItem value="job.started">job.started</SelectItem>
-                    <SelectItem value="job.completed">job.completed</SelectItem>
-                    <SelectItem value="job.failed">job.failed</SelectItem>
-                    <SelectItem value="job.cancelled">job.cancelled</SelectItem>
-                    <SelectItem value="autoscaler.scale-up">autoscaler.scale-up</SelectItem>
-                    <SelectItem value="autoscaler.scale-down">autoscaler.scale-down</SelectItem>
-                    <SelectItem value="cluster.imported">cluster.imported</SelectItem>
-                    <SelectItem value="cluster.deleted">cluster.deleted</SelectItem>
-                    <SelectItem value="cluster.degraded">cluster.degraded</SelectItem>
-                    <SelectItem value="cluster.recovered">cluster.recovered</SelectItem>
-                    <SelectItem value="app.uninstalled">app.uninstalled</SelectItem>
-                    <SelectItem value="node.cordon">node.cordon</SelectItem>
-                    <SelectItem value="node.uncordon">node.uncordon</SelectItem>
-                    <SelectItem value="node.drain">node.drain</SelectItem>
-                    <SelectItem value="node.remove">node.remove</SelectItem>
-                    <SelectItem value="pluto.scan-completed">pluto.scan-completed</SelectItem>
-                    <SelectItem value="plugin.installed">plugin.installed</SelectItem>
-                    <SelectItem value="plugin.removed">plugin.removed</SelectItem>
-                    <SelectItem value="cluster.created">cluster.created</SelectItem>
-                    <SelectItem value="cluster.settings-updated">cluster.settings-updated</SelectItem>
-                    <SelectItem value="vuln.scan-completed">vuln.scan-completed</SelectItem>
-                    <SelectItem value="auth.login-failed">auth.login-failed</SelectItem>
-                    <SelectItem value="baremetal.host-added">baremetal.host-added</SelectItem>
-                    <SelectItem value="baremetal.host-removed">baremetal.host-removed</SelectItem>
-                    <SelectItem value="domain.created">domain.created</SelectItem>
-                    <SelectItem value="domain.deleted">domain.deleted</SelectItem>
-                    <SelectItem value="app.installed">app.installed</SelectItem>
-                    <SelectItem value="app.install-failed">app.install-failed</SelectItem>
-                    <SelectItem value="app.updated">app.updated</SelectItem>
-                    <SelectItem value="cluster.power-on">cluster.power-on</SelectItem>
-                    <SelectItem value="cluster.power-off">cluster.power-off</SelectItem>
-                    <SelectItem value="auth.locked-out">auth.locked-out</SelectItem>
-                    <SelectItem value="token.created">token.created</SelectItem>
-                    <SelectItem value="token.revoked">token.revoked</SelectItem>
-                    <SelectItem value="user.created">user.created</SelectItem>
-                    <SelectItem value="user.updated">user.updated</SelectItem>
-                    <SelectItem value="user.deleted">user.deleted</SelectItem>
-                    <SelectItem value="group.created">group.created</SelectItem>
-                    <SelectItem value="group.updated">group.updated</SelectItem>
-                    <SelectItem value="group.deleted">group.deleted</SelectItem>
-                    <SelectItem value="quartermaster.credential-created">quartermaster.credential-created</SelectItem>
-                    <SelectItem value="quartermaster.credential-rotated">quartermaster.credential-rotated</SelectItem>
-                    <SelectItem value="quartermaster.credential-deleted">quartermaster.credential-deleted</SelectItem>
-                    <SelectItem value="settings.updated">settings.updated</SelectItem>
-                    <SelectItem value="oidc.mapping-updated">oidc.mapping-updated</SelectItem>
-                    <SelectItem value="barrelman.delivery-failed">barrelman.delivery-failed</SelectItem>
+                    {eventOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
