@@ -57,6 +57,13 @@ func (s *Server) runPowerJob(ctx context.Context, cancel context.CancelFunc, job
 	}
 
 	_ = s.store.Upsert(ctx, rec)
+	if powerOn {
+		s.dispatchEvent("cluster.power-on", "info",
+			fmt.Sprintf("Cluster %q powered on", rec.Name), "", "start", &rec, nil)
+	} else {
+		s.dispatchEvent("cluster.power-off", "warning",
+			fmt.Sprintf("Cluster %q powered off", rec.Name), "", "stop", &rec, nil)
+	}
 	job.Complete(rec.Nodes, rec.Kubeconfig)
 }
 

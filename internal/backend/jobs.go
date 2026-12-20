@@ -106,6 +106,50 @@ func (s *Server) recordJob(rec model.JobRecord) {
 		}
 		go s.h.DispatchAlert(alert)
 	}
+	// Semantic app events alongside job.*, fired once per terminal app job.
+	if rec.State == "completed" || rec.State == "failed" || rec.State == "cancelled" {
+		event := ""
+		verb := ""
+		switch rec.Action {
+		case "install":
+			event = "app.installed"
+			verb = "installed"
+			if rec.State != "completed" {
+				event = "app.install-failed"
+				verb = "failed to install"
+			}
+		case "update":
+			if rec.State == "completed" {
+				event = "app.updated"
+				verb = "updated"
+			}
+		}
+		if event != "" {
+			severity := "info"
+			if rec.State == "failed" {
+				severity = "critical"
+			} else if rec.State == "cancelled" {
+				severity = "warning"
+			}
+			name := rec.AppName
+			if name == "" {
+				name = rec.AppID
+			}
+			title := fmt.Sprintf("%s %s", name, verb)
+			if rec.Cluster != "" {
+				title += " on " + rec.Cluster
+			}
+			go s.h.DispatchAlert(model.Alert{
+				ID: rec.ID, Event: event, Severity: severity, Title: title,
+				Body: rec.Error, ClusterID: rec.ClusterID, ClusterName: rec.Cluster,
+				JobID: rec.ID, Action: rec.Action, Error: rec.Error,
+				Timestamp: time.Now().UTC(),
+				Labels: map[string]string{
+					"app": name, "appId": rec.AppID, "state": rec.State,
+				},
+			})
+		}
+	}
 	s.maybePruneJobs()
 }
 

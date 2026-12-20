@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -117,6 +118,8 @@ func (s *Server) handleUpdateMeProfile(w http.ResponseWriter, r *http.Request) {
 		writeDirectoryError(w, err, "update profile")
 		return
 	}
+	s.notify("user.updated", "info", fmt.Sprintf("User %q updated", user.Username), "",
+		map[string]string{"user": user.ID, "username": user.Username})
 	writeSettingsJSON(w, http.StatusOK, user)
 }
 
@@ -171,6 +174,8 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.notify("user.created", "info", fmt.Sprintf("User %q created", user.Username), "",
+		map[string]string{"user": user.ID, "username": user.Username})
 	writeSettingsJSON(w, http.StatusCreated, user)
 }
 
@@ -226,6 +231,8 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	if err := s.h.SyncUserDomains(r.Context(), id, nil); err != nil {
 		slog.Warn("remove user from domains after delete failed", "user", id, "error", err)
 	}
+	s.notify("user.deleted", "warning", fmt.Sprintf("User %s deleted", id), "",
+		map[string]string{"user": id})
 	writeSettingsJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -265,6 +272,8 @@ func (s *Server) handleRevokeUserToken(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusNotFound, "token not found")
 		return
 	}
+	s.notify("token.revoked", "warning", fmt.Sprintf("User %s token %s revoked", id, tokenID), "",
+		map[string]string{"user": id, "token": tokenID})
 	writeSettingsJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
 }
 
@@ -299,6 +308,8 @@ func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 		writeDirectoryError(w, err, "create group")
 		return
 	}
+	s.notify("group.created", "info", fmt.Sprintf("Group %q created", group.Name), "",
+		map[string]string{"group": group.ID})
 	writeSettingsJSON(w, http.StatusCreated, group)
 }
 
@@ -320,6 +331,8 @@ func (s *Server) handleUpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeDirectoryError(w, err, "update group")
 		return
 	}
+	s.notify("group.updated", "info", fmt.Sprintf("Group %q updated", group.Name), "",
+		map[string]string{"group": group.ID})
 	writeSettingsJSON(w, http.StatusOK, group)
 }
 
@@ -334,5 +347,7 @@ func (s *Server) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
 		writeDirectoryError(w, err, "delete group")
 		return
 	}
+	s.notify("group.deleted", "warning", fmt.Sprintf("Group %q deleted", name), "",
+		map[string]string{"group": name})
 	writeSettingsJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

@@ -195,9 +195,11 @@ func (t *loginThrottle) allow(key string, now time.Time) bool {
 	return true
 }
 
-func (t *loginThrottle) recordFailure(key string, now time.Time) {
+// recordFailure counts one failed sign-in; it reports true when this
+// attempt trips the lockout (so callers can alert once, not per attempt).
+func (t *loginThrottle) recordFailure(key string, now time.Time) (blocked bool) {
 	if t == nil {
-		return
+		return false
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -223,7 +225,9 @@ func (t *loginThrottle) recordFailure(key string, now time.Time) {
 		att.blockedUntil = now.Add(loginBlockDuration)
 		att.failures = 0
 		att.windowStart = now
+		return true
 	}
+	return false
 }
 
 func (t *loginThrottle) recordSuccess(key string) {
@@ -256,7 +260,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recordFail := func(id, reason string) {
-		s.loginThrottle.recordFailure(throttleKey, time.Now())
+		if s.loginThrottle.recordFailure(throttleKey, time.Now()) {
+			ip, account, _ := strings.Cut(throttleKey, "|")
+			s.notify("auth.locked-out", "warning", "Sign-in locked out",
+				fmt.Sprintf("Too many failed sign-in attempts for %q from %s - blocked for %s", account, ip, loginBlockDuration),
+				map[string]string{"account": account, "ip": ip})
+		}
 		s.dispatchLoginFailed(id, reason)
 	}
 	var identity *auth.Identity
