@@ -90,7 +90,7 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/clusters/{id}/apps/cancel", permission: auth.PermJobsCancel, handler: h.HandleCancelClusterAppJob},
 		{pattern: "DELETE /api/clusters/{id}/apps/{namespace}/{release}", permission: auth.PermAppsUninstall, handler: h.HandleUninstallClusterApp},
 		{pattern: "GET /api/clusters/{id}/apps/manifests", permission: auth.PermAppsRead, handler: h.HandleListManifestApps},
-		{pattern: "GET /api/clusters/{id}/apps/links", permission: auth.PermAppsRead, handler: h.HandleListClusterAppLinks},
+		{pattern: "GET /api/clusters/{id}/apps/{namespace}/{release}/tree", permission: auth.PermResourcesRead, handler: h.HandleGetClusterAppTree}, {pattern: "GET /api/clusters/{id}/apps/links", permission: auth.PermAppsRead, handler: h.HandleListClusterAppLinks},
 		{pattern: "POST /api/clusters/{id}/apps/uninstall", permission: auth.PermAppsUninstall, handler: h.HandleUninstallApp, body: jsonBodyOf(apps.UninstallRequest{})},
 		// Cluster Update tab: app update availability, Pluto
 		// deprecation scan, app updates, in-place Kubernetes upgrade
