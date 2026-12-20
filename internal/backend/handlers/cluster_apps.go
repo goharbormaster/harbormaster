@@ -16,7 +16,39 @@ import (
 const (
 	listReleasesTimeout     = 20 * time.Second
 	uninstallReleaseTimeout = 2 * time.Minute
+	appTreeTimeout          = 30 * time.Second
 )
+
+// HandleGetClusterAppTree returns every object belonging to one installed
+// release (Helm release labels plus transitive ownerReferences) for the
+// Structure tab's in-app scope: the tree is assembled by the frontend from
+// ownerReferences in the raw objects.
+func (s *Server) HandleGetClusterAppTree(w http.ResponseWriter, r *http.Request) {
+	client, ok := s.connectClusterFromRequest(w, r)
+	if !ok {
+		return
+	}
+	namespace := strings.TrimSpace(r.PathValue("namespace"))
+	release := strings.TrimSpace(r.PathValue("release"))
+	if namespace == "" || release == "" {
+		writeError(w, http.StatusBadRequest, "namespace and release are required")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), appTreeTimeout)
+	defer cancel()
+
+	objects, err := client.ReleaseObjects(ctx, namespace, release)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"namespace": namespace,
+		"release":   release,
+		"objects":   objects,
+	})
+}
 
 func (s *Server) HandleListClusterApps(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.getClusterWithKubeconfig(w, r)

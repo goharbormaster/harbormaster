@@ -21,7 +21,8 @@ import {
   type CatalogApp,
 } from "@/lib/apps";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
-import { AppDetailModal, RequirementsList } from "@/features/inspector/AppsTab";
+import { AppDetailModal } from "@/features/inspector/AppsTab";
+import { RequirementsList } from "@/features/apps/InstallAppModal";
 
 function isYamlFile(fileName: string): boolean {
   const lower = fileName.toLowerCase();

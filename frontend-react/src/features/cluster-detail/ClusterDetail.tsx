@@ -41,6 +41,7 @@ import { ResolvedStatusBadge } from "@/features/clusters/StatusBadge";
 import { OverviewTab } from "@/features/inspector/OverviewTab";
 import { NodesTab } from "@/features/inspector/NodesTab";
 import { AppsTab, type LogSink } from "@/features/inspector/AppsTab";
+import { StructureTab } from "@/features/structure/StructureTab";
 import { UpdateTab } from "@/features/inspector/UpdateTab";
 import { VulnsTab } from "@/features/inspector/VulnsTab";
 import { ResourcesTab } from "@/features/inspector/ResourcesTab";
@@ -67,6 +68,7 @@ const INSPECTOR_TABS = [
   { id: "overview", labelKey: "cluster.overview.health" },
   { id: "nodes", labelKey: "cluster.nodes.compute" },
   { id: "apps", labelKey: "common.apps" },
+  { id: "structure", labelKey: "structure.title" },
   { id: "update", labelKey: "update.update" },
   { id: "vulnerabilities", labelKey: "cluster.vulnerabilities" },
   { id: "resources", labelKey: "cluster.k8s.resources.crds" },
@@ -495,6 +497,7 @@ export function ClusterDetail() {
   // data (overview/nodes ride on the page-level clusters:read gate).
   const TAB_PERMS: Record<string, string> = {
     apps: PERMS.appsRead,
+    structure: PERMS.appsRead,
     update: PERMS.appsRead,
     vulnerabilities: PERMS.resourcesRead,
     resources: PERMS.resourcesRead,
@@ -801,6 +804,8 @@ export function ClusterDetail() {
               </CardContent>
             </Card>
           )
+        ) : tab === "structure" ? (
+          <StructureTab refLabel={ref} refreshMs={refreshMsNum} />
         ) : tab === "update" ? (
           <UpdateTab refLabel={ref} />
         ) : tab === "vulnerabilities" ? (
