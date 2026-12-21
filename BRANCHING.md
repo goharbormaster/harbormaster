@@ -100,10 +100,10 @@ gitGraph
     branch fix/example
     commit id: "fix"
     checkout release/1.1.0
-    merge fix/example id: "PR squash"
+    merge fix/example id: "PR squash #201"
     commit id: "next" tag: "v1.1.0"
     checkout main
-    merge release/1.1.0 id: "PR squash"
+    merge release/1.1.0 id: "PR squash #202"
 ```
 
 ## Rulesets and direct pushes
