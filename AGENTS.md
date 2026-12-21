@@ -213,7 +213,7 @@ README).
   Direct-to-`main` commits only for docs/changelog-only fixes or
   emergencies. Core only: `release/<major.minor>` branches carry
   patches (fixes cherry-picked from `main`, tagged there); release
-  candidates (`vX.Y.Z-rc.N`) are tagged on the release branch itself,
+  candidates (`vX.Y.Z-rcN`) are tagged on the release branch itself,
   which merges into `main` only at the final release; plugins,
   templates and the site have no release branches (tag from `main`).
   Tags are annotated `vMAJOR.MINOR.PATCH` and immutable — never move
