@@ -16,6 +16,9 @@ on:
   pull_request:
     paths:
       - "deploy/helm/**"
+  # Manual re-run against a tag ref (tag push events have not fired
+  # reliably): gh workflow run helm.yml --ref <tag>
+  workflow_dispatch:
 
 # Cancel superseded PR runs (new commits on the same PR); branch/tag
 # pushes and publishes are never cancelled.
