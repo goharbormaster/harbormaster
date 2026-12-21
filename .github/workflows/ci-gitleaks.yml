@@ -44,7 +44,7 @@ jobs:
           # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
           git config --global init.defaultObjectFormat sha256
           git config --global init.defaultHash sha256
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # The gitleaks GitHub Action requires a paid license for org
@@ -54,7 +54,7 @@ jobs:
       # version so most runs skip the download.
       - name: Cache gitleaks binary
         id: gitleaks-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/bin/gitleaks
           key: gitleaks-${{ runner.os }}-${{ env.GITLEAKS_VERSION }}
