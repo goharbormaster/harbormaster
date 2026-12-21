@@ -75,14 +75,14 @@ jobs:
           owner: goharbormaster
           repositories: goharbormaster.github.io
       - name: Checkout harbormaster (updater script)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goharbormaster/harbormaster
           token: ${{ github.token }}
           path: source
           fetch-depth: 1
       - name: Checkout website repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goharbormaster/goharbormaster.github.io
           token: ${{ steps.app_site.outputs.token }}

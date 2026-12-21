@@ -40,10 +40,10 @@ jobs:
           # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
           git config --global init.defaultObjectFormat sha256
           git config --global init.defaultHash sha256
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - name: Lint
         run: helm lint deploy/helm/harbormaster
       - name: Render (defaults)
@@ -74,7 +74,7 @@ jobs:
           fi
           ls -la dist-chart
       - name: Upload chart artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: harbormaster-helm-chart
           path: dist-chart/*.tgz
