@@ -1,0 +1,122 @@
+name: Release candidate
+
+env:
+  # SHA-256 repos: checkout must init a SHA-256 repo;
+  # the runner git defaults to SHA-1 ('mismatched algorithms').
+  GIT_DEFAULT_OBJECT_FORMAT: sha256
+  GIT_DEFAULT_HASH: sha256
+
+# Release candidates only (vX.Y.Z-rcN): same binaries, always published as
+# a pre-release with the RC banner. Final releases run release.yml.
+on:
+  push:
+    tags:
+      - "v*-rc*"
+  # Manual re-run against a tag ref (tag push events have not fired
+  # reliably): gh workflow run release-rc.yml --ref <tag>
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: RC binaries + checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Init git for SHA-256
+        run: |
+          # Runner git defaults to SHA-1 repos; SHA-256 remotes reject
+          # that ('mismatched algorithms'). Cover both config names
+          # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
+          git config --global init.defaultObjectFormat sha256
+          git config --global init.defaultHash sha256
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend-react/package-lock.json
+      # Skip `npm ci` on a warm extracted tree (keyed on the lock file).
+      - name: restore frontend node_modules
+        id: npm-modules
+        uses: actions/cache@v6
+        with:
+          path: frontend-react/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend-react/package-lock.json') }}
+          restore-keys: |
+            node-modules-${{ runner.os }}-
+
+      - name: Build React frontend (frontend-react/dist)
+        run: |
+          if [ "${{ steps.npm-modules.outputs.cache-hit }}" != "true" ]; then
+            npm --prefix frontend-react ci --no-audit --no-fund
+          fi
+          npm --prefix frontend-react run build
+
+      - name: Build harbormaster binaries
+        shell: bash
+        run: |
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64; do
+            IFS=/ read -r os arch <<< "$target"
+            ext=""
+            if [ "$os" = "windows" ]; then ext=".exe"; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags "-X github.com/goharbormaster/harbormaster/internal/cmd.Version=${{ github.ref_name }}" \
+              -o "dist/harbormaster-$os-$arch$ext" ./cmd/harbormaster
+          done
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd dist && sha256sum * > checksums.txt && cat checksums.txt
+
+      - name: Prepare release notes from changelog
+        id: prepare
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base="${version%%-*}"
+          notes="changelogs/${version}.md"
+          if [ ! -f "$notes" ]; then
+            # Release candidates reuse the base changelog.
+            notes="changelogs/${base}.md"
+          fi
+          if [ ! -f "$notes" ]; then
+            echo "::error::changelog not found: changelogs/${version}.md or changelogs/${base}.md"
+            exit 1
+          fi
+          # Drop the "# HarborMaster x.y.z" heading and the
+          # "**Release date:**" line (the release title carries both).
+          grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
+          # Relative doc paths break in a release body, which has no
+          # repository context: images point at the tagged raw files, every
+          # other relative link at the tagged repository tree (the changelog
+          # lives in changelogs/, so ../ is the repo root).
+          sed -i -E \
+            -e "s#\]\(\.\./assets/#](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/assets/#g" \
+            -e "s#\]\(\.\./#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/#g" \
+            -e "s#\]\((docs|changelogs|deploy)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1/#g" \
+            -e "s#\]\(([A-Za-z0-9_.-]+\.(md|json|ya?ml|png|gif|svg))\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1)#g" \
+            release-notes.md
+          # Release candidates always carry the banner.
+          { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
+          mv merged-notes.md release-notes.md
+          echo "name=HarborMaster ${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: ${{ steps.prepare.outputs.name }}
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: dist/*
+          body_path: release-notes.md
