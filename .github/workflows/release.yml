@@ -6,9 +6,15 @@ env:
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
 
+# Final releases only: release candidates run release-rc.yml.
 on:
   push:
-    tags: ["v*"]
+    tags:
+      - "v*"
+      - "!*-rc*"
+  # Manual re-run against a tag ref (tag push events have not fired
+  # reliably): gh workflow run release.yml --ref <tag>
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -83,14 +89,9 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
-          base="${version%%-*}"
           notes="changelogs/${version}.md"
           if [ ! -f "$notes" ]; then
-            # release candidates (vX.Y.Z-rcN) reuse the base changelog
-            notes="changelogs/${base}.md"
-          fi
-          if [ ! -f "$notes" ]; then
-            echo "::error::changelog not found: changelogs/${version}.md or changelogs/${base}.md"
+            echo "::error::changelog not found: changelogs/${version}.md"
             exit 1
           fi
           # Drop the "# HarborMaster x.y.z" heading and the
@@ -106,11 +107,6 @@ jobs:
             -e "s#\]\((docs|changelogs|deploy)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1/#g" \
             -e "s#\]\(([A-Za-z0-9_.-]+\.(md|json|ya?ml|png|gif|svg))\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1)#g" \
             release-notes.md
-          # Release candidates get a banner on top of the notes.
-          if [[ "$version" == *-* ]]; then
-            { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
-            mv merged-notes.md release-notes.md
-          fi
           # Release title: only major releases (x.0.0) carry the line's
           # codename, taken from the changelog heading
           # ("# HarborMaster x.0.0 — Codename"). Minor/patch releases
@@ -126,7 +122,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           name: ${{ steps.prepare.outputs.name }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: false
           fail_on_unmatched_files: true
           files: dist/*
           body_path: release-notes.md
