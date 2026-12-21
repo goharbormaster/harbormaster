@@ -73,6 +73,20 @@ which lists plugins and their schemas but installs nothing).
 | `baremetal.host-removed` | warning | a bare-metal host is removed from the inventory |
 | `domain.created` | info | a managed domain record is created |
 | `domain.deleted` | warning | a managed domain record is deleted |
+| `app.installed` | info | an app install finishes successfully |
+| `app.install-failed` | critical | an app install fails or is cancelled (body carries the job error) |
+| `app.updated` | info | an app update finishes successfully |
+| `cluster.power-on` | info | a cluster's VMs are powered on |
+| `cluster.power-off` | warning | a cluster's VMs are powered off |
+| `auth.locked-out` | warning | a sign-in is locked out after repeated failures (account and ip labels, no credential material) |
+| `token.created` | info | a personal API token is created |
+| `token.revoked` | warning | a personal API token is revoked (own or by an admin) |
+| `user.created` / `user.updated` / `user.deleted` | info / info / warning | a managed user changes |
+| `group.created` / `group.updated` / `group.deleted` | info / info / warning | a group (permissions, members) changes |
+| `quartermaster.credential-created` / `-rotated` / `-deleted` | info / info / warning | the credential vault changes (kind label, never secret material) |
+| `settings.updated` | info | global settings are saved |
+| `oidc.mapping-updated` | info | the directory group mapping changes |
+| `barrelman.delivery-failed` | warning | a barrelman delivery failed (one alert per dispatch; never re-dispatched) |
 
 There is no `test` event: test sends are not routed by rules — use
 the **Send test alert** buttons in the scope editors (Settings →

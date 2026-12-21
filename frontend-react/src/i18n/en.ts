@@ -135,7 +135,6 @@ export const STRINGS = {
   "barrelmen.actionsHint": "Empty = all actions (as in the Jobs view). Combine with the event state above, e.g. job.failed + deploy.",
   "barrelmen.addBarrelman": "Add barrelman",
   "barrelmen.addToScope": "Add to this scope",
-  "barrelmen.allJobEvents": "All job events (job.*)",
   "barrelmen.builtin": "Built-in",
   "barrelmen.clusterScopeHint": "This cluster's own barrelmen settings. Unique to this cluster — domain and global settings are not inherited or rewritten.",
   "barrelmen.clusterScopeTitle": "Cluster barrelmen (this cluster only)",

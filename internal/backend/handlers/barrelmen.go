@@ -48,10 +48,24 @@ func (s *Server) DispatchAlert(alert model.Alert) {
 		return
 	}
 	s.enrichAlertDomain(context.Background(), &alert)
+	failed := 0
 	for _, d := range s.barrelmen.Dispatch(alert) {
 		if d.Error != "" {
+			failed++
 			slog.Warn("barrelman delivery failed", "rule", d.Rule, "target", d.Target, "error", d.Error)
 		}
+	}
+	// Surface delivery failures (once - a failed delivery-failed alert is
+	// only logged, never re-dispatched).
+	if failed > 0 && alert.Event != "barrelman.delivery-failed" {
+		go s.DispatchAlert(model.Alert{
+			Event:     "barrelman.delivery-failed",
+			Severity:  "warning",
+			Title:     "Barrelman delivery failed",
+			Body:      fmt.Sprintf("%d delivery attempt(s) failed for %q", failed, alert.Event),
+			Timestamp: time.Now().UTC(),
+			Labels:    map[string]string{"event": alert.Event},
+		})
 	}
 }
 

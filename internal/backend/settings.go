@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,6 +266,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	s.pruneJobHistory(candidate.JobsRetentionDays)
 	slog.Info("settings updated", "requiresRestart", s.requiresRestart(req))
 	s.recordAuditEvent(r, "settings.update", fmt.Sprintf("requiresRestart=%v", s.requiresRestart(req)))
+	s.notify("settings.updated", "info", "Settings updated",
+		fmt.Sprintf("requiresRestart=%v", s.requiresRestart(req)), nil)
+	if !slices.Equal(req.Auth.GroupMappings, oldCfg.GroupMappings) {
+		s.notify("oidc.mapping-updated", "info", "Directory group mapping updated", "", nil)
+	}
 
 	writeSettingsJSON(w, http.StatusOK, settingsResponse{
 		Settings:        req.Redacted(),

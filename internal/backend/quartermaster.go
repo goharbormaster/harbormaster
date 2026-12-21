@@ -91,6 +91,8 @@ func (s *Server) handleCreateQuartermaster(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.recordAuditEvent(r, "quartermaster.create", fmt.Sprintf("quartermaster entry %s (%s) %s", cred.ID, cred.Kind, cred.Name))
+	s.notify("quartermaster.credential-created", "info", fmt.Sprintf("Credential %q created", cred.Name), cred.Kind,
+		map[string]string{"credential": cred.ID, "kind": cred.Kind})
 	writeSettingsJSON(w, http.StatusCreated, toQuartermasterDTO(cred))
 }
 
@@ -135,6 +137,8 @@ func (s *Server) handleRotateQuartermaster(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.recordAuditEvent(r, "quartermaster.rotate", fmt.Sprintf("quartermaster entry %s (%s) %s", cred.ID, cred.Kind, cred.Name))
+	s.notify("quartermaster.credential-rotated", "info", fmt.Sprintf("Credential %q rotated", cred.Name), cred.Kind,
+		map[string]string{"credential": cred.ID, "kind": cred.Kind})
 	writeSettingsJSON(w, http.StatusOK, toQuartermasterDTO(cred))
 }
 
@@ -200,5 +204,7 @@ func (s *Server) handleDeleteQuartermaster(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.recordAuditEvent(r, "quartermaster.delete", fmt.Sprintf("quartermaster entry %s (%s) %s", cred.ID, cred.Kind, cred.Name))
+	s.notify("quartermaster.credential-deleted", "warning", fmt.Sprintf("Credential %q deleted", cred.Name), cred.Kind,
+		map[string]string{"credential": cred.ID, "kind": cred.Kind})
 	writeSettingsJSON(w, http.StatusOK, map[string]string{"status": "deleted", "id": id})
 }
