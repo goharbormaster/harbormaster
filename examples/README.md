@@ -8,4 +8,11 @@ deployment live next to their deployment mode instead:
 | File | Purpose |
 |---|---|
 | [`cluster.example.yaml`](cluster.example.yaml) | Bare `ClusterConfig` for `harbormaster cluster create -f` (strict-parsed by `model.LoadClusterConfig`; kept valid by `internal/model/cluster_example_test.go`). |
-| [`harbor.example.yaml`](harbor.example.yaml) | HarborMaster-as-Code fleet spec — `validate` / `plan` / `apply` starting point. See [`docs/as-code.md`](../docs/as-code.md). |
+| [`cluster.ha.example.yaml`](cluster.ha.example.yaml) | HA variant: 3 control planes + VIP, 3 workers with custom-layout disks and network params, LB, CRI-O, Calico, OIDC/webhook, autoscaler. |
+| [`harbor.example.yaml`](harbor.example.yaml) | HarborMaster-as-Code fleet spec - `validate` / `plan` / `apply` starting point. See [`docs/as-code.md`](../docs/as-code.md). |
+| [`harbor.minimal.example.yaml`](harbor.minimal.example.yaml) | Minimal As-Code spec: one imported cluster + one app. |
+
+All `cluster*.example.yaml` files are loaded by
+`TestLoadClusterExampleYAML` (internal/model) and every
+`harbor*.example.yaml` by `TestLoadHarborExamples` (internal/ascode), so a
+broken example fails CI.

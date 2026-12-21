@@ -1,0 +1,75 @@
+# Redis demo: Postgres entity store + Redis-backed login sessions.
+#   docker compose -f demos/redis/docker-compose.yml up -d
+#   open http://127.0.0.1:8080 (admin / harbormaster-admin)
+name: hm-demo-redis
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: harbormaster
+      POSTGRES_PASSWORD: harbormaster
+      POSTGRES_DB: harbormaster
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U harbormaster -d harbormaster"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+
+  seed:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../seed:/seed:ro
+    environment:
+      PGPASSWORD: harbormaster
+    command:
+      - sh
+      - -c
+      - |
+        # Wait for HarborMaster to create its schema, then load the demo fleet.
+        until psql -h postgres -U harbormaster -d harbormaster -tAc "SELECT 1 FROM clusters LIMIT 1" >/dev/null 2>&1; do sleep 2; done
+        psql -h postgres -U harbormaster -d harbormaster -v ON_ERROR_STOP=1 -f /seed/seed.sql
+
+  harbormaster:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:dev
+    command: ["serve", "--data-dir", "/data"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      HARBORMASTER_AUTH_USERNAME: admin
+      HARBORMASTER_AUTH_PASSWORD: harbormaster-admin
+      HARBORMASTER_STORE: postgres://harbormaster:harbormaster@postgres:5432/harbormaster?sslmode=disable
+      HARBORMASTER_REDIS_URL: redis://redis:6379/0
+      HARBORMASTER_REDIS_KEY_PREFIX: "hm:session:"
+      HARBORMASTER_SESSION_TTL: 24h
+      # Demo-only key: data is unreadable if it changes. Never use for real.
+      HARBORMASTER_QUARTERMASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    volumes:
+      - hm-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  hm-data:
+  pg-data:

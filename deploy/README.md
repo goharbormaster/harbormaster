@@ -40,8 +40,13 @@ sudo cp deploy/systemd/harbormaster.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now harbormaster
 ```
 
-The unit binds `127.0.0.1:8080` — put a TLS reverse proxy in front for
-anything beyond loopback. App installs shell out to `helm`/`kubectl`;
+The unit binds `127.0.0.1:8080`. For anything beyond loopback either
+put a TLS reverse proxy in front, or serve HTTPS directly with
+`--tls-cert`/`--tls-key` (or `HARBORMASTER_TLS_CERT_FILE` /
+`HARBORMASTER_TLS_KEY_FILE`): with TLS configured the default port is
+`8443` (an address still on 8080 moves over). Certificates can also be
+viewed and imported later in Settings → Server & Logging (applies on
+restart). App installs shell out to `helm`/`kubectl`;
 install them on the host too if you use those features.
 
 ## 2. Docker Compose (standalone)
@@ -53,6 +58,11 @@ docker compose up -d --build
 # UI on http://127.0.0.1:8080, data in the harbormaster-data volume,
 # community plugins staged under ./plugins/drydocks/<os>/<arch>/
 ```
+
+For HTTPS instead, set `HARBORMASTER_TLS_CERT_FILE` /
+`HARBORMASTER_TLS_KEY_FILE` to mounted PEM files and publish port 8443
+(see `dev-stand.yaml` at the repo root for a working example with the
+local `.certs/` pair).
 
 The image (`deploy/docker/Dockerfile`) bundles kubectl + helm
 (SHA-256-verified downloads), Pluto, Trivy, `virsh` (for the libvirt
@@ -76,7 +86,8 @@ incl. `ldapBindPassword`), `settings`
 (raw `settings.json` map mounted into the data dir — incl. per-plugin
 settings under `plugins.<name>`; with a SQL `config.storeDSN` it seeds
 an empty `hm_settings` table once on first start), `persistence`
-(data PVC), `ingress.*`, and `rbac.manageOwnCluster`.
+(data PVC), `ingress.*` (TLS terminates at the ingress:
+`ingress.tls`), and `rbac.manageOwnCluster`.
 
 **Initial admin:** with no `secrets.authPassword`/`authUsername` and
 no `existingSecret`, the chart generates a random admin password
@@ -107,7 +118,7 @@ cluster with the special kubeconfig value `incluster` (no kubeconfig
 file needed; the pod's ServiceAccount token is used):
 
 ```bash
-TOKEN=...  # bearer token (admin role)
+TOKEN=...  # bearer token (admin group)
 curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"name":"incluster","kubeconfig":"incluster"}' \
   http://<harbormaster-host>/api/clusters/import

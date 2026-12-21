@@ -13,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { NumberInput } from "@/components/ui/number-input";
 import { useAuth } from "@/auth/AuthProvider";
 import { useT } from "@/i18n";
@@ -31,6 +30,7 @@ import { FieldHint } from "@/components/FieldHint";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { PERMS, hasPermission, usePermission } from "@/lib/perms";
 import { UsersPanel } from "./UsersPanel";
+import { TLSSettingsCard } from "./TLSSettingsCard";
 import { cn } from "@/lib/utils";
 
 interface SettingsShape {
@@ -43,13 +43,9 @@ interface SettingsShape {
     redisPingTimeoutSeconds?: number;
   };
   auth?: {
-    tokenRole?: string;
-    defaultRole?: string;
-    adminGroups?: string[];
-    operatorGroups?: string[];
-    viewerGroups?: string[];
-    groupRolesJSON?: string;
-    rolesJSON?: string;
+    tokenGroup?: string;
+    defaultGroup?: string;
+    groupMappings?: { external?: string; local?: string }[];
   };
   oidc?: {
     issuerURL?: string;
@@ -120,6 +116,13 @@ interface BinaryStatus {
   path?: string;
 }
 
+/** Live byte counters of a running Pluto/Trivy binary download. */
+interface DownloadProgress {
+  active?: boolean;
+  downloaded?: number;
+  total?: number;
+}
+
 interface BarrelmanRuleShape {
   name?: string;
   events?: string[];
@@ -176,7 +179,7 @@ const OIDC_PRESETS: Record<string, { issuerPlaceholder: string; scopes: string; 
     issuerPlaceholder: "https://accounts.google.com",
     scopes: "openid, profile, email",
     groupsClaim: "",
-    hint: "Google issues no groups claim in basic tokens — map roles via a custom claim or keep Google users on the default role.",
+    hint: "Google issues no groups claim in basic tokens — map groups via a custom claim or keep Google users on the default group.",
   },
 };
 
@@ -193,7 +196,6 @@ const TABS = [
   { id: "updates", labelKey: "settings.updates" },
   { id: "pluto", labelKey: "settings.pluto" },
   { id: "trivy", labelKey: "settings.trivy" },
-  { id: "metrics", labelKey: "settings.metrics" },
   { id: "barrelmen", labelKey: "settings.barrelmen" },
   { id: "autoscaler", labelKey: "settings.node.autoscaler", experimental: true },
 ] as const;
@@ -245,6 +247,36 @@ function Field({
   );
 }
 
+function GroupSelect({
+  value,
+  onChange,
+  groups,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  groups: string[];
+  placeholder?: string;
+  ariaLabel: string;
+}) {
+  return (
+    <Select value={value} onValueChange={(v) => { if (v !== null) onChange(v); }}>
+      <SelectTrigger className="w-full" aria-label={ariaLabel}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {groups.map((name) => (
+          <SelectItem key={name} value={name}>
+            {name}
+          </SelectItem>
+        ))}
+        {value && !groups.includes(value) ? <SelectItem value={value}>{value}</SelectItem> : null}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function ToggleRow({
   checked,
   onCheckedChange,
@@ -275,7 +307,7 @@ function ToggleRow({
 /**
  * Global Settings view (legacy js/settings/settings.js parity):
  * categorized persisted settings with live apply, read-only mode
- * for roles without settings:write, OIDC provider presets, Helm
+ * for groups without settings:write, OIDC provider presets, Helm
  * repository overrides, per-plugin operator settings rendered
  * from plugin schemas, read-only drydock/app panels, Pluto/Trivy
  * binary status + download, and the Users & Groups panel.
@@ -293,14 +325,13 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
   // Raw comma-list text for group/scope fields (split only on save,
   // so spaces and commas remain typeable while editing).
   const [listTexts, setListTexts] = useState({
-    adminGroups: "",
-    operatorGroups: "",
-    viewerGroups: "",
     scopes: "",
   });
   const [plutoStatus, setPlutoStatus] = useState<BinaryStatus | null>(null);
   const [trivyStatus, setTrivyStatus] = useState<BinaryStatus | null>(null);
   const [downloading, setDownloading] = useState<"pluto" | "trivy" | null>(null);
+  // Polled while a download runs so its button can show real progress.
+  const [downloadProgress, setDownloadProgress] = useState<Partial<Record<"pluto" | "trivy", DownloadProgress>>>({});
 
   const canWrite = hasPermission(me, PERMS.settingsWrite);
   const canReadUsers = hasPermission(me, PERMS.usersRead);
@@ -311,6 +342,13 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     queryKey: ["settings"],
     queryFn: () => api.get<SettingsResponse>("/api/settings"),
   });
+  // Managed groups are the targets of the OIDC/LDAP group mapping editor.
+  const localGroupsQuery = useQuery<{ groups?: { name: string }[] }>({
+    queryKey: ["groups"],
+    queryFn: () => api.get<{ groups?: { name: string }[] }>("/api/groups"),
+    enabled: canReadUsers,
+  });
+  const localGroupNames = (localGroupsQuery.data?.groups || []).map((g) => g.name);
   const drydocksQuery = useQuery<DrydockInfo[]>({
     queryKey: ["drydocks"],
     queryFn: () => api.get<DrydockInfo[]>("/api/drydocks"),
@@ -362,9 +400,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     });
     setLocalUser(st.localUser || {});
     setListTexts({
-      adminGroups: joinList(st.auth?.adminGroups),
-      operatorGroups: joinList(st.auth?.operatorGroups),
-      viewerGroups: joinList(st.auth?.viewerGroups),
       scopes: joinList(st.oidc?.scopes),
     });
     setPluginValues(st.plugins || {});
@@ -395,6 +430,29 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     };
   }, [tab]);
 
+  // While a binary download runs, poll its byte counters so the button's
+  // progress ring reflects the real download instead of spinning blindly.
+  useEffect(() => {
+    if (!downloading) return;
+    let cancelled = false;
+    const kind = downloading;
+    const tick = async () => {
+      try {
+        const p = await api.get<DownloadProgress>(`/api/${kind}/download/progress`);
+        if (!cancelled) setDownloadProgress((prev) => ({ ...prev, [kind]: p }));
+      } catch {
+        /* keep the last known progress */
+      }
+    };
+    void tick();
+    const timer = window.setInterval(() => void tick(), 400);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      setDownloadProgress((prev) => ({ ...prev, [kind]: undefined }));
+    };
+  }, [downloading]);
+
   const setSection = <K extends keyof SettingsShape>(section: K, value: SettingsShape[K]) =>
     setForm((prev) => ({ ...prev, [section]: value }));
 
@@ -415,13 +473,9 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
             : null,
       },
       auth: {
-        tokenRole: (form.auth?.tokenRole || "").trim(),
-        defaultRole: (form.auth?.defaultRole || "").trim(),
-        adminGroups: splitList(listTexts.adminGroups),
-        operatorGroups: splitList(listTexts.operatorGroups),
-        viewerGroups: splitList(listTexts.viewerGroups),
-        groupRolesJSON: (form.auth?.groupRolesJSON || "").trim(),
-        rolesJSON: (form.auth?.rolesJSON || "").trim(),
+        tokenGroup: (form.auth?.tokenGroup || "").trim(),
+        defaultGroup: (form.auth?.defaultGroup || "").trim(),
+        groupMappings: form.auth?.groupMappings || [],
       },
       oidc: {
         issuerURL: (form.oidc?.issuerURL || "").trim(),
@@ -594,15 +648,14 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4">
-          <h1 className="text-lg font-semibold">{t("settings.settings")}</h1>
-          <p className="text-sm text-muted-foreground">
-            Global HarborMaster configuration, persisted to <code>settings.json</code> in the data
-            directory. Auth, OIDC, LDAP, RBAC and log changes apply immediately; address and
-            store require a restart.
-          </p>
-        </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("settings.settings")}</h1>
+      </div>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Global HarborMaster configuration, persisted to <code>settings.json</code> in the data
+        directory. Auth, OIDC, LDAP, RBAC and log changes apply immediately; address and
+        store require a restart.
+      </p>
 
         {notice ? (
           <p className="mb-4 rounded-md border border-[var(--warn)]/50 bg-[color-mix(in_oklch,var(--warn)_10%,transparent)] px-3 py-2 text-sm">
@@ -629,6 +682,15 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
             ),
           }))}
         />
+
+        {tab !== "auth" && tab !== "sessions" ? (
+          <div className="mb-4 rounded-lg border p-3">
+            <div className="mb-1 text-sm font-semibold">
+              {t(TABS.find((tb) => tb.id === tab)?.labelKey || "")}
+            </div>
+            <p className="text-sm text-muted-foreground">{t(`settings.tab.${tab}.body`)}</p>
+          </div>
+        ) : null}
 
         <fieldset key={tab} disabled={!canWrite} className="hm-view-enter grid gap-4">
           {tab === "server" ? (
@@ -690,6 +752,24 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               </p>
               <pre className="mt-2 overflow-x-auto rounded-lg bg-[var(--surface-code)] p-3 font-mono text-xs leading-relaxed text-foreground/90">{`harbormaster config set-context home --server ${window.location.origin} --token <your-api-token> --current\nharbormaster config use-context home\nharbormaster cluster list\nharbormaster export -o harbor.yaml\nharbormaster plan -f harbor.yaml`}</pre>
             </div>
+            <div className="rounded-lg border p-3">
+              <div className="mb-1 text-sm font-semibold">{t("settings.metrics")}</div>
+              <ToggleRow
+                checked={Boolean(form.metrics?.enabled)}
+                title={t("settings.metrics.enableExporter")}
+                sub={t("settings.metrics.hint")}
+                onCheckedChange={(v) => setSection("metrics", { enabled: v })}
+              />
+              <div className="mt-4 max-w-sm">
+                <Field label={t("settings.metrics.endpoint")}>
+                  <Input value="/metrics" readOnly />
+                </Field>
+              </div>
+              <p className="mt-3 text-xs text-muted-foreground">
+                {t("settings.metrics.scrapeHint")}
+              </p>
+            </div>
+            <TLSSettingsCard />
             </>
           ) : null}
 
@@ -704,77 +784,97 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
                 </p>
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.bearer.token.role")} hint={t("settings.role.granted.to.the.static.api")}>
-                  <Input
-                    value={form.auth?.tokenRole || ""}
+                <Field label={t("settings.bearer.token.group")} hint={t("settings.role.granted.to.the.static.api")}>
+                  <GroupSelect
+                    value={form.auth?.tokenGroup || ""}
+                    onChange={(v) => setSection("auth", { ...form.auth, tokenGroup: v })}
+                    groups={localGroupNames}
                     placeholder="admin"
-                    aria-label={t("settings.bearer.token.role")}
-                    onChange={(e) => setSection("auth", { ...form.auth, tokenRole: e.target.value })}
+                    ariaLabel={t("settings.bearer.token.group")}
                   />
                 </Field>
-                <Field label={t("settings.default.role.unmapped.users")} hint={t("settings.applies.to.oidc.ldap.users.whose")}>
-                  <Input
-                    value={form.auth?.defaultRole || ""}
-                    placeholder="(none)"
-                    aria-label={t("settings.default.role.unmapped.users")}
-                    onChange={(e) => setSection("auth", { ...form.auth, defaultRole: e.target.value })}
+                <Field label={t("settings.default.group.unmapped.users")} hint={t("settings.applies.to.oidc.ldap.users.whose")}>
+                  <GroupSelect
+                    value={form.auth?.defaultGroup || ""}
+                    onChange={(v) => setSection("auth", { ...form.auth, defaultGroup: v })}
+                    groups={localGroupNames}
+                    placeholder="user"
+                    ariaLabel={t("settings.default.group.unmapped.users")}
                   />
                 </Field>
-                <StringListField
-                  field={{
-                    key: "adminGroups",
-                    label: t("settings.admin.groups"),
-                    type: "stringlist",
-                    placeholder: "hm-admins",
-                  }}
-                  labelText={t("settings.admin.groups")}
-                  value={listTexts.adminGroups}
-                  onChange={(v) => setListTexts((p) => ({ ...p, adminGroups: v }))}
-                />
-                <StringListField
-                  field={{
-                    key: "operatorGroups",
-                    label: t("settings.operator.groups"),
-                    type: "stringlist",
-                    placeholder: "hm-ops",
-                  }}
-                  labelText={t("settings.operator.groups")}
-                  value={listTexts.operatorGroups}
-                  onChange={(v) => setListTexts((p) => ({ ...p, operatorGroups: v }))}
-                />
-                <StringListField
-                  field={{
-                    key: "viewerGroups",
-                    label: t("settings.viewer.groups"),
-                    type: "stringlist",
-                    placeholder: "hm-viewers",
-                  }}
-                  labelText={t("settings.viewer.groups")}
-                  value={listTexts.viewerGroups}
-                  onChange={(v) => setListTexts((p) => ({ ...p, viewerGroups: v }))}
-                />
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.group.roles.json.override")} hint={t("settings.full.mapping.merged.with.the.convenience")}>
-                  <Textarea
-                    rows={2}
-                    className="font-mono text-xs"
-                    value={form.auth?.groupRolesJSON || ""}
-                    placeholder='{"ops":["operator"]}'
-                    aria-label={t("settings.group.roles.json.override")}
-                    onChange={(e) => setSection("auth", { ...form.auth, groupRolesJSON: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.custom.roles.json.role.permissions")} hint={t("settings.custom.roles.grant.only.the.listed")}>
-                  <Textarea
-                    rows={2}
-                    className="font-mono text-xs"
-                    value={form.auth?.rolesJSON || ""}
-                    placeholder='{"auditor":["clusters:read","apps:read"]}'
-                    aria-label={t("settings.custom.roles.json.role.permissions")}
-                    onChange={(e) => setSection("auth", { ...form.auth, rolesJSON: e.target.value })}
-                  />
-                </Field>
+              <div className="grid gap-2 rounded-lg border p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold">{t("settings.group.mapping")}</div>
+                    <p className="text-xs text-muted-foreground">{t("settings.group.mapping.hint")}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!canWrite}
+                    onClick={() =>
+                      setSection("auth", {
+                        ...form.auth,
+                        groupMappings: [...(form.auth?.groupMappings || []), { external: "", local: "" }],
+                      })
+                    }
+                  >
+                    <Plus className="mr-1 h-4 w-4" />
+                    {t("settings.group.mapping.add")}
+                  </Button>
+                </div>
+                {(form.auth?.groupMappings || []).length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("settings.group.mapping.empty")}</p>
+                ) : (
+                  (form.auth?.groupMappings || []).map((row, i) => {
+                    const rows = form.auth?.groupMappings || [];
+                    const update = (patch: { external?: string; local?: string }) => {
+                      const next = [...rows];
+                      next[i] = { ...next[i], ...patch };
+                      setSection("auth", { ...form.auth, groupMappings: next });
+                    };
+                    return (
+                      <div key={i} className="flex items-center gap-2">
+                        <Input
+                          className="flex-1"
+                          value={row.external || ""}
+                          placeholder="keycloak-admins"
+                          aria-label={t("settings.group.mapping.external")}
+                          onChange={(e) => update({ external: e.target.value })}
+                        />
+                        <span className="text-muted-foreground" aria-hidden="true">→</span>
+                        <div className="flex-1">
+                          <Select value={row.local || ""} onValueChange={(v) => update({ local: v ?? "" })}>
+                            <SelectTrigger className="w-full" aria-label={t("settings.group.mapping.local")}>
+                              <SelectValue placeholder={t("settings.group.mapping.pick")} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {localGroupNames.map((name) => (
+                                <SelectItem key={name} value={name}>{name}</SelectItem>
+                              ))}
+                              {row.local && !localGroupNames.includes(row.local) ? (
+                                <SelectItem value={row.local}>{row.local}</SelectItem>
+                              ) : null}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t("settings.group.mapping.remove")}
+                          onClick={() =>
+                            setSection("auth", { ...form.auth, groupMappings: rows.filter((_, j) => j !== i) })
+                          }
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           ) : null}
@@ -1167,6 +1267,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               onAllowChange={(v) => setSection("pluto", { ...form.pluto, allowDownload: v })}
               status={plutoStatus}
               downloading={downloading === "pluto"}
+              progress={downloadProgress.pluto}
               onDownload={() => void downloadBinary("pluto")}
             />
           ) : null}
@@ -1180,6 +1281,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               onAllowChange={(v) => setSection("trivy", { ...form.trivy, allowDownload: v })}
               status={trivyStatus}
               downloading={downloading === "trivy"}
+              progress={downloadProgress.trivy}
               onDownload={() => void downloadBinary("trivy")}
             />
           ) : null}
@@ -1209,25 +1311,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
               />
               <p className="mt-3 text-xs text-muted-foreground">
                 {t("autoscaler.global.hint")}
-              </p>
-            </section>
-          ) : null}
-
-          {tab === "metrics" ? (
-            <section className="max-w-xl rounded-lg border p-4">
-              <ToggleRow
-                checked={Boolean(form.metrics?.enabled)}
-                title={t("settings.metrics.enableExporter")}
-                sub={t("settings.metrics.hint")}
-                onCheckedChange={(v) => setSection("metrics", { enabled: v })}
-              />
-              <div className="mt-4 max-w-sm">
-                <Field label={t("settings.metrics.endpoint")}>
-                  <Input value="/metrics" readOnly />
-                </Field>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                {t("settings.metrics.scrapeHint")}
               </p>
             </section>
           ) : null}
@@ -1284,7 +1367,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
             {saveMutation.isPending ? t("cluster.saving") : t("settings.save.settings")}
           </Button>
         </div>
-      </div>
     </main>
   );
 }
@@ -1345,6 +1427,7 @@ function BinaryPanel({
   onAllowChange,
   status,
   downloading,
+  progress,
   onDownload,
 }: {
   kind: "pluto" | "trivy";
@@ -1354,10 +1437,17 @@ function BinaryPanel({
   onAllowChange: (v: boolean) => void;
   status: BinaryStatus | null;
   downloading: boolean;
+  progress?: DownloadProgress;
   onDownload: () => void;
 }) {
   const { t } = useT();
   const isPluto = kind === "pluto";
+  // Real percentage when the server reported a Content-Length, else null
+  // (the ring falls back to an indeterminate spinner).
+  const percent =
+    progress && progress.total && progress.total > 0
+      ? Math.min(100, Math.round(((progress.downloaded || 0) / progress.total) * 100))
+      : null;
   const statusText = status?.available
     ? status.version
       ? isPluto
@@ -1416,13 +1506,21 @@ function BinaryPanel({
       />
       <div className="mt-3.5 flex items-center gap-2">
         <Button variant="outline" disabled={downloading} onClick={onDownload}>
-          {downloading
-            ? isPluto
-              ? t("settings.downloading.pluto")
-              : t("settings.downloading.trivy")
-            : isPluto
-              ? t("settings.download.latest.pluto")
-              : t("settings.download.latest.trivy")}
+          {downloading ? (
+            <>
+              <CircularProgress
+                value={percent ?? 0}
+                indeterminate={percent === null}
+                className="mr-1.5 h-4 w-4"
+              />
+              {isPluto ? t("settings.downloading.pluto") : t("settings.downloading.trivy")}
+              {percent !== null ? ` ${percent}%` : ""}
+            </>
+          ) : isPluto ? (
+            t("settings.download.latest.pluto")
+          ) : (
+            t("settings.download.latest.trivy")
+          )}
         </Button>
         <span className="text-xs text-muted-foreground">
           {isPluto
@@ -1431,6 +1529,50 @@ function BinaryPanel({
         </span>
       </div>
     </div>
+  );
+}
+
+/** Small circular progress ring shown inside the binary download buttons. */
+function CircularProgress({
+  value,
+  indeterminate,
+  className,
+}: {
+  value: number;
+  indeterminate?: boolean;
+  className?: string;
+}) {
+  const radius = 8;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.max(0, Math.min(100, value));
+  return (
+    <svg viewBox="0 0 20 20" className={className} aria-hidden="true">
+      <circle cx="10" cy="10" r={radius} fill="none" strokeWidth="2.5" className="stroke-muted-foreground/30" />
+      {indeterminate ? (
+        <circle
+          cx="10"
+          cy="10"
+          r={radius}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${circumference * 0.3} ${circumference}`}
+          className="origin-center animate-spin stroke-current"
+        />
+      ) : (
+        <circle
+          cx="10"
+          cy="10"
+          r={radius}
+          fill="none"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={`${(circumference * clamped) / 100} ${circumference}`}
+          transform="rotate(-90 10 10)"
+          className="stroke-current transition-[stroke-dasharray] duration-300"
+        />
+      )}
+    </svg>
   );
 }
 

@@ -41,7 +41,7 @@ clusters:
       baseURL: "http://127.0.0.1:8697"
       password: "${VMWARE_PASSWORD}"
     pools: { controlPlane: { count: 1, cpu: 2, ram: 2048 }, worker: { count: 3 } }
-    provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster
+    provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, csi: longhorn, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster; csiFields/csiValues tune the driver
     nodeAutoscaler: { enabled: true, minWorkers: 1, maxWorkers: 6 }
 
 apps:
@@ -94,7 +94,7 @@ every step passes the same RBAC as the equivalent UI/CLI action
   (`sshPassword` must be a `${ENV}` ref) — export never writes them.
 - `update` clusters are reconciled through the cluster-settings
   endpoint (never with apply-now): domain, provision scalars
-  (version/CNI/CRI/VIP/CIDR/interface/SSH), node autoscaler, OIDC,
+  (version/CNI/CRI/CSI/VIP/CIDR/interface/SSH), node autoscaler, OIDC,
   webhook auth, and drydock connection/additional values. Only
   fields present in the spec are sent, merged over live values, so
   unspecified live settings (and server-preserved secrets) survive.

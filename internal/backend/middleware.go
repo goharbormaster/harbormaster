@@ -17,11 +17,13 @@ func (s *Server) applyRouteMiddleware(rt route, handler http.HandlerFunc) http.H
 // securityHeaders sets conservative response headers on every response.
 // The UI uses no inline scripts/handlers (see frontend), so a strict CSP
 // is compatible; styles and data: images are allowed for the UI's avatar
-// icons and inline-styled components.
+// icons and inline-styled components, and the three external image hosts
+// are for documentation badges/avatars (img.shields.io, github.com,
+// avatars.githubusercontent.com) rendered in the Documentation view.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		csp := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+		csp := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://img.shields.io https://github.com https://avatars.githubusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'"
 		if strings.HasPrefix(r.URL.Path, "/swagger") {
 			// http-swagger serves its assets locally but bootstraps
 			// via an inline <script> (window.onload -> SwaggerUIBundle);

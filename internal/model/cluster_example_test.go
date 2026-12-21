@@ -1,15 +1,29 @@
 package model
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
-// The shipped example must stay a valid bare ClusterConfig for
+// The shipped examples must stay valid bare ClusterConfigs for
 // `harbormaster cluster create -f` (strict YAML + Validate inside
-// LoadClusterConfig). It replaced a ClusterRecord JSON dump that
-// was never a valid -f input.
+// LoadClusterConfig). They replaced a ClusterRecord JSON dump that was
+// never a valid -f input.
 func TestLoadClusterExampleYAML(t *testing.T) {
+	files, err := filepath.Glob("../../examples/cluster*.example.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no cluster examples found: %v", err)
+	}
+	for _, file := range files {
+		if _, err := LoadClusterConfig(file); err != nil {
+			t.Errorf("%s must load: %v", filepath.Base(file), err)
+		}
+	}
+
+	// Detailed assertions on the canonical example.
 	cfg, err := LoadClusterConfig("../../examples/cluster.example.yaml")
 	if err != nil {
-		t.Fatalf("cluster.example.yaml must load: %v", err)
+		t.Fatal(err)
 	}
 	if cfg.ClusterName != "example-cluster" {
 		t.Errorf("ClusterName = %q, want example-cluster", cfg.ClusterName)

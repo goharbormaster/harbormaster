@@ -53,6 +53,8 @@ import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmD
 import { cn } from "@/lib/utils";
 import { LogLines } from "@/components/LogLines";
 import { StatusBadge } from "@/features/clusters/StatusBadge";
+import { ResourceDetailPanel, entityBadgeStatus } from "./ResourceDetailPanel";
+import { KindIcon } from "./kindIcons";
 import { usePermission, PERMS } from "@/lib/perms";
 import { CLUSTER_STATUS, statusLabelKey } from "@/lib/cluster";
 
@@ -154,35 +156,6 @@ function objectKey(obj: K8sResourceObject): string {
   return `${obj.kind}/${obj.namespace || ""}/${obj.name}`;
 }
 
-/**
- * Map a raw k8s object status (backend extractObjectStatus output:
- * phase, "Ready: x/y", last condition "Type=True/False", or a
- * truncated status JSON) to a StatusBadge tone key. The raw text
- * is kept as the badge label.
- */
-function entityBadgeStatus(status: string): string {
-  const s = status.trim();
-  const ready = s.match(/^Ready:\s*(\d+)\/(\d+)$/);
-  if (ready) return ready[1] === ready[2] ? CLUSTER_STATUS.READY : CLUSTER_STATUS.DEGRADED;
-  const cond = s.match(/^([A-Za-z]+)=(True|False)$/);
-  if (cond) {
-    const positive = ["Available", "Ready", "Established", "Bound", "Complete", "Accepted"].includes(cond[1]);
-    if (!positive) return CLUSTER_STATUS.UNKNOWN;
-    return cond[2] === "True" ? CLUSTER_STATUS.READY : CLUSTER_STATUS.FAILED;
-  }
-  const lower = s.toLowerCase();
-  if (/(failed|error|crashloop|imagepull|deadline|unschedulable|evicted)/.test(lower)) {
-    return CLUSTER_STATUS.FAILED;
-  }
-  if (lower === "running") return CLUSTER_STATUS.RUNNING;
-  if (s === "Ready" || /(succeeded|completed|success|bound|active)/.test(lower)) {
-    return CLUSTER_STATUS.READY;
-  }
-  if (/(pending|creating|terminating|progressing|waiting|containercreating)/.test(lower)) {
-    return CLUSTER_STATUS.DEGRADED;
-  }
-  return CLUSTER_STATUS.UNKNOWN;
-}
 
 /**
  * K8s Resources & CRDs tab (legacy inspector/resources.js +
@@ -366,6 +339,10 @@ export function ResourcesTab({
     const clean = JSON.parse(JSON.stringify(selectedObj.raw)) as Record<string, any>;
     if (clean?.metadata?.managedFields) delete clean.metadata.managedFields;
     return stringifyYaml(clean);
+  }, [selectedObj]);
+  const selectedAnnotations = useMemo(() => {
+    const ann = (selectedObj?.raw as any)?.metadata?.annotations as Record<string, string> | undefined;
+    return ann ? Object.entries(ann) : [];
   }, [selectedObj]);
   const selectedLabels = useMemo(() => {
     const labels = (selectedObj?.raw as any)?.metadata?.labels as Record<string, string> | undefined;
@@ -598,7 +575,10 @@ export function ResourcesTab({
                             )}
                           >
                             <span className="flex w-full items-center justify-between gap-2">
-                              <span className="truncate text-sm">{r.kind}</span>
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <KindIcon kind={r.kind} group={r.group} color="var(--foreground)" />
+                                <span className="truncate text-sm">{r.kind}</span>
+                              </span>
                               {r.isCustom ? (
                                 <span className="rounded bg-muted px-1 py-px font-mono text-[9px] font-semibold text-muted-foreground">
                                   CRD
@@ -703,9 +683,9 @@ export function ResourcesTab({
           </div>
         ) : null}
 
-        <div className="max-h-[560px] overflow-auto rounded-lg border">
+        <div className="max-h-[560px] overflow-auto rounded-lg border [&_[data-slot=table-container]]:overflow-visible">
           <Table>
-            <TableHeader className="sticky top-0 z-10 bg-card">
+            <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
               <TableRow>
                 <TableHead>{sortHeader(t("inspector.name"), "name")}</TableHead>
                 {allKinds ? <TableHead>{t("inspector.kind")}</TableHead> : null}
@@ -800,73 +780,39 @@ export function ResourcesTab({
       </div>
 
       {selectedObj ? (
-        <aside className="w-full shrink-0 rounded-lg border bg-card p-4 xl:w-80">
-          <div className="mb-1 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {selectedObj.kind}
-                {(selectedObj.group || selectedObj.version)
-                  ? ` · ${selectedObj.group ? `${selectedObj.group}/` : ""}${selectedObj.version || ""}`
-                  : ""}
-              </p>
-              <h4 className="break-all text-base font-bold">{selectedObj.name}</h4>
-            </div>
-            <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={() => setSelectedKey(null)}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-          {selectedObj.status ? (
-            <div className="mt-2">
-              <StatusBadge status={entityBadgeStatus(selectedObj.status)} label={selectedObj.status} />
-            </div>
-          ) : null}
-          <dl className="mt-3 grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-sm">
-            <dt className="text-muted-foreground">{t("apps.namespace")}</dt>
-            <dd className="break-words">{selectedObj.namespace || "cluster-scoped"}</dd>
-            <dt className="text-muted-foreground">{t("inspector.age")}</dt>
-            <dd>{selectedObj.age || "—"}</dd>
-          </dl>
-          <p className="mt-4 mb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-            Labels
-          </p>
-          {selectedLabels.length > 0 ? (
-            <div className="flex flex-wrap gap-1">
-              {selectedLabels.map(([k, v]) => (
-                <span key={k} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
-                  {k}={v}
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">—</p>
-          )}
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {LOGGABLE_RESOURCES.has(metaFor(selectedObj)?.name || selectedObj.resource || "") ? (
-              <Button variant="outline" size="sm" onClick={() => openLogs(selectedObj)}>
-                <ScrollText className="mr-1 h-3.5 w-3.5" />
-                Logs
-              </Button>
-            ) : null}
-            <Button variant="outline" size="sm" onClick={() => openEditor(selectedObj)}>
-              <FileCode2 className="mr-1 h-3.5 w-3.5" />
-              YAML
-            </Button>
-            {canWriteResources ? (
-              <Button variant="destructive" size="sm" onClick={() => askDelete(selectedObj)}>
-                <Trash2 className="mr-1 h-3.5 w-3.5" />
-                Delete
-              </Button>
-            ) : null}
-          </div>
-          {selectedYaml ? (
+        <ResourceDetailPanel
+          kind={selectedObj.kind}
+          group={selectedObj.group}
+          version={selectedObj.version}
+          name={selectedObj.name}
+          namespace={selectedObj.namespace}
+          age={selectedObj.age}
+          status={selectedObj.status}
+          labels={selectedLabels}
+          annotations={selectedAnnotations}
+          yaml={selectedYaml || null}
+          onClose={() => setSelectedKey(null)}
+          actions={
             <>
-              <p className="mt-4 mb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+              {LOGGABLE_RESOURCES.has(metaFor(selectedObj)?.name || selectedObj.resource || "") ? (
+                <Button variant="outline" size="sm" onClick={() => openLogs(selectedObj)}>
+                  <ScrollText className="mr-1 h-3.5 w-3.5" />
+                  Logs
+                </Button>
+              ) : null}
+              <Button variant="outline" size="sm" onClick={() => openEditor(selectedObj)}>
+                <FileCode2 className="mr-1 h-3.5 w-3.5" />
                 YAML
-              </p>
-              <HighlightedYaml code={selectedYaml} />
+              </Button>
+              {canWriteResources ? (
+                <Button variant="destructive" size="sm" onClick={() => askDelete(selectedObj)}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                  Delete
+                </Button>
+              ) : null}
             </>
-          ) : null}
-        </aside>
+          }
+        />
       ) : null}
     </div>
 

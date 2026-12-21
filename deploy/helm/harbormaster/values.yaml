@@ -63,13 +63,10 @@ config:
   # Entity store DSN for ALL stores incl. settings (empty = JSON files under
   # dataDir; postgres://... or mysql://... = SQL tables, created automatically)
   storeDSN: ""
-  tokenRole: admin
-  defaultRole: ""
+  tokenGroup: admin
+  defaultGroup: user
   insecureSSHHostKey: false
-  adminGroups: []
-  operatorGroups: []
-  viewerGroups: []
-  groupRolesJSON: ""
+  groupMappingsJSON: ""
   rolesJSON: ""
   oidc:
     issuerURL: ""

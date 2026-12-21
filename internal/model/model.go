@@ -261,15 +261,24 @@ type ClusterProvisionConfig struct {
 	CRI string `json:"CRI,omitempty" yaml:"cri,omitempty"`
 	// CRIFields holds values for the selected CRI app's declared
 	// fields (e.g. cgroupDriver), rendered into its installScript.
-	CRIFields         map[string]string `json:"criFields,omitempty" yaml:"criFields,omitempty"`
-	PodCIDR           string            `json:"PodCIDR" yaml:"podCIDR"`
-	KubernetesVersion string            `json:"KubernetesVersion" yaml:"kubernetesVersion"`
-	CNI               string            `json:"CNI" yaml:"cni"`
-	CNIManifest       string            `json:"CNIManifest" yaml:"cniManifest"`
-	KubeVIPImage      string            `json:"KubeVIPImage" yaml:"kubeVIPImage"`
-	NetInterface      string            `json:"NetInterface" yaml:"netInterface"`
-	KubeconfigOut     string            `json:"KubeconfigOut" yaml:"kubeconfigOut"`
-	SSHConfig         ssh.SSHConfig     `json:"SSHConfig" yaml:"sshConfig"`
+	CRIFields map[string]string `json:"criFields,omitempty" yaml:"criFields,omitempty"`
+	// CSI selects the storage catalog app (type "csi") installed once
+	// the cluster is up. Empty means None: no storage driver.
+	CSI string `json:"CSI,omitempty" yaml:"csi,omitempty"`
+	// CSIFields holds values for the selected CSI app's declared
+	// fields, rendered into its helm values template.
+	CSIFields map[string]string `json:"csiFields,omitempty" yaml:"csiFields,omitempty"`
+	// CSIValues is a raw YAML values override applied on top of the
+	// rendered CSI chart values.
+	CSIValues         string        `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	PodCIDR           string        `json:"PodCIDR" yaml:"podCIDR"`
+	KubernetesVersion string        `json:"KubernetesVersion" yaml:"kubernetesVersion"`
+	CNI               string        `json:"CNI" yaml:"cni"`
+	CNIManifest       string        `json:"CNIManifest" yaml:"cniManifest"`
+	KubeVIPImage      string        `json:"KubeVIPImage" yaml:"kubeVIPImage"`
+	NetInterface      string        `json:"NetInterface" yaml:"netInterface"`
+	KubeconfigOut     string        `json:"KubeconfigOut" yaml:"kubeconfigOut"`
+	SSHConfig         ssh.SSHConfig `json:"SSHConfig" yaml:"sshConfig"`
 }
 
 // AppRepositoryConfig is one configured app repository (Settings →
@@ -536,6 +545,10 @@ type ClusterRecord struct {
 	Nodes                   []Node        `json:"nodes,omitempty"`
 	Config                  ClusterConfig `json:"config"`
 	PluginConn              PluginConfig  `json:"pluginConn"`
+	// BlueprintApps is the app set carried from the blueprint a cluster
+	// was created from: installed once the next deploy succeeds, then
+	// cleared (failed entries stay for the next attempt).
+	BlueprintApps []AppBlueprint `json:"blueprintApps,omitempty"`
 }
 
 // Domain is a managed domain record (Domains view). Domains also
@@ -595,19 +608,23 @@ type APIToken struct {
 // terminal transition (completed/failed/cancelled). The Jobs view and
 // GET /api/jobs read these; retention pruning (settings) bounds growth.
 type JobRecord struct {
-	ID        string   `json:"id"`
-	Cluster   string   `json:"cluster"`
-	ClusterID string   `json:"clusterId,omitempty"` // cluster primary key at job start ("" on legacy records)
-	User      string   `json:"user,omitempty"`      // username ("" when auth disabled/unknown)
-	Subject   string   `json:"subject,omitempty"`
-	Provider  string   `json:"provider,omitempty"` // local/managed/oidc/ldap/token
-	Groups    []string `json:"groups,omitempty"`   // runner's groups at start (visibility scoping)
-	Action    string   `json:"action"`
-	AppID     string   `json:"appId,omitempty"`
-	AppName   string   `json:"appName,omitempty"`
-	State     string   `json:"state"` // running|completed|failed|cancelled
-	Error     string   `json:"error,omitempty"`
-	Progress  int      `json:"progress"`
+	ID        string `json:"id"`
+	Cluster   string `json:"cluster"`
+	ClusterID string `json:"clusterId,omitempty"` // cluster primary key at job start ("" on legacy records)
+	// Domain is the cluster's managed domain at job start ("" when the
+	// cluster has none or on legacy records) - filters and labels the
+	// Jobs view.
+	Domain   string   `json:"domain,omitempty"`
+	User     string   `json:"user,omitempty"` // username ("" when auth disabled/unknown)
+	Subject  string   `json:"subject,omitempty"`
+	Provider string   `json:"provider,omitempty"` // local/managed/oidc/ldap/token
+	Groups   []string `json:"groups,omitempty"`   // runner's groups at start (visibility scoping)
+	Action   string   `json:"action"`
+	AppID    string   `json:"appId,omitempty"`
+	AppName  string   `json:"appName,omitempty"`
+	State    string   `json:"state"` // running|completed|failed|cancelled
+	Error    string   `json:"error,omitempty"`
+	Progress int      `json:"progress"`
 	// Logs holds the tail of the job's log buffer, persisted when the
 	// job reaches a terminal state (running records carry none; the
 	// detail endpoint merges live logs for running jobs).
@@ -616,7 +633,7 @@ type JobRecord struct {
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
-// JobFilter narrows job-history listings. Cluster/User are
+// JobFilter narrows job-history listings. Cluster/Domain/User are
 // case-insensitive substring matches (User also matches Subject);
 // State is exact ("" = any). Subjects/Groups implement
 // group-based visibility scoping: when either is set, a record
@@ -625,6 +642,7 @@ type JobRecord struct {
 // callers and internal queries).
 type JobFilter struct {
 	Cluster string `json:"cluster,omitempty"`
+	Domain  string `json:"domain,omitempty"`
 	User    string `json:"user,omitempty"`
 	State   string `json:"state,omitempty"`
 	// From/To bound StartedAt as a half-open interval [From, To);

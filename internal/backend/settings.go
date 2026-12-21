@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,6 +79,12 @@ func (s *Server) requiresRestart(st settings.Settings) []string {
 	out := []string{}
 	if st.Server.Addr != "" && st.Server.Addr != cfg.Addr {
 		out = append(out, "server.addr")
+	}
+	if st.Server.TLSCertFile != "" && st.Server.TLSCertFile != cfg.TLSCertFile {
+		out = append(out, "server.tlsCertFile")
+	}
+	if st.Server.TLSKeyFile != "" && st.Server.TLSKeyFile != cfg.TLSKeyFile {
+		out = append(out, "server.tlsKeyFile")
 	}
 	if st.Storage.StoreDSN != "" {
 		if config.ResolveStoreDSN(cfg.DataDir, st.Storage.StoreDSN) != cfg.StoreDSN {
@@ -259,6 +266,11 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	s.pruneJobHistory(candidate.JobsRetentionDays)
 	slog.Info("settings updated", "requiresRestart", s.requiresRestart(req))
 	s.recordAuditEvent(r, "settings.update", fmt.Sprintf("requiresRestart=%v", s.requiresRestart(req)))
+	s.notify("settings.updated", "info", "Settings updated",
+		fmt.Sprintf("requiresRestart=%v", s.requiresRestart(req)), nil)
+	if !slices.Equal(req.Auth.GroupMappings, oldCfg.GroupMappings) {
+		s.notify("oidc.mapping-updated", "info", "Directory group mapping updated", "", nil)
+	}
 
 	writeSettingsJSON(w, http.StatusOK, settingsResponse{
 		Settings:        req.Redacted(),
@@ -272,6 +284,12 @@ func requiresRestartAgainst(st settings.Settings, cfg config.Config) []string {
 	out := []string{}
 	if st.Server.Addr != "" && st.Server.Addr != cfg.Addr {
 		out = append(out, "server.addr")
+	}
+	if st.Server.TLSCertFile != "" && st.Server.TLSCertFile != cfg.TLSCertFile {
+		out = append(out, "server.tlsCertFile")
+	}
+	if st.Server.TLSKeyFile != "" && st.Server.TLSKeyFile != cfg.TLSKeyFile {
+		out = append(out, "server.tlsKeyFile")
 	}
 	if st.Storage.StoreDSN != "" && config.ResolveStoreDSN(cfg.DataDir, st.Storage.StoreDSN) != cfg.StoreDSN {
 		out = append(out, "storage.storeDSN")

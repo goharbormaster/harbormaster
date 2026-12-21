@@ -50,58 +50,7 @@ func (s *SQLJobStore) isMySQL() bool {
 }
 
 func (s *SQLJobStore) migrate(ctx context.Context) error {
-	stmts := []string{
-		`CREATE TABLE IF NOT EXISTS jobs (
-			id TEXT PRIMARY KEY,
-			cluster TEXT NOT NULL,
-			username TEXT NOT NULL,
-			subject TEXT NOT NULL,
-			action TEXT NOT NULL,
-			state TEXT NOT NULL,
-			payload JSONB NOT NULL,
-			created_at TIMESTAMPTZ NOT NULL
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs (created_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_jobs_cluster ON jobs (cluster)`,
-		`CREATE INDEX IF NOT EXISTS idx_jobs_state ON jobs (state)`,
-		`CREATE TABLE IF NOT EXISTS job_groups (
-			job_id TEXT NOT NULL,
-			group_name TEXT NOT NULL,
-			PRIMARY KEY (job_id, group_name)
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_job_groups_group ON job_groups (group_name)`,
-	}
-
-	if s.isMySQL() {
-		stmts = []string{
-			`CREATE TABLE IF NOT EXISTS jobs (
-				id VARCHAR(255) PRIMARY KEY,
-				cluster VARCHAR(255) NOT NULL,
-				username VARCHAR(255) NOT NULL,
-				subject VARCHAR(512) NOT NULL,
-				action VARCHAR(64) NOT NULL,
-				state VARCHAR(32) NOT NULL,
-				payload LONGTEXT NOT NULL,
-				created_at TIMESTAMP NOT NULL,
-				INDEX idx_jobs_created_at (created_at),
-				INDEX idx_jobs_cluster (cluster(128)),
-				INDEX idx_jobs_state (state)
-			)`,
-			`CREATE TABLE IF NOT EXISTS job_groups (
-				job_id VARCHAR(255) NOT NULL,
-				group_name VARCHAR(255) NOT NULL,
-				PRIMARY KEY (job_id, group_name),
-				INDEX idx_job_groups_group (group_name(128))
-			)`,
-		}
-	}
-
-	for _, ddl := range stmts {
-		if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-			return fmt.Errorf("migrate %s jobs schema: %w", s.driver, err)
-		}
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func escapeLike(v string) string {
@@ -130,6 +79,16 @@ func (s *SQLJobStore) whereClause(filter model.JobFilter) (string, []any) {
 		ph := next()
 		args = append(args, "%"+escapeLike(filter.Cluster)+"%")
 		conds = append(conds, fmt.Sprintf("cluster LIKE %s %s", ph, escapeClause))
+	}
+	if filter.Domain != "" {
+		ph := next()
+		args = append(args, "%"+escapeLike(filter.Domain)+"%")
+		// Domain lives in the JSON payload (no dedicated column).
+		expr := "payload->>'domain'"
+		if s.isMySQL() {
+			expr = "JSON_UNQUOTE(JSON_EXTRACT(payload, '$.domain'))"
+		}
+		conds = append(conds, fmt.Sprintf("%s LIKE %s %s", expr, ph, escapeClause))
 	}
 	if filter.User != "" {
 		like := "%" + escapeLike(filter.User) + "%"
@@ -194,6 +153,13 @@ func (s *SQLJobStore) List(parentCtx context.Context, filter model.JobFilter, li
 	switch filter.Sort {
 	case "cluster":
 		orderCol = "cluster"
+	case "domain":
+		// Domain lives in the JSON payload (no dedicated column).
+		if s.isMySQL() {
+			orderCol = "JSON_UNQUOTE(JSON_EXTRACT(payload, '$.domain'))"
+		} else {
+			orderCol = "payload->>'domain'"
+		}
 	case "user":
 		orderCol = "username"
 	case "action":

@@ -11,10 +11,11 @@ major version line carries a nautical codename (see
 
 ## Current version
 
-**[1.0.2](changelogs/1.0.2.md)** - 2026-12-17
+**[1.1.0](changelogs/1.1.0.md)** - 2026-12-21
 
 ## Versions
 
+- [1.1.0](changelogs/1.1.0.md) - 2026-12-21
 - [1.0.2](changelogs/1.0.2.md) - 2026-12-17
 - [1.0.1](changelogs/1.0.1.md) — 2026-12-17
 - [1.0.0](changelogs/1.0.0.md) — Maiden Voyage — 2026-12-16

@@ -2,6 +2,7 @@ package pluto
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +124,18 @@ func TestEnsureDownloadNotAllowed(t *testing.T) {
 		t.Fatal("Ensure with downloads disallowed must error when no binary exists")
 	} else if !strings.Contains(err.Error(), "install Pluto") {
 		t.Errorf("err = %v, want install hint", err)
+	}
+}
+
+func TestDownloadProgressTracking(t *testing.T) {
+	beginDownloadProgress()
+	defer endDownloadProgress()
+	downloadTotal.Store(10)
+	w := progressWriter{w: io.Discard}
+	if _, err := w.Write(make([]byte, 4)); err != nil {
+		t.Fatal(err)
+	}
+	if p := DownloadProgress(); !p.Active || p.Downloaded != 4 || p.Total != 10 {
+		t.Errorf("progress = %+v, want active 4/10", p)
 	}
 }

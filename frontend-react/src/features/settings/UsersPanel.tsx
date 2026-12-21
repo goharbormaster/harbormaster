@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,13 +6,21 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useT } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import { cn } from "@/lib/utils";
 
-/** Groups seeded at startup with role-driven grants (read-only checklist). */
+/** Groups seeded at startup with preset-driven grants (read-only checklist). */
 const BUILTIN_GROUP_NAMES = new Set(["admin", "operator", "user"]);
 
 export interface DirectoryUser {
@@ -216,6 +224,8 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   const [userForm, setUserForm] = useState<UserForm>(emptyUserForm);
   const [groupForm, setGroupForm] = useState({ name: "", description: "", permissions: [] as string[] });
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
 
   const canReadDomains = usePermission(PERMS.domainsRead);
   const domainsQuery = useQuery<{ domain: string; users?: string[]; groups?: string[]; localGroups?: string[]; managed?: boolean }[]>({
@@ -248,11 +258,6 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   const permsQuery = useQuery<{ permissions?: string[] }>({
     queryKey: ["permissions"],
     queryFn: () => api.get<{ permissions?: string[] }>("/api/permissions"),
-  });
-  const rolesQuery = useQuery<{ roles?: { name: string; permissions: string[] }[] }>({
-    queryKey: ["roles"],
-    queryFn: () =>
-      api.get<{ roles?: { name: string; permissions: string[] }[] }>("/api/roles"),
   });
   const tokensQuery = useQuery<{ tokens?: ApiToken[] }>({
     queryKey: ["user-tokens", tokensForUserId],
@@ -293,12 +298,11 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   });
 
   const deleteUser = useMutation({
-    mutationFn: async (user: DirectoryUser) =>
-      api.del(`/api/users/${encodeURIComponent(user.id)}`),
-    onSuccess: (_data, user) => {
+    mutationFn: async (id: string) => api.del(`/api/users/${encodeURIComponent(id)}`),
+    onSuccess: (_data, id) => {
       toast.success(t("settings.user.deleted"));
-      if (editingUserId === user.id) setEditingUserId(null);
-      if (tokensForUserId === user.id) setTokensForUserId(null);
+      if (editingUserId === id) setEditingUserId(null);
+      if (tokensForUserId === id) setTokensForUserId(null);
       invalidate();
     },
     onError: (err) => toast.error(errMessage(err, t("settings.failed.to.delete.user"))),
@@ -312,7 +316,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       const payload = {
         name: groupForm.name.trim(),
         description: groupForm.description.trim(),
-        // Legacy role grants are preserved untouched on edit.
+        // Legacy stored grants are preserved untouched on edit.
         roles: editing?.roles || [],
         permissions: groupForm.permissions,
       };
@@ -330,11 +334,10 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   });
 
   const deleteGroup = useMutation({
-    mutationFn: async (group: DirectoryGroup) =>
-      api.del(`/api/groups/${encodeURIComponent(group.name)}`),
-    onSuccess: (_data, group) => {
+    mutationFn: async (name: string) => api.del(`/api/groups/${encodeURIComponent(name)}`),
+    onSuccess: (_data, name) => {
       toast.success(t("settings.group.deleted"));
-      if (editingGroupName === group.name) setEditingGroupName(null);
+      if (editingGroupName === name) setEditingGroupName(null);
       invalidate();
     },
     onError: (err) => toast.error(errMessage(err, t("settings.failed.to.delete.group"))),
@@ -398,19 +401,52 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
     ? groups.find((g) => g.name === editingGroupName)
     : undefined;
 
-  // Builtin groups (admin/operator/user) expose their effective,
-  // role-derived permissions as read-only marked checkboxes.
+  // Builtin groups (admin/operator/user) get their permissions from the
+  // server-side preset; only custom groups are edited or deleted here.
   const isBuiltinGroup =
     !!editingGroup && BUILTIN_GROUP_NAMES.has(editingGroup.name);
-  const effectiveGroupPerms = (() => {
-    const eff = new Set<string>(groupForm.permissions);
-    for (const roleName of editingGroup?.roles ?? []) {
-      const def = (rolesQuery.data?.roles ?? []).find((r) => r.name === roleName);
-      for (const p of def?.permissions ?? []) eff.add(p);
-      if (roleName === "admin") eff.add("*");
-    }
-    return [...eff];
-  })();
+  const removableGroups = groups.filter((g) => !BUILTIN_GROUP_NAMES.has(g.name));
+
+  const toggleSelection = (
+    list: string[],
+    setList: (next: string[]) => void,
+    value: string,
+    on: boolean,
+  ) => setList(on ? [...list, value] : list.filter((v) => v !== value));
+
+  const removeSelectedGroups = () => {
+    const names = selectedGroups.filter((n) => !BUILTIN_GROUP_NAMES.has(n));
+    setConfirm({
+      title: t("settings.delete.group"),
+      message: t("settings.delete.selected.groups.confirm", { count: names.length }),
+      confirmText: t("apps.delete"),
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirm(null);
+        for (const name of names) {
+          await deleteGroup.mutateAsync(name).catch(() => undefined);
+        }
+        setSelectedGroups([]);
+      },
+    });
+  };
+
+  const removeSelectedUsers = () => {
+    const ids = [...selectedUsers];
+    setConfirm({
+      title: t("settings.delete.user"),
+      message: t("settings.delete.selected.users.confirm", { count: ids.length }),
+      confirmText: t("apps.delete"),
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirm(null);
+        for (const id of ids) {
+          await deleteUser.mutateAsync(id).catch(() => undefined);
+        }
+        setSelectedUsers([]);
+      },
+    });
+  };
 
   return (
     <div>
@@ -418,60 +454,104 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       <div className="mb-1 flex items-center justify-between gap-3">
         <h3 className="text-base font-semibold">{t("jobs.groups")}</h3>
         {canWrite ? (
-          <Button size="sm" onClick={openNewGroup}>
-            {t("settings.add.group")}
-          </Button>
+          <div className="flex gap-2">
+            {selectedGroups.length > 0 ? (
+              <Button size="sm" variant="destructive" onClick={removeSelectedGroups}>
+                {t("settings.remove.selected")} ({selectedGroups.length})
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={openNewGroup}>
+              {t("settings.add.group")}
+            </Button>
+          </div>
         ) : null}
       </div>
       {groups.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("settings.no.groups.yet.create.one.to")}</p>
-      ) : null}
-      {groups.map((group) => {
-        const memberCount = users.filter((u) => (u.groups || []).includes(group.name)).length;
-        return (
-          <div
-            key={group.name}
-            className="flex items-start justify-between gap-3 border-b py-2.5"
-          >
-            <div className="min-w-0">
-              <div className="font-semibold">{group.name}</div>
-              <div className="text-sm text-muted-foreground">
-                {group.description || ""}
-                {group.description ? " · " : ""}
-                {memberCount} {t("settings.members")}
-              </div>
-              <Chips names={[...(group.permissions || []), ...(group.roles || [])]} />
-            </div>
-            {canWrite ? (
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" size="sm" onClick={() => openEditGroup(group)}>
-                  {t("settings.edit")}
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() =>
-                    setConfirm({
-                      title: t("settings.delete.group"),
-                      message: t("settings.delete.group.members.will.lose.this.name", {
-                        name: group.name,
-                      }),
-                      confirmText: t("apps.delete"),
-                      variant: "danger",
-                      onConfirm: async () => {
-                        setConfirm(null);
-                        await deleteGroup.mutateAsync(group);
-                      },
-                    })
-                  }
-                >
-                  {t("apps.delete")}
-                </Button>
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+      ) : (
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {canWrite ? (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={removableGroups.length > 0 && removableGroups.every((g) => selectedGroups.includes(g.name))}
+                      aria-label={t("settings.select.all")}
+                      onCheckedChange={(v) =>
+                        setSelectedGroups(v === true ? removableGroups.map((g) => g.name) : [])
+                      }
+                    />
+                  </TableHead>
+                ) : null}
+                <TableHead>{t("settings.group.name")}</TableHead>
+                <TableHead>{t("vuln.description")}</TableHead>
+                <TableHead>{t("settings.members")}</TableHead>
+                <TableHead>{t("jobs.permissions")}</TableHead>
+                <TableHead className="text-right">{t("update.actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groups.map((group) => {
+                const memberCount = users.filter((u) => (u.groups || []).includes(group.name)).length;
+                return (
+                  <TableRow key={group.name}>
+                    {canWrite ? (
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedGroups.includes(group.name)}
+                          disabled={BUILTIN_GROUP_NAMES.has(group.name)}
+                          aria-label={group.name}
+                          onCheckedChange={(v) =>
+                            toggleSelection(selectedGroups, setSelectedGroups, group.name, v === true)
+                          }
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell className="font-semibold">{group.name}</TableCell>
+                    <TableCell className="whitespace-normal text-muted-foreground">
+                      {group.description || "—"}
+                    </TableCell>
+                    <TableCell>{memberCount}</TableCell>
+                    <TableCell>
+                      <Chips names={group.permissions || []} />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => openEditGroup(group)}>
+                          {t("settings.edit")}
+                        </Button>
+                        {canWrite && !BUILTIN_GROUP_NAMES.has(group.name) ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() =>
+                              setConfirm({
+                                title: t("settings.delete.group"),
+                                message: t("settings.delete.group.members.will.lose.this.name", {
+                                  name: group.name,
+                                }),
+                                confirmText: t("apps.delete"),
+                                variant: "danger",
+                                onConfirm: async () => {
+                                  setConfirm(null);
+                                  await deleteGroup.mutateAsync(group.name);
+                                },
+                              })
+                            }
+                          >
+                            {t("apps.delete")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       {editingGroupName !== null ? (
         <div className="my-2.5 rounded-lg border p-3">
@@ -497,17 +577,17 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
           </div>
           <div className="mt-2.5 grid gap-1.5">
             <Label>{t("jobs.permissions")}</Label>
-            <PermissionPicker
-              permissions={permissionNames}
-              selected={isBuiltinGroup ? effectiveGroupPerms : groupForm.permissions}
-              disabled={isBuiltinGroup}
-              onChange={(perms) => setGroupForm((f) => ({ ...f, permissions: perms }))}
-            />
             {isBuiltinGroup ? (
               <p className="text-xs text-muted-foreground">
                 {t("settings.builtin.group.permissions.hint")}
               </p>
-            ) : null}
+            ) : (
+              <PermissionPicker
+                permissions={permissionNames}
+                selected={groupForm.permissions}
+                onChange={(perms) => setGroupForm((f) => ({ ...f, permissions: perms }))}
+              />
+            )}
           </div>
           <div className="mt-3 flex gap-2">
             <Button disabled={saveGroup.isPending} onClick={() => saveGroup.mutate()}>
@@ -524,123 +604,170 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       <div className="mt-5 mb-1 flex items-center justify-between gap-3">
         <h3 className="text-base font-semibold">{t("settings.users")}</h3>
         {canWrite ? (
-          <Button size="sm" onClick={openNewUser}>
-            {t("settings.add.user")}
-          </Button>
+          <div className="flex gap-2">
+            {selectedUsers.length > 0 ? (
+              <Button size="sm" variant="destructive" onClick={removeSelectedUsers}>
+                {t("settings.remove.selected")} ({selectedUsers.length})
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={openNewUser}>
+              {t("settings.add.user")}
+            </Button>
+          </div>
         ) : null}
       </div>
       {users.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("settings.no.managed.users.yet.create.one")}</p>
-      ) : null}
-      {users.map((user) => {
-        const titleParts = [
-          user.displayName && user.displayName !== user.username
-            ? `${user.displayName} (${user.username})`
-            : user.username,
-        ];
-        if (user.disabled) titleParts.push(`— ${t("jobs.disabled")}`);
-        const metaBits: string[] = [];
-        if (user.email) metaBits.push(user.email);
-        if (user.lastLoginAt)
-          metaBits.push(`${t("settings.last.login")}: ${formatDate(user.lastLoginAt, t("settings.never.used"))}`);
-        return (
-          <div key={user.id} className="border-b py-2.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-semibold">{titleParts.join(" ")}</div>
-                {metaBits.length ? (
-                  <div className="text-sm text-muted-foreground">{metaBits.join(" · ")}</div>
-                ) : null}
-                <Chips names={user.groups || []} />
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={tokensQuery.isFetching && tokensForUserId === user.id}
-                  onClick={() =>
-                    setTokensForUserId((cur) => (cur === user.id ? null : user.id))
-                  }
-                >
-                  {t("settings.api.tokens")}
-                </Button>
+      ) : (
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
                 {canWrite ? (
-                  <>
-                    <Button variant="outline" size="sm" onClick={() => openEditUser(user)}>
-                      {t("settings.edit")}
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() =>
-                        setConfirm({
-                          title: t("settings.delete.user"),
-                          message: t("settings.delete.user.their.api.tokens.will.name", {
-                            name: user.username,
-                          }),
-                          confirmText: t("apps.delete"),
-                          variant: "danger",
-                          onConfirm: async () => {
-                            setConfirm(null);
-                            await deleteUser.mutateAsync(user);
-                          },
-                        })
+                  <TableHead className="w-10">
+                    <Checkbox
+                      checked={users.length > 0 && selectedUsers.length === users.length}
+                      aria-label={t("settings.select.all")}
+                      onCheckedChange={(v) =>
+                        setSelectedUsers(v === true ? users.map((u) => u.id) : [])
                       }
-                    >
-                      {t("apps.delete")}
-                    </Button>
-                  </>
+                    />
+                  </TableHead>
                 ) : null}
-              </div>
-            </div>
-            {tokensForUserId === user.id ? (
-              <div className="my-2.5 rounded-lg border p-3">
-                <div className="mb-2 font-medium">
-                  {t("settings.api.tokens.for.name", { name: user.username })}
-                </div>
-                {tokensQuery.isPending ? (
-                  <p className="text-sm text-muted-foreground">…</p>
-                ) : tokensList.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t("settings.no.api.tokens.for.this.user")}
-                  </p>
-                ) : (
-                  tokensList.map((token) => (
-                    <div
-                      key={token.id}
-                      className="flex items-start justify-between gap-3 border-b py-2 last:border-b-0"
-                    >
-                      <div>
-                        <div
-                          className="font-semibold"
-                          style={{ color: token.revoked ? "var(--muted)" : undefined }}
-                        >
-                          {token.label || token.id}
-                        </div>
-                        <div className="text-sm text-muted-foreground">
-                          {t("settings.created")}: {formatDate(token.createdAt, t("settings.never.used"))} ·{" "}
-                          {t("settings.last.used")}: {formatDate(token.lastUsedAt, t("settings.never.used"))}
-                          {token.revoked ? ` · ${t("settings.revoked")}` : ""}
-                        </div>
+                <TableHead>{t("jobs.username")}</TableHead>
+                <TableHead>{t("jobs.email")}</TableHead>
+                <TableHead>{t("jobs.groups")}</TableHead>
+                <TableHead>{t("settings.last.login")}</TableHead>
+                <TableHead className="text-right">{t("update.actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((user) => (
+                <Fragment key={user.id}>
+                  <TableRow>
+                    {canWrite ? (
+                      <TableCell>
+                        <Checkbox
+                          checked={selectedUsers.includes(user.id)}
+                          aria-label={user.username}
+                          onCheckedChange={(v) =>
+                            toggleSelection(selectedUsers, setSelectedUsers, user.id, v === true)
+                          }
+                        />
+                      </TableCell>
+                    ) : null}
+                    <TableCell>
+                      <div className="font-semibold">
+                        {user.displayName && user.displayName !== user.username
+                          ? `${user.displayName} (${user.username})`
+                          : user.username}
                       </div>
-                      {canWrite && !token.revoked ? (
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          disabled={revokeToken.isPending}
-                          onClick={() => revokeToken.mutate(token)}
-                        >
-                          {t("settings.revoke")}
-                        </Button>
+                      {user.disabled ? (
+                        <div className="text-xs text-muted-foreground">{t("jobs.disabled")}</div>
                       ) : null}
-                    </div>
-                  ))
-                )}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{user.email || "—"}</TableCell>
+                    <TableCell>
+                      <Chips names={user.groups || []} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {formatDate(user.lastLoginAt, t("settings.never.used"))}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={tokensQuery.isFetching && tokensForUserId === user.id}
+                          onClick={() =>
+                            setTokensForUserId((cur) => (cur === user.id ? null : user.id))
+                          }
+                        >
+                          {t("settings.api.tokens")}
+                        </Button>
+                        {canWrite ? (
+                          <>
+                            <Button variant="outline" size="sm" onClick={() => openEditUser(user)}>
+                              {t("settings.edit")}
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() =>
+                                setConfirm({
+                                  title: t("settings.delete.user"),
+                                  message: t("settings.delete.user.their.api.tokens.will.name", {
+                                    name: user.username,
+                                  }),
+                                  confirmText: t("apps.delete"),
+                                  variant: "danger",
+                                  onConfirm: async () => {
+                                    setConfirm(null);
+                                    await deleteUser.mutateAsync(user.id);
+                                  },
+                                })
+                              }
+                            >
+                              {t("apps.delete")}
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  {tokensForUserId === user.id ? (
+                    <TableRow>
+                      <TableCell colSpan={canWrite ? 6 : 5} className="bg-muted/30">
+                        <div className="mb-2 font-medium">
+                          {t("settings.api.tokens.for.name", { name: user.username })}
+                        </div>
+                        {tokensQuery.isPending ? (
+                          <p className="text-sm text-muted-foreground">…</p>
+                        ) : tokensList.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">
+                            {t("settings.no.api.tokens.for.this.user")}
+                          </p>
+                        ) : (
+                          tokensList.map((token) => (
+                            <div
+                              key={token.id}
+                              className="flex items-start justify-between gap-3 border-b py-2 last:border-b-0"
+                            >
+                              <div>
+                                <div
+                                  className="font-semibold"
+                                  style={{ color: token.revoked ? "var(--muted)" : undefined }}
+                                >
+                                  {token.label || token.id}
+                                </div>
+                                <div className="text-sm text-muted-foreground">
+                                  {t("settings.created")}: {formatDate(token.createdAt, t("settings.never.used"))} ·{" "}
+                                  {t("settings.last.used")}: {formatDate(token.lastUsedAt, t("settings.never.used"))}
+                                  {token.revoked ? ` · ${t("settings.revoked")}` : ""}
+                                </div>
+                              </div>
+                              {canWrite && !token.revoked ? (
+                                <Button
+                                  variant="destructive"
+                                  size="sm"
+                                  disabled={revokeToken.isPending}
+                                  onClick={() => revokeToken.mutate(token)}
+                                >
+                                  {t("settings.revoke")}
+                                </Button>
+                              ) : null}
+                            </div>
+                          ))
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                </Fragment>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       {editingUserId !== null ? (
         <div className="my-2.5 rounded-lg border p-3">

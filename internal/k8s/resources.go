@@ -2,7 +2,6 @@ package k8s
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -146,6 +145,10 @@ func (c *Client) dynamicResource(gvr schema.GroupVersionResource, namespace stri
 	return c.DynamicClient.Resource(gvr)
 }
 
+// extractObjectStatus summarizes an object's status for the UI badge:
+// phase, workload readiness, the last condition, or a load-balancer
+// address. It never dumps raw status JSON - an empty badge is better than
+// an unreadable one.
 func extractObjectStatus(raw map[string]any) string {
 	statusMap, ok := raw["status"].(map[string]any)
 	if !ok {
@@ -154,8 +157,20 @@ func extractObjectStatus(raw map[string]any) string {
 	if phase, ok := statusMap["phase"].(string); ok && phase != "" {
 		return phase
 	}
-	if ready, ok := statusMap["readyReplicas"]; ok {
-		return fmt.Sprintf("Ready: %v/%v", ready, statusMap["replicas"])
+	// Workload rollups (Deployment/ReplicaSet/StatefulSet/DaemonSet).
+	desired := statusMap["replicas"]
+	if desired == nil {
+		desired = statusMap["desiredNumberScheduled"]
+	}
+	if desired != nil {
+		ready := statusMap["readyReplicas"]
+		if ready == nil {
+			ready = statusMap["numberReady"]
+		}
+		if ready == nil {
+			ready = 0
+		}
+		return fmt.Sprintf("Ready: %v/%v", ready, desired)
 	}
 	if conds, ok := statusMap["conditions"].([]any); ok && len(conds) > 0 {
 		if last, ok := conds[len(conds)-1].(map[string]any); ok {
@@ -164,12 +179,27 @@ func extractObjectStatus(raw map[string]any) string {
 			}
 		}
 	}
-
-	b, _ := json.Marshal(statusMap)
-	if len(b) > 60 {
-		return string(b[:57]) + "..."
+	if lb, ok := statusMap["loadBalancer"].(map[string]any); ok {
+		spec, _ := raw["spec"].(map[string]any)
+		if spec == nil || spec["type"] != "LoadBalancer" {
+			return ""
+		}
+		if ing, ok := lb["ingress"].([]any); ok && len(ing) > 0 {
+			if m, ok := ing[0].(map[string]any); ok {
+				if ip, ok := m["ip"].(string); ok && ip != "" {
+					return "LB: " + ip
+				}
+				if hn, ok := m["hostname"].(string); ok && hn != "" {
+					return "LB: " + hn
+				}
+			}
+		}
+		return "LB: pending"
 	}
-	return string(b)
+	if succ, ok := statusMap["succeeded"]; ok {
+		return fmt.Sprintf("Succeeded: %v", succ)
+	}
+	return ""
 }
 
 func formatAge(t time.Time) string {
@@ -187,4 +217,114 @@ func formatAge(t time.Time) string {
 	default:
 		return fmt.Sprintf("%dd", int(d.Hours()/24))
 	}
+}
+
+// ReleaseObjects lists the objects belonging to one Helm release:
+// objects carrying Helm's release labels (meta.helm.sh/release-name and
+// -namespace) plus everything owned transitively through ownerReferences
+// (ReplicaSets, Pods, Jobs, custom resources, ...). Cluster-wide listing
+// filtered in memory - bounded like ListAllKindsResources.
+func (c *Client) ReleaseObjects(ctx context.Context, namespace, release string) ([]ObjectItem, error) {
+	all, err := c.ListAllKindsResources(ctx, "_all")
+	if err != nil {
+		return nil, err
+	}
+	return FilterReleaseObjects(all, namespace, release), nil
+}
+
+// FilterReleaseObjects keeps one release's objects from an all-kinds
+// listing: Helm release labels mark the roots, ownerReferences pull in
+// their transitive children. A release with no labelled objects yields an
+// empty slice.
+func FilterReleaseObjects(all []ObjectItem, namespace, release string) []ObjectItem {
+	meta := make([]objectMetaInfo, len(all))
+	owned := make(map[string]bool)
+	for i, it := range all {
+		meta[i] = objectMetaOf(it.Raw)
+		// Helm records its release on annotations (older Helm also set
+		// labels), so accept either.
+		helmName := meta[i].annotations["meta.helm.sh/release-name"]
+		if helmName == "" {
+			helmName = meta[i].labels["meta.helm.sh/release-name"]
+		}
+		helmNS := meta[i].annotations["meta.helm.sh/release-namespace"]
+		if helmNS == "" {
+			helmNS = meta[i].labels["meta.helm.sh/release-namespace"]
+		}
+		if helmName == release && helmNS == namespace {
+			owned[meta[i].uid] = true
+		}
+		// Manifest/kustomize apps are tracked by HarborMaster's own
+		// labels instead of Helm's (internal/apps LabelRelease).
+		if meta[i].labels["harbormaster.io/release"] == release {
+			owned[meta[i].uid] = true
+		}
+	}
+	// Monotone owner walk (only adds), so cycles terminate.
+	for changed := true; changed; {
+		changed = false
+		for i := range all {
+			if owned[meta[i].uid] {
+				continue
+			}
+			for _, ref := range meta[i].owners {
+				if owned[ref] {
+					owned[meta[i].uid] = true
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	out := make([]ObjectItem, 0, len(owned))
+	for i, it := range all {
+		if owned[meta[i].uid] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// stringMap converts a decoded metadata map (map[string]any) to strings.
+func stringMap(v any) map[string]string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, val := range m {
+		if s, ok := val.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
+}
+
+// objectMetaInfo is the metadata the release filter needs from a raw object.
+type objectMetaInfo struct {
+	uid         string
+	labels      map[string]string
+	annotations map[string]string
+	owners      []string // owner uids
+}
+
+func objectMetaOf(raw map[string]any) objectMetaInfo {
+	var out objectMetaInfo
+	meta, _ := raw["metadata"].(map[string]any)
+	if meta == nil {
+		return out
+	}
+	out.uid, _ = meta["uid"].(string)
+	out.labels = stringMap(meta["labels"])
+	out.annotations = stringMap(meta["annotations"])
+	if refs, ok := meta["ownerReferences"].([]any); ok {
+		for _, r := range refs {
+			if m, ok := r.(map[string]any); ok {
+				if uid, ok := m["uid"].(string); ok && uid != "" {
+					out.owners = append(out.owners, uid)
+				}
+			}
+		}
+	}
+	return out
 }

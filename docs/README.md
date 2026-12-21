@@ -14,7 +14,7 @@
 - [Themes](themes.md) — theme families × modes, CSS variable contract, runtime and built-in themes
 - [Architecture](architecture.md) — target scheme, implementation map, key flows
 - [High availability](ha.md) — supported single-instance topology, backup/restore, upgrade notes
-- [Security](security.md) — authentication (password, token, OIDC, LDAP), RBAC groups/roles/permissions, secret handling
+- [Security](security.md) - authentication (password, token, OIDC, LDAP), RBAC groups/permissions, secret handling
 - [Drydocks](drydocks.md) — writing drydock plugins against `plugins.PluginProvider` (incl. plugin settings)
 - [App catalog structure](apps-structure.md) — `apps/builtin` layout and the `app.yaml` manifest
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
@@ -22,6 +22,7 @@
 - [Vulnerabilities](vulnerabilities.md) — cluster Vulnerabilities tab: Trivy scans, per-severity counts, CVE detail
 - [Node Autoscaling (Experimental)](node-autoscaling.md) — placeholder-Pod nodes, demand/load-driven scaling, global vs per-cluster settings, bare-metal inventory (manual, not autoscaled)
 - [Barrelmen](barrelmen.md) — alerting plugins (built-in log sink, Telegram, email, webhook): routing rules, message templates, writing a barrelman
+- [Cluster blueprints](blueprints.md) — saved reusable cluster specs: list, editor, builtin starters, import/export, create-cluster prefill
 - [Domains](domains.md) — clusters grouped by domain; per-domain clusters, apps, operating users; managed domain records
 - [Monitoring](monitoring.md) — fleet/domain/cluster resource dashboard: capacity KPIs, charts, live utilization trends
 - [OIDC cluster connections](oidc-clusters.md) — brokered OIDC login (exec credential helper), exec-plugin kubeconfigs (kubelogin/aws-iam-authenticator), webhook auth

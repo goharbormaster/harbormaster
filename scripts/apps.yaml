@@ -242,6 +242,110 @@ apps:
       * **Default namespace:** `kube-system`
       * **Deployment method:** official Cilium CLI (`cilium install`)
 
+  - id: antrea
+    name: Antrea
+    version: Built-in Core
+    category: Cluster Networking
+    type: cni
+    description: OVS-based Kubernetes network fabric with NetworkPolicy enforcement, flow observability and optional traffic encryption.
+    defaultNamespace: kube-system
+    iconURL: https://github.com/antrea-io.png?size=512
+    installScript: |
+      MANIFEST="$HOME/.antrea.yaml"
+      trap 'rm -f "$MANIFEST"' EXIT
+
+      # Pinned release; bump deliberately.
+      for i in $(seq 1 12); do
+        if curl -fsSL 'https://raw.githubusercontent.com/antrea-io/antrea/v2.8.0/build/yamls/antrea.yml' > "$MANIFEST" && [ -s "$MANIFEST" ]; then
+          if sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f "$MANIFEST"; then
+            exit 0
+          fi
+        fi
+        sleep 5
+      done
+      exit 1
+    readme: |
+      # Antrea
+
+      **Antrea** is an OVS-based network fabric for Kubernetes: CNI pod networking, NetworkPolicy enforcement, flow visibility (Antrea monitoring/UI) and optional IPsec/WireGuard encryption.
+
+      ## Good to know
+
+      - Applied by the provisioner on the primary control plane; it reads each node's kubeadm-assigned pod CIDR, so `PodCIDR` needs no patching.
+      - The manifest is pinned to the Antrea v2.8.0 release in the install script.
+      - kube-proxy keeps handling services by default; Antrea's proxy mode is an opt-in config change.
+
+      ## How to enable in HarborMaster
+
+      1. **During cluster creation:** select **Antrea** in the CNI dropdown.
+      2. **On an existing cluster:** open the cluster **Settings** tab, choose Antrea, check **Apply & Re-deploy now**, and save.
+
+      ## Verification
+
+      ```bash
+      kubectl -n kube-system get pods -l app=antrea
+      kubectl get nodes -o wide
+      ```
+
+      ## Package Details
+
+      * **Category:** `Cluster Networking`
+      * **Type:** `cni`
+      * **Version:** `Built-in Core`
+      * **Default namespace:** `kube-system`
+      * **Deployment method:** pinned upstream `antrea.yml` manifest
+
+  - id: kube-router
+    name: Kube-router
+    version: Built-in Core
+    category: Cluster Networking
+    type: cni
+    description: Lean BGP-capable CNI with NetworkPolicy enforcement, deployed as a single DaemonSet.
+    defaultNamespace: kube-system
+    iconURL: https://github.com/cloudnativelabs.png?size=512
+    installScript: |
+      MANIFEST="$HOME/.kube-router.yaml"
+      trap 'rm -f "$MANIFEST"' EXIT
+
+      for i in $(seq 1 12); do
+        if curl -fsSL 'https://raw.githubusercontent.com/cloudnativelabs/kube-router/master/daemonset/kubeadm-kuberouter.yaml' > "$MANIFEST" && [ -s "$MANIFEST" ]; then
+          if sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f "$MANIFEST"; then
+            exit 0
+          fi
+        fi
+        sleep 5
+      done
+      exit 1
+    readme: |
+      # Kube-router
+
+      **Kube-router** is a lean, BGP-capable CNI that provides pod networking and NetworkPolicy enforcement from a single DaemonSet (it can also replace kube-proxy).
+
+      ## Good to know
+
+      - Applied by the provisioner on the primary control plane; it uses each node's kubeadm-assigned pod CIDR.
+      - The kubeadm manifest runs with `--run-service-proxy=false`, so kube-proxy keeps handling services. To use kube-router's IPVS proxy instead, set it to true and remove the kube-proxy DaemonSet.
+      - Supports BGP peering to routers for routable pod networks.
+
+      ## How to enable in HarborMaster
+
+      1. **During cluster creation:** select **Kube-router** in the CNI dropdown.
+      2. **On an existing cluster:** open the cluster **Settings** tab, choose Kube-router, check **Apply & Re-deploy now**, and save.
+
+      ## Verification
+
+      ```bash
+      kubectl -n kube-system get pods -l k8s-app=kube-router
+      ```
+
+      ## Package Details
+
+      * **Category:** `Cluster Networking`
+      * **Type:** `cni`
+      * **Version:** `Built-in Core`
+      * **Default namespace:** `kube-system`
+      * **Deployment method:** upstream `kubeadm-kuberouter.yaml` manifest
+
   - id: containerd
     name: Containerd
     version: Built-in Core
@@ -249,18 +353,60 @@ apps:
     type: cri
     iconURL: https://raw.githubusercontent.com/cncf/artwork/main/projects/containerd/icon/color/containerd-icon-color.png
     iconColor: "#0D93D6"
-    description: Default container runtime, installed and configured (systemd cgroup driver) by the provisioner during cluster provisioning.
-    installScript: ""
+    description: Default container runtime - installed from the catalog on every node with the systemd cgroup driver and the kubeadm pause image.
+    fields:
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///run/containerd/containerd.sock"
+        hint: "Passed to kubeadm as --cri-socket. Keep the default unless containerd listens elsewhere."
+    installScript: |
+      # containerd: distro packages, systemd cgroup driver, kubeadm pause
+      # image. Runs inside the provisioner shell (apt_get/pkg_install/
+      # zypper_run helpers available).
+      configure_containerd() {
+        sudo mkdir -p /etc/containerd
+        sudo containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+        sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
+        sudo systemctl daemon-reload
+        sudo systemctl enable --now containerd
+      }
+
+      if command -v apt-get >/dev/null 2>&1; then
+        apt_get install -y containerd
+      elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then
+        PKG_MGR="dnf"
+        command -v dnf >/dev/null 2>&1 || PKG_MGR="yum"
+        . /etc/os-release
+        DOCKER_REPO='https://download.docker.com/linux/centos/docker-ce.repo'
+        if [ "${ID:-}" = "fedora" ]; then
+          DOCKER_REPO='https://download.docker.com/linux/fedora/docker-ce.repo'
+        fi
+        sudo curl -fsSL "$DOCKER_REPO" -o /etc/yum.repos.d/docker-ce.repo
+        pkg_install containerd.io || pkg_install containerd
+      elif command -v zypper >/dev/null 2>&1; then
+        zypper_run install -y containerd
+      else
+        echo "containerd: unsupported package manager" >&2
+        exit 1
+      fi
+      configure_containerd
+
+      PAUSE_IMG=$(kubeadm config images list 2>/dev/null | grep pause | head -n1)
+      if [ -n "$PAUSE_IMG" ]; then
+        sudo sed -i "s|sandbox_image = .*|sandbox_image = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
+        sudo sed -i "s|sandbox = .*|sandbox = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
+      fi
     readme: |
       # Containerd
 
-      **containerd** is the default container runtime: the HarborMaster provisioner installs it on every node, enables the systemd cgroup driver, and pins the pause image to the kubeadm version. No install script is needed — select it in the CRI dropdown and the built-in installer takes care of the rest.
+      **containerd** is the default container runtime: the catalog install script (run by the provisioner on every node) installs it, enables the systemd cgroup driver, and pins the pause image to the kubeadm version.
 
       ## Good to know
 
-      - Deployment method: provisioner-built-in (Debian-family `apt` and RHEL-family `dnf`/`yum` packages; SUSE via `zypper`).
-      - kubeadm auto-detects the default containerd socket (`/run/containerd/containerd.sock`), so no `--cri-socket` flag is passed.
-      - This entry exists so containerd is selectable next to other CRI catalog apps; it is not installed like a regular app.
+      - Deployment method: catalog `installScript` - Debian-family `apt`, RHEL-family `dnf`/`yum` (Docker CE repo for `containerd.io`), SUSE via `zypper`.
+      - kubeadm gets `--cri-socket` from the `socketPath` field (default `/run/containerd/containerd.sock`).
+      - Select it in the CRI dropdown like any other catalog runtime; containerd is only special in being the default selection.
 
       ## How to enable in HarborMaster
 
@@ -279,7 +425,7 @@ apps:
       * **Category:** `Container Runtime`
       * **Type:** `cri`
       * **Version:** `Built-in Core`
-      * **Deployment method:** provisioner-built-in installer
+      * **Deployment method:** catalog install script
 
   - id: crio
     name: CRI-O
@@ -297,6 +443,11 @@ apps:
         options:
           - systemd
           - cgroupfs
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///var/run/crio/crio.sock"
+        hint: "Passed to kubeadm as --cri-socket."
     installScript: |
       # CRI-O installer: Debian-family (apt, signed-by keyring) and
       # RHEL-family (dnf/yum repo file) nodes, SUSE via zypper. The
@@ -401,6 +552,107 @@ apps:
       * **Type:** `cri`
       * **Version:** `Built-in Core`
       * **Deployment method:** upstream OBS `installScript` (matched to the Kubernetes minor version)
+
+  - id: cri-dockerd
+    name: Docker Engine (cri-dockerd)
+    version: Built-in Core
+    category: Container Runtime
+    type: cri
+    description: Docker Engine as the Kubernetes container runtime through the cri-dockerd shim (legacy, post-dockershim).
+    iconURL: https://github.com/mirantis.png?size=512
+    fields:
+      - key: socketPath
+        label: CRI socket path
+        type: text
+        default: "unix:///var/run/cri-dockerd.sock"
+        hint: "Passed to kubeadm as --cri-socket."
+    installScript: |
+      # Docker Engine (the shim drives dockerd).
+      if ! command -v dockerd >/dev/null 2>&1; then
+        if command -v apt-get >/dev/null 2>&1; then
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -y
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io conntrack || exit 1
+        elif command -v dnf >/dev/null 2>&1; then
+          sudo dnf install -y docker conntrack-tools || sudo dnf install -y moby-engine conntrack-tools || exit 1
+        elif command -v zypper >/dev/null 2>&1; then
+          sudo zypper -n install docker conntrack-tools || exit 1
+        else
+          echo "cri-dockerd: unsupported package manager" >&2
+          exit 1
+        fi
+      fi
+      sudo systemctl enable --now docker || exit 1
+
+      # cri-dockerd shim (pinned release tarball).
+      CRI_DOCKERD_VERSION=0.4.11
+      ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+      TMP=$(mktemp -d)
+      curl -fsSL "https://github.com/Mirantis/cri-dockerd/releases/download/v${CRI_DOCKERD_VERSION}/cri-dockerd-${CRI_DOCKERD_VERSION}.${ARCH}.tgz" | tar -xz -C "$TMP" || exit 1
+      sudo install "$TMP/cri-dockerd/cri-dockerd" /usr/local/bin/cri-dockerd
+      rm -rf "$TMP"
+
+      sudo tee /etc/systemd/system/cri-docker.socket >/dev/null <<'EOF'
+      [Unit]
+      Description=CRI Docker Socket for the API
+      PartOf=cri-docker.service
+
+      [Socket]
+      ListenStream=%t/cri-dockerd.sock
+      SocketMode=0660
+      SocketUser=root
+      SocketGroup=docker
+
+      [Install]
+      WantedBy=sockets.target
+      EOF
+
+      sudo tee /etc/systemd/system/cri-docker.service >/dev/null <<'EOF'
+      [Unit]
+      Description=CRI Interface for Docker Application Container Engine
+      After=network-online.target firewalld.service docker.service
+      Wants=network-online.target
+      Requires=cri-docker.socket
+
+      [Service]
+      Type=notify
+      ExecStart=/usr/local/bin/cri-dockerd --container-runtime-endpoint fd://
+      ExecReload=/bin/kill -s HUP $MAINPID
+      TimeoutSec=0
+      RestartSec=2
+      Restart=always
+
+      [Install]
+      WantedBy=multi-user.target
+      EOF
+
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now cri-docker.socket
+      sudo systemctl enable --now cri-docker.service
+    readme: |
+      # Docker Engine (cri-dockerd)
+
+      **cri-dockerd** is the shim that lets Kubernetes use **Docker Engine** as its container runtime (Docker was removed as a built-in runtime with the dockershim removal in Kubernetes 1.24).
+
+      ## Good to know
+
+      - Installed on every node during preparation: Docker Engine from the distro packages plus the pinned cri-dockerd release.
+      - kubeadm gets `--cri-socket=unix:///var/run/cri-dockerd.sock` automatically for this runtime.
+      - This is a legacy runtime choice: containerd or CRI-O are recommended for new clusters. Docker keeps the docker CLI workflow familiar.
+      - The systemd socket is `/run/cri-dockerd.sock` (`cri-docker.socket`).
+
+      ## Verification
+
+      ```bash
+      sudo systemctl status docker cri-docker
+      sudo crictl --runtime-endpoint unix:///var/run/cri-dockerd.sock info
+      ```
+
+      ## Package Details
+
+      * **Category:** `Container Runtime`
+      * **Type:** `cri`
+      * **Version:** `Built-in Core`
+      * **Deployment method:** distro Docker Engine + pinned cri-dockerd release
 
   - id: kube-vip
     name: kube-vip
@@ -1045,9 +1297,9 @@ apps:
 
   - id: longhorn
     name: Longhorn
-    version: Official Helm Chart
+    version: Built-in Core
     category: Storage
-    type: helm
+    type: csi
     description: Cloud-native distributed block storage built on Kubernetes with built-in replication, snapshots, and ReadWriteMany support via NFS.
     defaultNamespace: longhorn-system
     helmRepoName: longhorn
@@ -1089,17 +1341,17 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Official Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `longhorn-system`
       * **Helm repository:** `https://charts.longhorn.io`
       * **Helm chart:** `longhorn/longhorn`
 
   - id: rook-ceph
     name: Rook-Ceph
-    version: Official Helm Chart
+    version: Built-in Core
     category: Storage
-    type: helm
+    type: csi
     description: Cloud-native storage orchestrator providing enterprise-grade block (RBD), shared file system (CephFS), and object (S3) storage.
     defaultNamespace: rook-ceph
     helmRepoName: rook-release
@@ -1125,17 +1377,17 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Official Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `rook-ceph`
       * **Helm repository:** `https://charts.rook.io/release`
       * **Helm chart:** `rook-release/rook-ceph`
 
   - id: openebs
     name: OpenEBS
-    version: Official Helm Chart
+    version: Built-in Core
     category: Storage
-    type: helm
+    type: csi
     description: Container-attached storage offering high-performance LocalPV (Hostpath, LVM, ZFS) and replicated Mayastor NVMe-oF engines.
     defaultNamespace: openebs
     helmRepoName: openebs
@@ -1165,17 +1417,66 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Official Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `openebs`
       * **Helm repository:** `https://openebs.github.io/openebs`
       * **Helm chart:** `openebs/openebs`
 
-  - id: csi-driver-nfs
-    name: CSI Driver NFS
+  - id: topolvm
+    name: TopoLVM
     version: Official Helm Chart
     category: Storage
-    type: helm
+    type: csi
+    description: Capacity-aware local LVM storage as a CSI driver - carves PersistentVolumes from node volume groups and schedules pods by free space.
+    defaultNamespace: topolvm-system
+    helmRepoName: topolvm
+    helmRepoURL: https://topolvm.github.io/topolvm
+    helmChart: topolvm/topolvm
+    iconURL: https://github.com/topolvm.png?size=512
+    values: |
+      lvmd:
+        managed: true
+        deviceClasses:
+          - name: ssd
+            volume-group: topolvm
+    readme: |
+      # TopoLVM
+
+      **TopoLVM** is a CSI driver for local LVM storage: it creates logical volumes per PersistentVolumeClaim and publishes capacity to the scheduler so pods land on nodes with free space.
+
+      ## Good to know
+
+      - Prerequisites on every node: `lvm2` installed and a volume group with free extents (the default install values assume a VG named `topolvm` - adjust `lvmd.deviceClasses` in the values editor).
+      - The chart runs `lvmd` (managed by default) and the CSI controller/node DaemonSets in `topolvm-system`.
+      - Storage class is created from the chart values; set it as default there if you want it cluster-wide.
+
+      ## How to install
+
+      1. Select **TopoLVM** in the Storage (CSI) picker when creating a cluster, or in the cluster Settings tab.
+      2. Adjust the values YAML (volume group name, device class, replica settings) before deploying.
+
+      ## Verification
+
+      ```bash
+      kubectl -n topolvm-system get pods
+      kubectl get storageclass
+      ```
+
+      ## Package Details
+
+      * **Category:** `Storage`
+      * **Type:** `csi`
+      * **Version:** `Official Helm Chart`
+      * **Default namespace:** `topolvm-system`
+      * **Helm repository:** `https://topolvm.github.io/topolvm`
+      * **Helm chart:** `topolvm/topolvm`
+
+  - id: csi-driver-nfs
+    name: CSI Driver NFS
+    version: Built-in Core
+    category: Storage
+    type: csi
     description: Lightweight CSI driver allowing Kubernetes pods to dynamically provision and mount ReadWriteMany volumes on an existing NFS server.
     defaultNamespace: kube-system
     helmRepoName: csi-driver-nfs
@@ -1200,17 +1501,60 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Official Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `csi-driver-nfs`
       * **Helm repository:** `https://raw.githubusercontent.com/kubernetes-csi/csi-driver-nfs/master/charts`
       * **Helm chart:** `csi-driver-nfs/csi-driver-nfs`
 
-  - id: csi-driver-smb
-    name: CSI Driver SMB
+  - id: democratic-csi
+    name: Democratic CSI
     version: Official Helm Chart
     category: Storage
-    type: helm
+    type: csi
+    description: Bridges existing NAS storage (iSCSI, NFS, SMB, ZFS) into Kubernetes as a CSI driver.
+    defaultNamespace: democratic-csi
+    helmRepoName: democratic-csi
+    helmRepoURL: https://democratic-csi.github.io/charts
+    helmChart: democratic-csi/democratic-csi
+    iconURL: https://github.com/democratic-csi.png?size=512
+    readme: |
+      # Democratic CSI
+
+      **Democratic-CSI** exposes storage you already have - TrueNAS/FreeNAS, generic ZFS, iSCSI targets, NFS or SMB servers - as a Kubernetes CSI driver.
+
+      ## Good to know
+
+      - This chart needs driver-specific values: pick a driver (`driver: freenas-api-iscsi`, `zfs-generic-iscsi`, `nfs-client`, `smb-client`, ...), set `csiDriver`, the connection endpoint, credentials and the storage class. Fill them in the **values YAML editor** before deploying.
+      - Credentials in values are stored on the cluster record and in the Helm release - use the Quartermaster-backed fields where the chart supports secret references.
+      - Node prerequisites depend on the driver (iscsi utils, nfs/smb client packages).
+
+      ## How to install
+
+      1. Select **Democratic CSI** in the Storage (CSI) picker when creating a cluster, or in the cluster Settings tab.
+      2. Paste the driver values YAML and deploy.
+
+      ## Verification
+
+      ```bash
+      kubectl -n democratic-csi get pods
+      kubectl get storageclass
+      ```
+
+      ## Package Details
+
+      * **Category:** `Storage`
+      * **Type:** `csi`
+      * **Version:** `Official Helm Chart`
+      * **Default namespace:** `democratic-csi`
+      * **Helm repository:** `https://democratic-csi.github.io/charts`
+      * **Helm chart:** `democratic-csi/democratic-csi`
+
+  - id: csi-driver-smb
+    name: CSI Driver SMB
+    version: Built-in Core
+    category: Storage
+    type: csi
     description: Enables Linux and Windows Kubernetes nodes to mount external SMB/CIFS shares as ReadWriteMany persistent volumes.
     defaultNamespace: kube-system
     helmRepoName: csi-driver-smb
@@ -1235,8 +1579,8 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Official Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `csi-driver-smb`
       * **Helm repository:** `https://raw.githubusercontent.com/kubernetes-csi/csi-driver-smb/master/charts`
       * **Helm chart:** `csi-driver-smb/csi-driver-smb`
@@ -1641,6 +1985,54 @@ apps:
       * **Helm repository:** `https://kubereboot.github.io/charts`
       * **Helm chart:** `kubereboot/kured`
 
+  - id: cdi
+    name: CDI (Containerized Data Importer)
+    version: Upstream Manifest
+    category: Storage
+    type: csi
+    description: Imports VM disk images into PersistentVolumeClaims for KubeVirt, with upload, clone and golden-image support.
+    defaultNamespace: cdi
+    iconURL: https://github.com/kubevirt.png?size=512
+    installScript: |
+      BASE='https://github.com/kubevirt/containerized-data-importer/releases/download/v1.67.0'
+      for i in $(seq 1 12); do
+        if kubectl apply -f "$BASE/cdi-operator.yaml" && kubectl apply -f "$BASE/cdi-cr.yaml"; then
+          exit 0
+        fi
+        sleep 5
+      done
+      exit 1
+    readme: |
+      # CDI (Containerized Data Importer)
+
+      **CDI** imports VM disk images (qcow2, raw, ISO) into PersistentVolumeClaims so KubeVirt VirtualMachines can boot from them - via URL, registry, upload or clone of golden images.
+
+      ## Good to know
+
+      - Installed by the server with the cluster kubeconfig (the pinned v1.67.0 operator and CR manifests), not on the nodes.
+      - Pairs with the KubeVirt drydock: VM root disks are PVCs imported by CDI.
+      - Needs a working CSI/StorageClass for the target PVCs (install a storage driver first).
+
+      ## How to install
+
+      1. Select **CDI** in the Storage (CSI) picker when creating a cluster, or in the cluster Settings tab.
+      2. Verify the `cdi` namespace comes up, then use DataVolumes/VirtualMachines.
+
+      ## Verification
+
+      ```bash
+      kubectl -n cdi get pods
+      kubectl get crd | grep cdi.kubevirt.io
+      ```
+
+      ## Package Details
+
+      * **Category:** `Storage`
+      * **Type:** `csi`
+      * **Version:** `Upstream Manifest`
+      * **Default namespace:** `cdi`
+      * **Deployment method:** pinned upstream `cdi-operator.yaml` + `cdi-cr.yaml`
+
   - id: snapshot-controller
     name: Snapshot Controller
     version: Community Helm Chart
@@ -1773,9 +2165,9 @@ apps:
 
   - id: local-path-provisioner
     name: Local Path Provisioner
-    version: Community Helm Chart
+    version: Built-in Core
     category: Storage
-    type: helm
+    type: csi
     description: Rancher's local-path CSI provisioner — dynamically creates PersistentVolumes on node-local directories, ideal for small/single-node clusters without network storage.
     defaultNamespace: local-path-storage
     helmRepoName: containeroo
@@ -1801,8 +2193,8 @@ apps:
       ## Package Details
 
       * **Category:** `Storage`
-      * **Type:** `helm`
-      * **Version:** `Community Helm Chart`
+      * **Type:** `csi`
+      * **Version:** `Built-in Core`
       * **Default namespace:** `local-path-storage`
       * **Helm repository:** `https://containeroo.github.io/helm-charts`
       * **Helm chart:** `containeroo/local-path-provisioner`

@@ -15,22 +15,16 @@ import (
 )
 
 const (
-	sshReadyTimeout  = 2 * time.Minute
-	dockerCentOSRepo = "https://download.docker.com/linux/centos/docker-ce.repo"
-	dockerFedoraRepo = "https://download.docker.com/linux/fedora/docker-ce.repo"
-	hostsBlockStart  = "# harbormaster-nodes-start"
-	hostsBlockEnd    = "# harbormaster-nodes-end"
+	sshReadyTimeout = 2 * time.Minute
+	hostsBlockStart = "# harbormaster-nodes-start"
+	hostsBlockEnd   = "# harbormaster-nodes-end"
 )
 
+// nodeInstallScriptTmpl installs the Kubernetes packages and then runs the
+// selected CRI app's installScript. The container runtime - containerd
+// included - is entirely catalog-driven: nothing runtime-specific lives
+// here anymore.
 var nodeInstallScriptTmpl = template.Must(template.New("node-install").Parse(`set -e
-
-configure_containerd() {
-	sudo mkdir -p /etc/containerd
-	sudo containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
-	sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/g' /etc/containerd/config.toml
-	sudo systemctl daemon-reload
-	sudo systemctl enable --now containerd
-}
 
 dpkg_lock_free() {
 	if command -v fuser >/dev/null 2>&1; then
@@ -120,8 +114,7 @@ if ! command -v kubeadm >/dev/null 2>&1 || ! command -v conntrack >/dev/null 2>&
 		*debian*|*ubuntu*)
 			sudo rm -f /etc/apt/sources.list.d/kubernetes.list
 			apt_get update -y
-			apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg{{if not .CRIInstallScript}} containerd{{end}}
-			{{if not .CRIInstallScript}}configure_containerd{{end}}
+			apt_get install -y conntrack socat iproute2 apt-transport-https ca-certificates curl gpg
 
 			sudo mkdir -p -m 755 /etc/apt/keyrings
 			sudo rm -f /etc/apt/keyrings/kubernetes-apt-keyring.gpg
@@ -139,15 +132,6 @@ if ! command -v kubeadm >/dev/null 2>&1 || ! command -v conntrack >/dev/null 2>&
 			sudo sed -i 's/^SELINUX=enforcing$/SELINUX=permissive/' /etc/selinux/config 2>/dev/null || true
 			pkg_install conntrack-tools socat iproute curl ca-certificates device-mapper-persistent-data lvm2
 
-			DOCKER_REPO="{{.DockerCentOSRepo}}"
-			if [ "${ID:-}" = "fedora" ]; then
-				DOCKER_REPO="{{.DockerFedoraRepo}}"
-			fi
-			sudo curl -fsSL "$DOCKER_REPO" -o /etc/yum.repos.d/docker-ce.repo
-
-			{{if not .CRIInstallScript}}pkg_install containerd.io || pkg_install containerd
-			configure_containerd{{end}}
-
 			cat <<EOF | sudo tee /etc/yum.repos.d/kubernetes.repo >/dev/null
 [kubernetes]
 name=Kubernetes
@@ -163,8 +147,7 @@ EOF
 
 		*suse*|*opensuse*|*sles*)
 			zypper_run refresh
-			zypper_run install -y {{if not .CRIInstallScript}}containerd {{end}}conntrack-tools socat iproute2 curl ca-certificates
-			{{if not .CRIInstallScript}}configure_containerd{{end}}
+			zypper_run install -y conntrack-tools socat iproute2 curl ca-certificates
 
 			zypper_run addrepo -f "{{.RpmRepo}}" kubernetes || true
 			zypper_run --gpg-auto-import-keys install -y kubelet kubeadm kubectl
@@ -177,18 +160,11 @@ EOF
 			;;
 	esac
 fi
-{{if .CRIInstallScript}}
-# Catalog container runtime (non-default CRI): installed by its app
-# installScript above the kubeadm/kubelet package steps. The script
-# runs in this same shell, so apt_get/wait_dpkg_lock helpers apply.
+# Container runtime from the app catalog (containerd is the default
+# entry). Runs in this same shell, so the package-manager helpers above
+# apply. Must be idempotent: it re-runs on every prepare.
 {{.CRIInstallScript}}
-{{end}}
-{{if not .CRIInstallScript}}PAUSE_IMG=$(kubeadm config images list 2>/dev/null | grep pause | head -n1)
-if [ -n "$PAUSE_IMG" ]; then
-	sudo sed -i "s|sandbox_image = .*|sandbox_image = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
-	sudo sed -i "s|sandbox = .*|sandbox = \"$PAUSE_IMG\"|g" /etc/containerd/config.toml
-fi
-{{end}}sudo systemctl restart '{{.RuntimeService}}'`))
+sudo systemctl restart '{{.RuntimeService}}'`))
 
 // prepareNodes prepares the given nodes; hostsBlock is built from
 // hostsNodes (for a single new node joining an existing cluster this is
@@ -284,15 +260,11 @@ func buildOSAwareInstallScript(k8sVersion, criScript, runtimeService string) (st
 	data := struct {
 		DebRepo          string
 		RpmRepo          string
-		DockerCentOSRepo string
-		DockerFedoraRepo string
 		CRIInstallScript string
 		RuntimeService   string
 	}{
 		DebRepo:          "https://pkgs.k8s.io/core:/stable:/" + minor + "/deb/",
 		RpmRepo:          "https://pkgs.k8s.io/core:/stable:/" + minor + "/rpm/",
-		DockerCentOSRepo: dockerCentOSRepo,
-		DockerFedoraRepo: dockerFedoraRepo,
 		CRIInstallScript: criScript,
 		RuntimeService:   runtimeService,
 	}

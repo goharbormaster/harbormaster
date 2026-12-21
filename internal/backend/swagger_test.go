@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/goharbormaster/harbormaster/internal/apps"
 	"github.com/goharbormaster/harbormaster/internal/auth"
+	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
 // The Swagger UI bootstrap is an inline <script> in the served
@@ -56,9 +58,11 @@ func dig(t *testing.T, m map[string]any, keys ...string) any {
 func TestOpenAPISpecEnrichment(t *testing.T) {
 	s := &Server{}
 	routes := []route{
-		{pattern: "POST /api/apps/install", permission: auth.PermAppsInstall},
-		{pattern: "GET /api/clusters/{id}/resources", permission: auth.PermResourcesRead},
-		{pattern: "POST /api/auth/login", public: true},
+		{pattern: "POST /api/apps/install", permission: auth.PermAppsInstall, body: jsonBodyOf(apps.InstallRequest{})},
+		{pattern: "GET /api/clusters/{id}/resources", permission: auth.PermResourcesRead, query: dynamicResourceQuery},
+		{pattern: "GET /api/jobs", permission: auth.PermJobsRead, query: []querySpec{{"domain", "string", false}}},
+		{pattern: "POST /api/blueprints", permission: auth.PermBlueprintsWrite, body: jsonBodyOf(model.ClusterBlueprint{})},
+		{pattern: "POST /api/auth/login", public: true, body: jsonBodyOf(loginRequest{})},
 	}
 	var spec map[string]any
 	if err := json.Unmarshal(s.buildOpenAPISpec("t", "1", routes), &spec); err != nil {
@@ -107,6 +111,25 @@ func TestOpenAPISpecEnrichment(t *testing.T) {
 	for _, want := range []string{"id", "group", "version", "resource", "namespace", "namespaced"} {
 		if !paramNames[want] {
 			t.Errorf("resources params missing %q (have %v)", want, paramNames)
+		}
+	}
+
+	// Jobs listing documents the domain filter alongside the others.
+	jobsOp := dig(t, paths, "/api/jobs", "get").(map[string]any)
+	jobsParams := map[string]bool{}
+	for _, p := range jobsOp["parameters"].([]any) {
+		jobsParams[p.(map[string]any)["name"].(string)] = true
+	}
+	if !jobsParams["domain"] {
+		t.Errorf("jobs params missing domain (have %v)", jobsParams)
+	}
+
+	// Blueprint create/update bodies are reflected from model.ClusterBlueprint.
+	bpOp := dig(t, paths, "/api/blueprints", "post").(map[string]any)
+	bpProps := dig(t, bpOp, "requestBody", "content", "application/json", "schema", "properties").(map[string]any)
+	for _, want := range []string{"name", "cluster", "platform"} {
+		if _, ok := bpProps[want]; !ok {
+			t.Errorf("blueprint schema missing %q (have %v)", want, bpProps)
 		}
 	}
 

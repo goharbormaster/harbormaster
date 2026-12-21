@@ -361,6 +361,12 @@
   animation: hm-tutorial-pulse 1.6s ease-in-out infinite;
 }
 
+/* Indeterminate progress bar for binary downloads (SettingsView.tsx). */
+@keyframes hm-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+
 /* Monitoring view animations (charts.tsx / MonitoringView.tsx). */
 @keyframes hm-fade-up {
   from { opacity: 0; transform: translateY(10px); }
@@ -608,3 +614,41 @@ input[type="number"] {
   appearance: textfield;
 }
 
+
+/* Structure graph: entrance + deploying pulse. */
+@keyframes hm-node-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.hm-node-in {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hm-node-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.hm-node-in:hover .hm-node-box {
+  stroke-width: 2.5;
+}
+.hm-node-box {
+  transition: stroke-width 0.15s ease;
+}
+@keyframes hm-edge-in {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.hm-edge-in {
+  stroke-dasharray: 1;
+  animation: hm-edge-in 0.6s ease both;
+}
+@keyframes hm-pulse-ring {
+  0% { opacity: 0.85; transform: scale(1); }
+  70% { opacity: 0.15; }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+.hm-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hm-pulse-ring 1.5s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-node-in, .hm-edge-in, .hm-pulse-ring { animation: none; }
+}

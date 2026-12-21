@@ -109,8 +109,9 @@ func TestSelectReleaseAsset(t *testing.T) {
 
 // TestSelectReleaseAssetPublishedPrefixes covers the release naming used
 // by the reference fleet: drydock repos (drydock-ec2) publish
-// harbormaster-<short>, and barrelman repos may be named barrelmen-<short>
-// while assets are barrelman-<short>.
+// harbormaster-<short>, and barrelman repos (barrelman-webhook) publish
+// barrelman-<short> assets (the legacy barrelmen-<short> repo prefix is
+// still accepted).
 func TestSelectReleaseAssetPublishedPrefixes(t *testing.T) {
 	platform := runtime.GOOS + "-" + runtime.GOARCH
 	cases := []struct {
@@ -119,8 +120,9 @@ func TestSelectReleaseAssetPublishedPrefixes(t *testing.T) {
 	}{
 		{"drydock-ec2", "harbormaster-ec2-" + platform + ".hdp"},
 		{"drydock-vmware-workstation", "harbormaster-vmware-workstation-" + platform + ".hdp"},
-		{"barrelmen-webhook", "barrelman-webhook-" + platform + ".hbp"},
-		{"barrelmen-telegram", "barrelman-telegram-" + platform + ".hbp"},
+		{"barrelman-webhook", "barrelman-webhook-" + platform + ".hbp"},
+		{"barrelman-telegram", "barrelman-telegram-" + platform + ".hbp"},
+		{"barrelmen-webhook", "barrelman-webhook-" + platform + ".hbp"}, // legacy repo prefix
 		{"barrelman-email", "barrelman-email-" + platform + ".hbp"},
 	}
 	for _, tc := range cases {

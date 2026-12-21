@@ -4,7 +4,9 @@ The **Monitoring** view (header nav, between Jobs and Settings) visualizes
 HarborMaster's resource footprint at three scopes — the whole fleet, one
 domain, or one cluster — with animated KPI cards, donut/bar charts, and
 live utilization trends. It is a read-only dashboard: it never provisions,
-changes, or probes anything beyond the same data the rest of the UI uses.
+changes, or probes anything beyond the same data the rest of the UI uses
+(capacity for clusters without VM pools comes from a cached nodes probe,
+see below).
 
 ## Scopes
 
@@ -20,6 +22,13 @@ changes, or probes anything beyond the same data the rest of the UI uses.
   CPU/memory gauges, running/total pods, a CPU+memory trend, and the live
   node table (status, capacity, kubelet version). Without live data the
   view shows configured capacity only and says so.
+
+Capacity per cluster is the summed VM pool allocation. Clusters with no VM
+pools (external/imported or bare-metal) are probed once per minute for the
+nodes' allocatable CPU/memory (one cheap nodes list, cached per cluster), so
+the table shows real hardware capacity and only reads `n/a` when the
+apiserver is unreachable. Quick Inspect shows the same live capacity,
+labelled as such, when the probe succeeds.
 
 ## Data sources and refresh
 

@@ -49,26 +49,7 @@ func (s *SQLDomainStore) isMySQL() bool {
 }
 
 func (s *SQLDomainStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS domains (
-		name TEXT PRIMARY KEY,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS domains (
-			name VARCHAR(255) PRIMARY KEY,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s domains schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLDomainStore) List(parentCtx context.Context) ([]model.Domain, error) {

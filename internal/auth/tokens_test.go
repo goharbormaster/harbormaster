@@ -12,12 +12,15 @@ import (
 func newTokenTestService(t *testing.T) *Service {
 	t.Helper()
 	svc, err := New(config.Config{
-		DataDir:      t.TempDir(),
-		AuthUsername: "admin",
-		AuthPassword: "correct-horse",
-		ViewerGroups: []string{"hm-viewers"},
+		DataDir:       t.TempDir(),
+		AuthUsername:  "admin",
+		AuthPassword:  "correct-horse",
+		GroupMappings: []config.GroupMapping{{External: "hm-viewers", Local: "hm-viewers"}},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateGroup(context.Background(), GroupInput{Name: "hm-viewers", Roles: []string{"viewer"}}); err != nil {
 		t.Fatal(err)
 	}
 	return svc
@@ -26,7 +29,7 @@ func newTokenTestService(t *testing.T) *Service {
 func TestPersonalTokenLifecycle(t *testing.T) {
 	svc := newTokenTestService(t)
 	ctx := context.Background()
-	identity := svc.NewOIDCIdentity("sub-1", "jdoe", "jdoe@example.com", []string{"hm-viewers"})
+	identity := svc.NewOIDCIdentity(context.Background(), "sub-1", "jdoe", "jdoe@example.com", []string{"hm-viewers"})
 
 	plaintext, meta, err := svc.CreatePersonalToken(ctx, *identity, "laptop cli")
 	if err != nil {

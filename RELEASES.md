@@ -21,6 +21,24 @@ the gRPC 1.83.2 security update, hardened release publishing
 and the plugin Dependabot `go.mod` fix (released SDK module
 instead of a local `replace`).
 
+**1.0.2** (2026-12-17) is a patch release fixing plugin installs
+from GitHub releases (`drydock`/`barrelman install` matched assets by
+repository name only; it now recognizes the published
+`harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
+tarballs).
+
+**1.1.0** (2026-12-21) is a minor release on the Maiden Voyage
+line: persistent login sessions (entity store or optional Redis
+backend), OIDC/LDAP group mapping onto local groups with permission
+presets replacing the role model (Users & Groups tables,
+`api:access` for bearer tokens), storage (CSI) selection at cluster
+create and in Cluster Settings with a YAML values editor, cluster
+blueprints (builtin starters, form editing, YAML import/export,
+save-as), a broader catalog (Antrea, Kube-router, cri-dockerd,
+TopoLVM, Democratic-CSI, CDI), the jobs domain column and filter,
+live capacity in Monitoring and Quick Inspect, versioned SQL schema
+migrations, and the new `docs/auth.md` guide plus animated UI demos.
+
 ## Versioning
 
 Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
@@ -31,7 +49,7 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.0.2` today:
+`1.1.0` today:
 
 | Location | Field |
 |---|---|
@@ -137,7 +155,7 @@ website, rulesets) use the SHA-256 Git object format
      Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
      Trivy are SHA-256-verified at build time; kubectl and Helm
      are pinned-version downloads only.
-   - `helm.yml` lints/renders/packages on every relevant change
+   - `helm.yml` lints/renders/packages the chart on chart PRs
      and, on tag pushes only, pushes to
      `oci://ghcr.io/goharbormaster/charts` (the chart name from
      `Chart.yaml` resolves to `.../charts/harbormaster`).
@@ -147,23 +165,23 @@ website, rulesets) use the SHA-256 Git object format
 ## Release candidates
 
 Pre-release builds use semver pre-release tags on the release
-branch: `vX.Y.Z-rc.N` (e.g. `v1.1.0-rc.1`). They exercise the
+branch: `vX.Y.Z-rcN` (e.g. `v1.1.0-rc1`). They exercise the
 full release pipeline without claiming the final version:
 
 - `release.yml` marks the GitHub Release as a **pre-release**
   (`prerelease` is set whenever the tag contains `-`) and prepends
   a release-candidate banner to the notes.
-- Changelog for an RC: `changelogs/<X.Y.Z-rc.N>.md` when present,
+- Changelog for an RC: `changelogs/<X.Y.Z-rcN>.md` when present,
   otherwise the base version's `changelogs/<X.Y.Z>.md` is reused.
 - `docker.yml` publishes
-  `ghcr.io/goharbormaster/harbormaster:X.Y.Z-rc.N` (plus the short
+  `ghcr.io/goharbormaster/harbormaster:X.Y.Z-rcN` (plus the short
   SHA) but **not** `latest` - `docker/metadata-action`'s
   `latest=auto` skips pre-releases.
 - `helm.yml` packages the chart under the tag's version
-  (`X.Y.Z-rc.N`) so an RC chart never overwrites the final `X.Y.Z`
+  (`X.Y.Z-rcN`) so an RC chart never overwrites the final `X.Y.Z`
   chart in GHCR.
 - The three version locations stay at the final version during RC
-  testing - the tag, not the files, carries the `-rc.N` suffix;
+  testing - the tag, not the files, carries the `-rcN` suffix;
   binaries are stamped from the tag via ldflags.
 
 ## Support policy

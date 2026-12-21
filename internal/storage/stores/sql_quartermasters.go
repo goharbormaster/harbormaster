@@ -49,26 +49,7 @@ func (s *SQLQuartermasterStore) isMySQL() bool {
 }
 
 func (s *SQLQuartermasterStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS quartermasters (
-		id TEXT PRIMARY KEY,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS quartermasters (
-			id VARCHAR(255) PRIMARY KEY,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s quartermasters schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLQuartermasterStore) List(parentCtx context.Context) ([]model.QuartermasterEntry, error) {

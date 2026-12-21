@@ -61,7 +61,7 @@ parentheses):
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
 | `--server` | `HARBORMASTER_SERVER` | current context, else `http://127.0.0.1:8080` | API base URL |
-| `--token` | `HARBORMASTER_TOKEN` | current context | Bearer token (the server assigns its role via `HARBORMASTER_TOKEN_ROLE`, default `admin`) |
+| `--token` | `HARBORMASTER_TOKEN` | current context | Bearer token (the server assigns its group via `HARBORMASTER_TOKEN_GROUP`, default `admin`; that group must hold `api:access`) |
 
 Commands run with the caller's permissions — the server enforces
 RBAC per route (see [security.md](security.md)); e.g. `cluster list`
@@ -111,7 +111,9 @@ harbormaster serve [flags]
 
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
-| `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`) |
+| `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`); with TLS an address still on port 8080 moves to 8443 |
+| `--tls-cert` | `HARBORMASTER_TLS_CERT_FILE` | - | TLS certificate (PEM); with `--tls-key` serves HTTPS, unset serves plain HTTP |
+| `--tls-key` | `HARBORMASTER_TLS_KEY_FILE` | - | TLS private key (PEM), paired with `--tls-cert` |
 | `--detached` | `HARBORMASTER_DETACHED` | `false` | Run in the background: re-execs detached (new session/process group), logs to `<data-dir>/harbormaster.log`, waits for `/healthz`, prints the PID and exits |
 | `--store` | `HARBORMASTER_STORE` | `harbormaster.db` | Entity store DSN for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts): file path, `postgres://…`, `mysql://…` |
 | `--data-dir` | `HARBORMASTER_DATA_DIR` | `.` | Base dir for `apps/`, `kubeconfigs/`, `plugins/`, `credentials/`, relative store paths |
@@ -123,8 +125,8 @@ harbormaster serve [flags]
 | `--oidc-issuer-url` | `HARBORMASTER_OIDC_ISSUER_URL` | — | External OIDC issuer (SSO login) |
 | `--oidc-client-id` | `HARBORMASTER_OIDC_CLIENT_ID` | — | OIDC client ID (secret via env only: `HARBORMASTER_OIDC_CLIENT_SECRET`) |
 | `--oidc-redirect-url` | `HARBORMASTER_OIDC_REDIRECT_URL` | `<scheme>://<host>/auth/callback` | OIDC redirect override |
-| `--default-role` | `HARBORMASTER_DEFAULT_ROLE` | — | Role for authenticated users without a mapped group |
-| `--token-role` | `HARBORMASTER_TOKEN_ROLE` | `admin` | Role granted to the bearer token |
+| `--default-group` | `HARBORMASTER_DEFAULT_GROUP` | `user` | Group for authenticated users without a mapped group |
+| `--token-group` | `HARBORMASTER_TOKEN_GROUP` | `admin` | Group granted to the bearer token |
 
 Notes:
 
@@ -170,7 +172,7 @@ file (`-f`, required; JSON or YAML, parsed strictly by
 `model.LoadClusterConfig`): `clusterName`, `clusterDomain`,
 `controlPlane`/`worker`/`lb` pools (CPU/RAM/disks/networks),
 `provision` (`ControlVIP`, `PodCIDR`, `KubernetesVersion`, `CNI`,
-`CRI` + `criFields`, `SSHConfig`), plus optional `nodeAutoscaler`, `oidc` and
+`CRI` + `criFields`, `CSI` + `csiFields`, `SSHConfig`), plus optional `nodeAutoscaler`, `oidc` and
 `webhookAuth` sections mirroring the create dialog. Start from
 [`../examples/cluster.example.yaml`](../examples/cluster.example.yaml), a complete
 bare-`ClusterConfig` example (it replaced a `ClusterRecord` JSON

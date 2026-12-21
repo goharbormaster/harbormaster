@@ -44,7 +44,7 @@ export interface CatalogApp {
  */
 export function isProvisioningManagedApp(app: CatalogApp): boolean {
   const type = String(app?.type || "").trim().toLowerCase();
-  if (type === "cni" || type === "lb" || type === "oidc") return true;
+  if (type === "cni" || type === "lb" || type === "oidc" || type === "cri") return true;
   return String(app?.category || "").trim().toLowerCase() === "cni";
 }
 
@@ -95,6 +95,36 @@ export function hasRequirements(app: CatalogApp): boolean {
 
 export function appsById(apps: CatalogApp[]): Map<string, CatalogApp> {
   return new Map((Array.isArray(apps) ? apps : []).map((a) => [a.id, a]));
+}
+
+/**
+ * Fills app specs with the catalog's declared field defaults and default
+ * values YAML (entries that already carry them are untouched).
+ */
+export function seedAppSpecs<
+  T extends { appId: string; fields?: Record<string, string>; valuesYaml?: string },
+>(specs: T[], catalog: CatalogApp[]): T[] {
+  const byId = appsById(catalog);
+  let changed = false;
+  const out = specs.map((spec) => {
+    const app = byId.get(spec.appId);
+    if (!app) return spec;
+    let next = spec;
+    if (!spec.fields || Object.keys(spec.fields).length === 0) {
+      const fields: Record<string, string> = {};
+      for (const f of app.fields ?? []) fields[f.key] = f.default ?? "";
+      if (Object.keys(fields).length) {
+        next = { ...next, fields };
+        changed = true;
+      }
+    }
+    if (!spec.valuesYaml && app.defaultValues) {
+      next = { ...next, valuesYaml: app.defaultValues };
+      changed = true;
+    }
+    return next;
+  });
+  return changed ? out : specs;
 }
 
 /** Multi-term AND search over the app's searchable fields (legacy appMatchesSearch). */

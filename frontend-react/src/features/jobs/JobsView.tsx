@@ -37,6 +37,7 @@ interface JobRecord {
   id: string;
   cluster?: string;
   clusterId?: string;
+  domain?: string;
   user?: string;
   provider?: string;
   subject?: string;
@@ -100,6 +101,7 @@ const PER_PAGE_OPTIONS = ["10", "25", "50", "100"];
 
 const SORT_FIELDS = [
   { field: "cluster", labelKey: "jobs.cluster" },
+  { field: "domain", labelKey: "jobs.domain" },
   { field: "user", labelKey: "jobs.user" },
   { field: "action", labelKey: "jobs.action" },
   { field: "state", labelKey: "jobs.result" },
@@ -139,12 +141,14 @@ function localMidnightISO(value: string, plusDays: number): string | null {
 export function JobsView() {
   const { t } = useT();
   const [filterCluster, setFilterCluster] = useState("");
+  const [filterDomain, setFilterDomain] = useState("");
   const [filterUser, setFilterUser] = useState("");
   const [filterState, setFilterState] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [applied, setApplied] = useState({
     cluster: "",
+    domain: "",
     user: "",
     state: "",
     from: "",
@@ -160,11 +164,11 @@ export function JobsView() {
   // Debounced text filters (legacy 250ms).
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setApplied({ cluster: filterCluster.trim(), user: filterUser.trim(), state: filterState, from: fromDate, to: toDate });
+      setApplied({ cluster: filterCluster.trim(), domain: filterDomain.trim(), user: filterUser.trim(), state: filterState, from: fromDate, to: toDate });
       setOffset(0);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [filterCluster, filterUser, filterState, fromDate, toDate]);
+  }, [filterCluster, filterDomain, filterUser, filterState, fromDate, toDate]);
 
   const jobsQuery = useQuery<JobsResponse>({
     queryKey: ["jobs", applied, limit, offset, sort, dir],
@@ -176,6 +180,7 @@ export function JobsView() {
         dir,
       });
       if (applied.cluster) params.set("cluster", applied.cluster);
+      if (applied.domain) params.set("domain", applied.domain);
       if (applied.user) params.set("user", applied.user);
       if (applied.state) params.set("state", applied.state);
       if (applied.from) {
@@ -197,6 +202,7 @@ export function JobsView() {
   const exportJobs = (format: "json" | "csv") => {
     const params = new URLSearchParams({ format, sort, dir });
     if (applied.cluster) params.set("cluster", applied.cluster);
+    if (applied.domain) params.set("domain", applied.domain);
     if (applied.user) params.set("user", applied.user);
     if (applied.state) params.set("state", applied.state);
     if (applied.from) {
@@ -288,6 +294,15 @@ export function JobsView() {
             placeholder={t("common.filter.by.cluster")}
             aria-label={t("jobs.cluster")}
             onChange={(e) => setFilterCluster(e.target.value)}
+          />
+        </div>
+        <div className="grid gap-1.5">
+          <Label>{t("jobs.domain")}</Label>
+          <Input
+            value={filterDomain}
+            placeholder={t("common.filter.by.domain")}
+            aria-label={t("jobs.domain")}
+            onChange={(e) => setFilterDomain(e.target.value)}
           />
         </div>
         <div className="grid gap-1.5">
@@ -385,13 +400,13 @@ export function JobsView() {
           <TableBody>
             {jobsQuery.isPending ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {t("jobs.loading.jobs")}
                 </TableCell>
               </TableRow>
             ) : jobsQuery.isError ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {jobsQuery.error instanceof Error
                     ? jobsQuery.error.message
                     : t("jobs.failed.to.load.jobs")}
@@ -399,7 +414,7 @@ export function JobsView() {
               </TableRow>
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {t("jobs.no.jobs.found")}
                 </TableCell>
               </TableRow>
@@ -450,6 +465,15 @@ export function JobsView() {
                           {job.cluster}
                           <ArrowUpRight className="size-3.5 text-primary opacity-0 transition-opacity group-hover:opacity-100" />
                         </a>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {job.domain ? (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                          {job.domain}
+                        </span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}

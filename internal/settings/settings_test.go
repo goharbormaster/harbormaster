@@ -14,7 +14,7 @@ func TestLoadMissingReturnsDefaults(t *testing.T) {
 	if err != nil || exists {
 		t.Fatalf("exists=%v err=%v", exists, err)
 	}
-	if st.Version != CurrentVersion || st.Server.LogLevel != "info" || st.Auth.TokenRole != "admin" {
+	if st.Version != CurrentVersion || st.Server.LogLevel != "info" || st.Auth.TokenGroup != "admin" || st.Auth.DefaultGroup != "user" {
 		t.Errorf("unexpected defaults: %+v", st)
 	}
 }
@@ -23,7 +23,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "settings.json")
 	want := Default()
 	want.Server.Addr = "127.0.0.1:8080"
-	want.Auth.AdminGroups = []string{"root-team"}
+	want.Auth.GroupMappings = []config.GroupMapping{{External: "kc-admins", Local: "admin"}}
 	want.OIDC.IssuerURL = "https://idp.example.com"
 	want.OIDC.ClientID = "km-web"
 	want.OIDC.ClientSecret = "sekret"
@@ -38,8 +38,8 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	if got.Server.Addr != want.Server.Addr || got.OIDC.ClientSecret != "sekret" {
 		t.Errorf("round-trip mismatch: %+v", got)
 	}
-	if len(got.Auth.AdminGroups) != 1 || got.Auth.AdminGroups[0] != "root-team" {
-		t.Errorf("groups mismatch: %v", got.Auth.AdminGroups)
+	if len(got.Auth.GroupMappings) != 1 || got.Auth.GroupMappings[0].Local != "admin" {
+		t.Errorf("group mappings mismatch: %v", got.Auth.GroupMappings)
 	}
 	raw, _ := os.ReadFile(path)
 	if !strings.Contains(string(raw), `"oidc"`) {
@@ -49,22 +49,34 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 
 func TestApplyToConfigOverridesNonEmptyOnly(t *testing.T) {
 	cfg := config.Config{
-		Addr: "127.0.0.1:8080", LogLevel: "warn", TokenRole: "admin",
+		Addr: "127.0.0.1:8080", LogLevel: "warn", TokenGroup: "admin",
 		OIDCIssuerURL: "https://old.example.com", OIDCClientSecret: "old-secret",
-		ViewerGroups: []string{"v1"},
+		GroupMappings: []config.GroupMapping{{External: "x", Local: "y"}},
+		TLSCertFile:   "flag.crt", TLSKeyFile: "flag.key",
 	}
 	st := Default()
 	st.Server.LogLevel = "debug"
-	st.Auth.TokenRole = "operator"
+	st.Auth.TokenGroup = "operators"
 	st.OIDC.IssuerURL = "https://new.example.com"
 	st.OIDC.ClientSecret = RedactedSecret // sentinel: keep existing
 	st.ApplyToConfig(&cfg)
 
-	if cfg.LogLevel != "debug" || cfg.TokenRole != "operator" {
+	if cfg.LogLevel != "debug" || cfg.TokenGroup != "operators" {
 		t.Errorf("overrides not applied: %+v", cfg)
 	}
 	if cfg.Addr != "127.0.0.1:8080" {
 		t.Errorf("empty addr must keep existing, got %q", cfg.Addr)
+	}
+	// Empty TLS settings must not clear a --tls-cert/--tls-key (or env)
+	// configuration; non-empty ones override it.
+	if cfg.TLSCertFile != "flag.crt" || cfg.TLSKeyFile != "flag.key" {
+		t.Errorf("empty TLS settings must keep existing, got %q/%q", cfg.TLSCertFile, cfg.TLSKeyFile)
+	}
+	st.Server.TLSCertFile = "imported.crt"
+	st.Server.TLSKeyFile = "imported.key"
+	st.ApplyToConfig(&cfg)
+	if cfg.TLSCertFile != "imported.crt" || cfg.TLSKeyFile != "imported.key" {
+		t.Errorf("TLS settings not overridden: %q/%q", cfg.TLSCertFile, cfg.TLSKeyFile)
 	}
 	if cfg.OIDCClientSecret != "old-secret" {
 		t.Errorf("sentinel secret must not overwrite, got %q", cfg.OIDCClientSecret)
@@ -72,8 +84,8 @@ func TestApplyToConfigOverridesNonEmptyOnly(t *testing.T) {
 	if cfg.OIDCIssuerURL != "https://new.example.com" {
 		t.Errorf("OIDC issuer not overridden: %q", cfg.OIDCIssuerURL)
 	}
-	if len(cfg.ViewerGroups) != 1 {
-		t.Errorf("empty groups must keep existing: %v", cfg.ViewerGroups)
+	if len(cfg.GroupMappings) != 1 {
+		t.Errorf("nil mappings must keep existing: %v", cfg.GroupMappings)
 	}
 }
 
@@ -107,13 +119,12 @@ func TestRedactedAndMergeSecret(t *testing.T) {
 func TestFromConfigSnapshot(t *testing.T) {
 	cfg := config.Config{
 		Addr: ":8080", LogLevel: "debug", StoreDSN: "x.db",
-		TokenRole: "viewer", AdminGroups: []string{"a"},
-		OIDCIssuerURL: "https://idp", OIDCClientID: "cid", OIDCClientSecret: "s",
+		TokenGroup: "operators", OIDCIssuerURL: "https://idp", OIDCClientID: "cid", OIDCClientSecret: "s",
 		InsecureSSHHostKey: true,
 	}
 	cfg.Normalize()
 	st := FromConfig(cfg)
-	if st.Server.Addr != ":8080" || st.Auth.TokenRole != "viewer" || st.OIDC.ClientSecret != "s" {
+	if st.Server.Addr != ":8080" || st.Auth.TokenGroup != "operators" || st.OIDC.ClientSecret != "s" {
 		t.Errorf("snapshot mismatch: %+v", st)
 	}
 }

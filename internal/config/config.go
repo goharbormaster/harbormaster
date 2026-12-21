@@ -19,7 +19,10 @@ import (
 )
 
 const (
-	DefaultAddr      = ":8080"
+	DefaultAddr = ":8080"
+	// DefaultTLSAddr is the listen address used when TLS is configured
+	// and no address was given explicitly.
+	DefaultTLSAddr   = ":8443"
 	DefaultAPIURL    = "http://127.0.0.1:8080"
 	DefaultStoreDSN  = "harbormaster.db"
 	DefaultLogLevel  = "info"
@@ -42,12 +45,25 @@ const (
 	DefaultRedisPingTimeout = 5 * time.Second
 )
 
+// GroupMapping maps an external directory group (an OIDC groups-claim value
+// or LDAP group name) onto a HarborMaster managed group.
+type GroupMapping struct {
+	External string `json:"external"`
+	Local    string `json:"local"`
+}
+
 // Config is the resolved runtime configuration.
 type Config struct {
 	Addr     string
 	StoreDSN string
 	DataDir  string
 	LogLevel string
+
+	// TLSCertFile/TLSKeyFile enable HTTPS when both are set
+	// (HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE, or
+	// --tls-cert/--tls-key). Empty means plain HTTP - the default.
+	TLSCertFile string
+	TLSKeyFile  string
 
 	// RedisURL is an optional operator-provided Redis/Valkey URL
 	// (redis:// or rediss:// for TLS; HARBORMASTER_REDIS_URL). When
@@ -141,6 +157,10 @@ type Config struct {
 	OIDCPrompt            string // OIDC prompt parameter (e.g. select_account, login, none)
 	OIDCUsernameClaim     string // claim used as username (default preferred_username)
 	OIDCRequireMappedRole bool   // deny OIDC logins with no mapped/default role
+	// GroupMappings maps external directory groups (OIDC groups claim or
+	// LDAP group names) onto HarborMaster managed groups, whose roles and
+	// permissions then apply to the logged-in user.
+	GroupMappings []GroupMapping
 
 	// External LDAP/LDAPS directory (Active Directory, OpenLDAP, …).
 	// Users are located by a search filter (username OR email), verified
@@ -163,15 +183,12 @@ type Config struct {
 	LDAPInsecureSkipVerify bool   // skip TLS certificate verification (lab only)
 	LDAPRequireMappedRole  bool   // deny LDAP logins with no mapped/default role
 
-	// RBAC: group -> role mapping. Convenience comma lists for the builtin
-	// roles, plus a full JSON map for arbitrary groups/roles.
-	AdminGroups    []string
-	OperatorGroups []string
-	ViewerGroups   []string
-	GroupRolesJSON string // {"group": ["role", ...]}
-	RolesJSON      string // {"role": ["permission", ...]} custom roles
-	DefaultRole    string // role for authenticated users without a mapped group ("" = none)
-	TokenRole      string // role for the bearer token (default "admin")
+	// RBAC: groups carry roles/permissions. Directory groups map onto
+	// managed groups via GroupMappings; the token and unmapped external
+	// users fall back to the groups below.
+	RolesJSON    string // {"role": ["permission", ...]} custom roles
+	DefaultGroup string // group for OIDC/LDAP users whose groups grant nothing (default "user")
+	TokenGroup   string // group whose grants the bearer token receives (default "admin")
 
 	// Repository settings: Helm repo URL overrides by repo name, a
 	// container image registry mirror (injected as global.imageRegistry),
@@ -247,6 +264,12 @@ func FromEnv() Config {
 	cfg := Default()
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_ADDR")); v != "" {
 		cfg.Addr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_CERT_FILE")); v != "" {
+		cfg.TLSCertFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_KEY_FILE")); v != "" {
+		cfg.TLSKeyFile = v
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_STORE")); v != "" {
 		cfg.StoreDSN = v
@@ -324,6 +347,12 @@ func FromEnv() Config {
 	cfg.OIDCGroupsClaim = strings.TrimSpace(os.Getenv("HARBORMASTER_OIDC_GROUPS_CLAIM"))
 	cfg.OIDCPrompt = strings.TrimSpace(os.Getenv("HARBORMASTER_OIDC_PROMPT"))
 	cfg.OIDCUsernameClaim = strings.TrimSpace(os.Getenv("HARBORMASTER_OIDC_USERNAME_CLAIM"))
+	if raw := strings.TrimSpace(os.Getenv("HARBORMASTER_GROUP_MAPPINGS_JSON")); raw != "" {
+		var mappings []GroupMapping
+		if err := json.Unmarshal([]byte(raw), &mappings); err == nil {
+			cfg.GroupMappings = mappings
+		}
+	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_OIDC_REQUIRE_MAPPED_ROLE")); v != "" {
 		if parsed, err := strconv.ParseBool(v); err == nil {
 			cfg.OIDCRequireMappedRole = parsed
@@ -355,13 +384,9 @@ func FromEnv() Config {
 			cfg.LDAPRequireMappedRole = parsed
 		}
 	}
-	cfg.AdminGroups = parseListEnv(os.Getenv("HARBORMASTER_ADMIN_GROUPS"))
-	cfg.OperatorGroups = parseListEnv(os.Getenv("HARBORMASTER_OPERATOR_GROUPS"))
-	cfg.ViewerGroups = parseListEnv(os.Getenv("HARBORMASTER_VIEWER_GROUPS"))
-	cfg.GroupRolesJSON = strings.TrimSpace(os.Getenv("HARBORMASTER_GROUP_ROLES_JSON"))
 	cfg.RolesJSON = strings.TrimSpace(os.Getenv("HARBORMASTER_ROLES_JSON"))
-	cfg.DefaultRole = strings.TrimSpace(os.Getenv("HARBORMASTER_DEFAULT_ROLE"))
-	cfg.TokenRole = strings.TrimSpace(os.Getenv("HARBORMASTER_TOKEN_ROLE"))
+	cfg.DefaultGroup = strings.TrimSpace(os.Getenv("HARBORMASTER_DEFAULT_GROUP"))
+	cfg.TokenGroup = strings.TrimSpace(os.Getenv("HARBORMASTER_TOKEN_GROUP"))
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_NODE_AUTOSCALER_ENABLED")); v != "" {
 		if parsed, err := strconv.ParseBool(v); err == nil {
 			cfg.NodeAutoscalerEnabled = parsed
@@ -468,8 +493,11 @@ func (c *Config) Normalize() {
 	if strings.TrimSpace(c.OIDCUsernameClaim) == "" {
 		c.OIDCUsernameClaim = "preferred_username"
 	}
-	if strings.TrimSpace(c.TokenRole) == "" {
-		c.TokenRole = "admin"
+	if strings.TrimSpace(c.TokenGroup) == "" {
+		c.TokenGroup = "admin"
+	}
+	if strings.TrimSpace(c.DefaultGroup) == "" {
+		c.DefaultGroup = "user"
 	}
 	if strings.TrimSpace(c.LDAPUserFilter) == "" {
 		c.LDAPUserFilter = "(|(uid=%s)(mail=%s)(sAMAccountName=%s))"

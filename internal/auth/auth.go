@@ -80,10 +80,14 @@ type Service struct {
 	sessionStore storage.SessionStore
 	ttl          time.Duration
 
-	roleDefs    map[Role][]Permission
-	groupRoles  map[string][]Role
-	defaultRole Role
-	tokenRole   Role
+	roleDefs map[Role][]Permission
+	// groupMappings maps external directory groups (OIDC or LDAP) onto
+	// managed group names, whose roles and permissions then apply.
+	groupMappings map[string]string
+	// defaultGroup is granted to external users whose groups grant
+	// nothing; tokenGroup is granted to the static bearer token.
+	defaultGroup string
+	tokenGroup   string
 
 	// clusterSigningKey signs short-lived cluster tokens for
 	// apiserver webhook authentication (loaded/created under
@@ -142,21 +146,21 @@ func WithSessionStore(ss storage.SessionStore) Option {
 // validated eagerly so typos fail at startup, not at login time.
 func New(cfg config.Config, opts ...Option) (*Service, error) {
 	s := &Service{
-		username:    strings.TrimSpace(cfg.AuthUsername),
-		email:       strings.TrimSpace(cfg.AuthEmail),
-		firstName:   strings.TrimSpace(cfg.UserFirstName),
-		lastName:    strings.TrimSpace(cfg.UserLastName),
-		displayName: strings.TrimSpace(cfg.UserDisplayName),
-		title:       strings.TrimSpace(cfg.UserTitle),
-		bio:         strings.TrimSpace(cfg.UserBio),
-		showConsole: cfg.UserShowConsole,
-		sessions:    make(map[string]session),
-		ttl:         sessionTTLOrDefault(cfg.SessionTTL),
-		oidcEnabled: cfg.OIDCEnabled(),
-		ldap:        NewLDAPAuthenticator(cfg),
-		roleDefs:    builtinRolePermissions(),
-		groupRoles:  make(map[string][]Role),
-		tokenRole:   RoleAdmin,
+		username:     strings.TrimSpace(cfg.AuthUsername),
+		email:        strings.TrimSpace(cfg.AuthEmail),
+		firstName:    strings.TrimSpace(cfg.UserFirstName),
+		lastName:     strings.TrimSpace(cfg.UserLastName),
+		displayName:  strings.TrimSpace(cfg.UserDisplayName),
+		title:        strings.TrimSpace(cfg.UserTitle),
+		bio:          strings.TrimSpace(cfg.UserBio),
+		showConsole:  cfg.UserShowConsole,
+		sessions:     make(map[string]session),
+		ttl:          sessionTTLOrDefault(cfg.SessionTTL),
+		oidcEnabled:  cfg.OIDCEnabled(),
+		ldap:         NewLDAPAuthenticator(cfg),
+		roleDefs:     builtinRolePermissions(),
+		defaultGroup: "user",
+		tokenGroup:   "admin",
 	}
 
 	signingKey, err := LoadOrCreateClusterSigningKey(cfg.DataDir)
@@ -173,31 +177,21 @@ func New(cfg config.Config, opts ...Option) (*Service, error) {
 		s.roleDefs[role] = perms
 	}
 
-	jsonGroupRoles, err := parseGroupRoles(cfg.GroupRolesJSON)
-	if err != nil {
-		return nil, err
-	}
-	if len(jsonGroupRoles) > 0 {
-		s.groupRoles = jsonGroupRoles
-	}
-	for _, g := range cfg.AdminGroups {
-		s.groupRoles[g] = append(s.groupRoles[g], RoleAdmin)
-	}
-	for _, g := range cfg.OperatorGroups {
-		s.groupRoles[g] = append(s.groupRoles[g], RoleOperator)
-	}
-	for _, g := range cfg.ViewerGroups {
-		s.groupRoles[g] = append(s.groupRoles[g], RoleViewer)
+	s.groupMappings = make(map[string]string, len(cfg.GroupMappings))
+	for _, m := range cfg.GroupMappings {
+		ext := strings.TrimSpace(m.External)
+		local := strings.TrimSpace(m.Local)
+		if ext == "" || local == "" {
+			continue
+		}
+		s.groupMappings[ext] = local
 	}
 
-	if role := Role(strings.TrimSpace(cfg.TokenRole)); role != "" {
-		s.tokenRole = role
+	if g := strings.TrimSpace(cfg.TokenGroup); g != "" {
+		s.tokenGroup = g
 	}
-	if role := Role(strings.TrimSpace(cfg.DefaultRole)); role != "" {
-		s.defaultRole = role
-	}
-	if err := s.validateRoleRefs(); err != nil {
-		return nil, err
+	if g := strings.TrimSpace(cfg.DefaultGroup); g != "" {
+		s.defaultGroup = g
 	}
 
 	if cfg.AuthPassword != "" {
@@ -309,32 +303,6 @@ func (s *Service) SetClusterSigningKey(key []byte) {
 	s.clusterSigningKey = append([]byte(nil), key...)
 }
 
-func (s *Service) validateRoleRefs() error {
-	check := func(role Role, where string) error {
-		if role == "" {
-			return nil
-		}
-		if _, ok := s.roleDefs[role]; !ok {
-			return fmt.Errorf("%s references unknown role %q (define it via HARBORMASTER_ROLES_JSON or use admin/operator/viewer)", where, role)
-		}
-		return nil
-	}
-	if err := check(s.tokenRole, "HARBORMASTER_TOKEN_ROLE"); err != nil {
-		return err
-	}
-	if err := check(s.defaultRole, "HARBORMASTER_DEFAULT_ROLE"); err != nil {
-		return err
-	}
-	for group, roles := range s.groupRoles {
-		for _, role := range roles {
-			if err := check(role, fmt.Sprintf("group %q", group)); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // Enabled reports whether any authentication method is configured.
 func (s *Service) Enabled() bool {
 	return s != nil && (s.passwordHash != nil || s.hasToken || s.oidcEnabled || s.ldap != nil || s.managedHasUsers.Load())
@@ -355,7 +323,7 @@ func (s *Service) AuthenticateLDAP(ctx context.Context, identifier, password str
 	if err != nil {
 		return nil, err
 	}
-	return s.NewLDAPIdentity(user.DN, user.Username, user.Email, user.Groups,
+	return s.NewLDAPIdentity(ctx, user.DN, user.Username, user.Email, user.Groups,
 		user.DisplayName, user.FirstName, user.LastName, user.Title), nil
 }
 

@@ -68,7 +68,7 @@ jobs:
       - name: Package chart
         run: |
           mkdir -p dist-chart
-          # Release candidates (vX.Y.Z-rc.N) are packaged under the tag's
+          # Release candidates (vX.Y.Z-rcN) are packaged under the tag's
           # version so an RC chart never overwrites the final X.Y.Z chart.
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             helm package deploy/helm/harbormaster -d dist-chart --version "${GITHUB_REF_NAME#v}"

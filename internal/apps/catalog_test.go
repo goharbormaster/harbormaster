@@ -41,10 +41,18 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 				t.Errorf("%s: cni app needs a non-empty installScript", app.ID)
 			}
 		case "cri":
-			// containerd is installed by the provisioner's builtin
-			// path; every other CRI app carries its own installScript.
-			if app.ID != "containerd" && strings.TrimSpace(app.InstallScript) == "" {
+			if strings.TrimSpace(app.InstallScript) == "" {
 				t.Errorf("%s: cri app needs a non-empty installScript", app.ID)
+			}
+		case "csi":
+			// Storage drivers install through the app manager at
+			// provisioning time: either a Helm chart or a builtin
+			// installScript (run server-side with KUBECONFIG set).
+			if app.HelmRepoURL == "" && strings.TrimSpace(app.InstallScript) == "" {
+				t.Errorf("%s: csi app needs a Helm chart or an installScript", app.ID)
+			}
+			if (app.HelmRepoURL == "") != (app.HelmChart == "") {
+				t.Errorf("%s: csi helm app needs both helmRepoURL and helmChart (got repo=%q chart=%q)", app.ID, app.HelmRepoURL, app.HelmChart)
 			}
 		case "oidc":
 			if len(app.Fields) == 0 {

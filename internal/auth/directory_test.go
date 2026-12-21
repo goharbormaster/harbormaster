@@ -16,7 +16,6 @@ func newDirectoryTestService(t *testing.T, extra func(*config.Config)) *Service 
 		DataDir:      t.TempDir(),
 		AuthUsername: "admin",
 		AuthPassword: "env-admin-password",
-		ViewerGroups: []string{"hm-viewers"},
 	}
 	if extra != nil {
 		extra(&cfg)
@@ -185,24 +184,6 @@ func TestManagedUserValidationAndConflicts(t *testing.T) {
 	}
 }
 
-func TestManagedUserSettingsGroupMapping(t *testing.T) {
-	// DB group named like a settings-mapped group (no stored roles):
-	// the env/settings mapping still applies by name.
-	svc := newDirectoryTestService(t, nil)
-	ctx := context.Background()
-	mustGroup(t, svc, ctx, GroupInput{Name: "hm-viewers"})
-	mustUser(t, svc, ctx, UserInput{
-		Username: "vicky", Password: "correct-horse-1", Groups: []string{"hm-viewers"},
-	})
-	identity, err := svc.AuthenticateManagedUser(ctx, "vicky", "correct-horse-1")
-	if err != nil || identity == nil {
-		t.Fatalf("authenticate: %v %v", identity, err)
-	}
-	if !identity.HasPermission(PermClustersRead) || identity.HasPermission(PermClustersDeploy) {
-		t.Errorf("settings-mapped viewer permissions wrong: %v", identity.Permissions)
-	}
-}
-
 func TestManagedGroupDeleteStripsMemberships(t *testing.T) {
 	svc := newDirectoryTestService(t, nil)
 	ctx := context.Background()
@@ -230,6 +211,22 @@ func TestManagedGroupDeleteStripsMemberships(t *testing.T) {
 	}
 	if err := svc.DeleteGroup(ctx, "ops"); !errors.Is(err, storage.ErrGroupNotFound) {
 		t.Errorf("second delete err = %v, want ErrGroupNotFound", err)
+	}
+}
+
+func TestBuiltinGroupsNotRemovable(t *testing.T) {
+	svc := newDirectoryTestService(t, nil)
+	ctx := context.Background()
+	if err := svc.EnsureBuiltinGroups(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"admin", "operator", "user"} {
+		if err := svc.DeleteGroup(ctx, name); !errors.Is(err, ErrValidation) {
+			t.Errorf("DeleteGroup(%q) err = %v, want ErrValidation", name, err)
+		}
+		if _, err := svc.GetGroup(ctx, name); err != nil {
+			t.Errorf("builtin group %q must survive: %v", name, err)
+		}
 	}
 }
 

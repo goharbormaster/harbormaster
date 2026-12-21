@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/api"
+	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -549,6 +550,14 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// Installing the blueprint's app set after deploy is an app install:
+	// clusters:deploy alone must not grant it.
+	if len(req.Apps) > 0 {
+		if identity, ok := auth.IdentityFromContext(r.Context()); ok && identity != nil && !identity.HasPermission(auth.PermAppsInstall) {
+			writeError(w, http.StatusForbidden, "installing apps requires apps:install")
+			return
+		}
+	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)
 	ensureWebhookSecret(&req.Cluster)
@@ -811,7 +820,7 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 			"reconfigure",
 			5,
 			"Applying new cluster settings...",
-			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI),
+			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s, CSI: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI, rec.Config.Provision.CSI),
 			defaultWorkflowTimeout,
 		)
 		if !started {
@@ -920,6 +929,21 @@ func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettin
 			}
 		}
 		rec.Config.Provision.CRIFields = fields
+	}
+	if req.CSI != nil {
+		rec.Config.Provision.CSI = strings.TrimSpace(*req.CSI)
+	}
+	if req.CSIFields != nil {
+		fields := make(map[string]string, len(*req.CSIFields))
+		for k, v := range *req.CSIFields {
+			if key := strings.TrimSpace(k); key != "" {
+				fields[key] = strings.TrimSpace(v)
+			}
+		}
+		rec.Config.Provision.CSIFields = fields
+	}
+	if req.CSIValues != nil {
+		rec.Config.Provision.CSIValues = *req.CSIValues
 	}
 	if v := strings.TrimSpace(req.ControlVIP); v != "" {
 		rec.Config.Provision.ControlVIP = v

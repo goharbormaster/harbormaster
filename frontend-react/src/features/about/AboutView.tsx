@@ -77,8 +77,12 @@ const FEATURES = [
       <>
         Installs Kubernetes on Debian/Ubuntu, RHEL/Rocky/Fedora, and SUSE hosts with selectable
         versions, <strong>kube-vip</strong> HA endpoints, CNI plugins (<strong>Flannel</strong>,{" "}
-        <strong>Calico</strong>, <strong>Cilium</strong>, or custom manifests), and container
-        runtimes (<strong>containerd</strong> built-in, <strong>CRI-O</strong> via the catalog).
+        <strong>Calico</strong>, <strong>Cilium</strong>, <strong>Antrea</strong>,{" "}
+        <strong>Kube-router</strong>, or custom manifests), container runtimes (
+        <strong>containerd</strong> built-in, <strong>CRI-O</strong>,{" "}
+        <strong>Docker via cri-dockerd</strong>), and storage drivers (
+        <strong>CSI</strong> from the catalog: Longhorn, Rook-Ceph, OpenEBS, NFS/SMB,
+        TopoLVM, Democratic-CSI, CDI).
       </>
     ),
   },
@@ -95,7 +99,12 @@ const FEATURES = [
   {
     icon: Package,
     titleKey: "common.app.catalog.dependencies",
-    body: "54 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI.",
+    body: "60 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI.",
+  },
+  {
+    icon: Layers,
+    titleKey: "about.feature.blueprints",
+    body: "Save a complete cluster specification as a blueprint and start new clusters from it: form-driven editing with a live YAML spec, built-in starter blueprints, and a review-first create flow.",
   },
   {
     icon: TrendingUp,
@@ -120,7 +129,7 @@ const FEATURES = [
   {
     icon: Lock,
     titleKey: "common.auth.rbac",
-    body: "Local password, LDAP/LDAPS directory and external OIDC sign-in, with group-based roles (admin/operator/viewer or custom) enforced per route — and mirrored in the UI's navigation and buttons.",
+    body: "Local password, LDAP/LDAPS directory and external OIDC sign-in, with group-based permissions (admin/operator/user presets or custom) enforced per route — and mirrored in the UI's navigation and buttons.",
   },
   {
     icon: SlidersHorizontal,
@@ -157,9 +166,11 @@ const DOCS = [
   { icon: Terminal, labelKey: "docs.cli.title", path: "docs/cli.md" },
   { icon: Settings, labelKey: "settings.configuration", path: "docs/settings.md" },
   { icon: ShieldCheck, labelKey: "common.auth.rbac", path: "docs/security.md" },
+  { icon: Fingerprint, labelKey: "docs.auth.guide", path: "docs/auth.md" },
   { icon: Layers, labelKey: "docs.architecture", path: "docs/architecture.md" },
   { icon: Anchor, labelKey: "common.drydocks", path: "docs/drydocks.md" },
   { icon: BellRing, labelKey: "barrelmen.title", path: "docs/barrelmen.md" },
+  { icon: Layers, labelKey: "ui.blueprints", path: "docs/blueprints.md" },
   { icon: Package, labelKey: "common.app.catalog.dependencies", path: "docs/apps-structure.md" },
   { icon: GitBranch, labelKey: "docs.app.repositories", path: "docs/app-repositories.md" },
   { icon: RefreshCw, labelKey: "update.update", path: "docs/updates.md" },
@@ -214,8 +225,8 @@ export function AboutView({
             (10 bundled drydocks from VMware and Proxmox to EC2 and Docker). Written in Go with an
             RPC plugin system and a React web UI, it handles VM lifecycle, cluster bootstrapping,
             app installation, updates, vulnerability scanning, node autoscaling, barrelman
-            alerting, encrypted credentials (Quartermaster), monitoring, and live cluster
-            inspection from one place — a flexible platform that adapts to your stack through its
+            alerting, encrypted credentials (Quartermaster), monitoring, cluster blueprints,
+            and live cluster inspection from one place — a flexible platform that adapts to your stack through its
             drydock and barrelman plugins, on Linux, macOS, and Windows.
           </p>
           <div className="flex flex-wrap justify-center gap-2.5">

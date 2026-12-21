@@ -41,6 +41,7 @@ import { ResolvedStatusBadge } from "@/features/clusters/StatusBadge";
 import { OverviewTab } from "@/features/inspector/OverviewTab";
 import { NodesTab } from "@/features/inspector/NodesTab";
 import { AppsTab, type LogSink } from "@/features/inspector/AppsTab";
+import { StructureTab } from "@/features/structure/StructureTab";
 import { UpdateTab } from "@/features/inspector/UpdateTab";
 import { VulnsTab } from "@/features/inspector/VulnsTab";
 import { ResourcesTab } from "@/features/inspector/ResourcesTab";
@@ -67,6 +68,7 @@ const INSPECTOR_TABS = [
   { id: "overview", labelKey: "cluster.overview.health" },
   { id: "nodes", labelKey: "cluster.nodes.compute" },
   { id: "apps", labelKey: "common.apps" },
+  { id: "structure", labelKey: "structure.title" },
   { id: "update", labelKey: "update.update" },
   { id: "vulnerabilities", labelKey: "cluster.vulnerabilities" },
   { id: "resources", labelKey: "cluster.k8s.resources.crds" },
@@ -163,6 +165,14 @@ export function ClusterDetail() {
   );
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
   const [tab, setTab] = useState<string>("overview");
+  // Logs tab: cluster operations vs per-app log tabs (dynamic, closable).
+  const [logsScope, setLogsScope] = useState<"operations" | "apps">("operations");
+  const [activeAppLog, setActiveAppLog] = useState<string | null>(null);
+  // Open app log tabs accumulate over the session; only the user closes
+  // them (a finished job never removes its tab).
+  const [openAppLogs, setOpenAppLogs] = useState<
+    Map<string, { label: string; logs: string; live?: boolean; state?: string }>
+  >(new Map());
   // App-install live logs (legacy: detailLogs app-install mode +
   // localStorage hm_app_logs_<cluster> persistence).
   const [appLogs, setAppLogs] = useState<string>(() => {
@@ -404,6 +414,55 @@ export function ClusterDetail() {
     });
   };
 
+  // App log tabs: recent app jobs from history plus the live app job.
+  const appJobsQuery = useQuery<{ jobs: AppJobRecord[] }>({
+    queryKey: ["jobs", "logs", ref],
+    queryFn: () => api.get<{ jobs: AppJobRecord[] }>(`/api/jobs?cluster=${encodeURIComponent(ref)}&limit=30`),
+    enabled: tab === "logs" && logsScope === "apps",
+    refetchInterval: 5000,
+  });
+  // Merge new app activity into the open tabs: history fills a tab once,
+  // the live job keeps updating its own tab. Entries are never removed here.
+  useEffect(() => {
+    const history = appJobsQuery.data?.jobs ?? [];
+    if (history.length === 0 && !jobIsAppJob) return;
+    setOpenAppLogs((prev) => {
+      const next = new Map(prev);
+      // Newest first: the first record per app is the latest one.
+      const seen = new Set<string>();
+      for (const j of history) {
+        const label = j.appName || j.appId || "";
+        if (!label || seen.has(label)) continue;
+        seen.add(label);
+        const cur = next.get(label);
+        const logs = (j.logs ?? []).join("\n");
+        if (!cur) {
+          next.set(label, { label, logs, state: j.state });
+        } else if (!cur.live && logs && logs !== cur.logs) {
+          next.set(label, { label, logs, state: j.state });
+        }
+      }
+      if (jobIsAppJob) {
+        const label = jobStatus?.appId || "app";
+        // Only this job's own logs: the shared appLogs sink accumulates
+        // across apps and would show another app's output here.
+        next.set(label, {
+          label,
+          logs: (jobStatus?.logs ?? []).join("\n"),
+          live: running,
+          state: jobStatus?.state,
+        });
+      }
+      return next;
+    });
+  }, [appJobsQuery.data, jobIsAppJob, jobStatus, running]);
+  const appLogTabs = useMemo(
+    () => [...openAppLogs.values()].sort((a, b) => Number(!!b.live) - Number(!!a.live) || a.label.localeCompare(b.label)),
+    [openAppLogs],
+  );
+  const activeAppTab =
+    appLogTabs.find((tb) => tb.label === activeAppLog) ?? appLogTabs[0] ?? null;
+
   if (!ref) {
     return (
       <Main>
@@ -456,6 +515,12 @@ export function ClusterDetail() {
     : cniId === "custom"
       ? t("common.custom.manifest.url.yaml")
       : appNameById(cniId) || cniId;
+  const csiId: string = prov.CSI || "";
+  const csiValue = isExternal
+    ? "—"
+    : csiId
+      ? appNameById(csiId) || csiId
+      : t("common.csi.none");
   const action = normalizeStatus(jobStatus?.action);
   const state = normalizeStatus(jobStatus?.state) || "idle";
   const isCompleted = state === "completed";
@@ -485,10 +550,12 @@ export function ClusterDetail() {
   const stopDisabled = jobRunning || !power || power.total === 0 || power.running === 0;
   const rebootDisabled = stopDisabled;
 
+
   // Tab visibility follows the read permission backing each tab's
   // data (overview/nodes ride on the page-level clusters:read gate).
   const TAB_PERMS: Record<string, string> = {
     apps: PERMS.appsRead,
+    structure: PERMS.appsRead,
     update: PERMS.appsRead,
     vulnerabilities: PERMS.resourcesRead,
     resources: PERMS.resourcesRead,
@@ -650,9 +717,10 @@ export function ClusterDetail() {
       </div>
 
       {/* Runtime strip */}
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <ConfigTile label={t("common.cri.container.runtime")}>{criValue}</ConfigTile>
         <ConfigTile label={t("common.cni.network.plugin")}>{cniValue}</ConfigTile>
+        <ConfigTile label={t("common.csi.storage.driver")}>{csiValue}</ConfigTile>
       </div>
 
       {/* Progress */}
@@ -750,14 +818,70 @@ export function ClusterDetail() {
       </div>
       <div key={tab} className="hm-view-enter pt-4">
         {tab === "logs" ? (
-          <LogsPane
-            refLabel={cluster.name}
-            logs={
-              running && !jobIsAppJob
-                ? (jobStatus?.logs || []).join("\n")
-                : appLogs || (jobStatus?.logs || []).join("\n")
-            }
-          />
+          <div className="grid gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant={logsScope === "operations" ? "default" : "outline"}
+                onClick={() => setLogsScope("operations")}
+              >
+                {t("logs.cluster.operations")}
+              </Button>
+              <Button
+                size="sm"
+                variant={logsScope === "apps" ? "default" : "outline"}
+                onClick={() => setLogsScope("apps")}
+              >
+                {t("logs.apps")}
+              </Button>
+            </div>
+            {logsScope === "operations" ? (
+              <LogsPane
+                refLabel={cluster.name}
+                logs={jobIsAppJob ? "" : (jobStatus?.logs || []).join("\n")}
+              />
+            ) : (
+              <div className="grid gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {appLogTabs.map((tb) => (
+                    <span
+                      key={tb.label}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${activeAppTab?.label === tb.label ? "bg-accent font-semibold" : ""}`}
+                    >
+                      <button type="button" onClick={() => setActiveAppLog(tb.label)}>
+                        {tb.label}
+                        {tb.live ? <span className="ml-1 text-primary">●</span> : null}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("logs.close.tab")}
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() =>
+                          setOpenAppLogs((prev) => {
+                            const next = new Map(prev);
+                            next.delete(tb.label);
+                            return next;
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {appLogTabs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("logs.no.app.logs")}</p>
+                  ) : null}
+                </div>
+                {activeAppTab ? (
+                  <LogsPane
+                    refLabel={`${cluster.name}-${activeAppTab.label}`}
+                    title={activeAppTab.label}
+                    logs={activeAppTab.logs}
+                  />
+                ) : null}
+              </div>
+            )}
+          </div>
         ) : tab === "apps" ? (
           <AppsTab
             refLabel={ref}
@@ -794,6 +918,8 @@ export function ClusterDetail() {
               </CardContent>
             </Card>
           )
+        ) : tab === "structure" ? (
+          <StructureTab refLabel={ref} refreshMs={refreshMsNum} />
         ) : tab === "update" ? (
           <UpdateTab refLabel={ref} />
         ) : tab === "vulnerabilities" ? (
@@ -865,7 +991,15 @@ function LifecycleButton({
   );
 }
 
-function LogsPane({ refLabel, logs }: { refLabel: string; logs: string }) {
+interface AppJobRecord {
+  id: string;
+  appId?: string;
+  appName?: string;
+  state?: string;
+  logs?: string[];
+}
+
+function LogsPane({ refLabel, logs, title }: { refLabel: string; logs: string; title?: string }) {
   const { t } = useT();
   const download = () => {
     if (!logs.trim()) {
@@ -883,7 +1017,7 @@ function LogsPane({ refLabel, logs }: { refLabel: string; logs: string }) {
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>{t("cluster.logs")}</CardTitle>
+        <CardTitle>{title ?? t("cluster.logs")}</CardTitle>
         <Button variant="outline" size="sm" className="gap-1.5" onClick={download}>
           <Download className="h-3.5 w-3.5" />
           {t("common.download.log")}

@@ -16,6 +16,7 @@ controller, and a separate autoscaler.**
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-frontend.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-frontend.yml/badge.svg" alt="Frontend CI"></a>
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-gitleaks.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/ci-gitleaks.yml/badge.svg" alt="Secret scan"></a>
   <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/helm.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/helm.yml/badge.svg" alt="Helm chart"></a>
+  <a href="https://github.com/goharbormaster/harbormaster/actions/workflows/docker.yml"><img src="https://github.com/goharbormaster/harbormaster/actions/workflows/docker.yml/badge.svg" alt="Docker image"></a>
   <a href="https://github.com/goharbormaster/harbormaster/releases"><img src="https://img.shields.io/github/v/release/goharbormaster/harbormaster?sort=semver&color=326ce5" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/golang-00ADD8?logo=go&logoColor=white" alt="Golang">
@@ -35,14 +36,14 @@ executable. No agent runs inside your clusters: it talks to them
 directly over kubeconfig (client-go) and provisions nodes over SSH
 with kubeadm. Drydock plugins (standalone RPC binaries) create the
 VMs underneath; HarborMaster handles everything above them.
-HarborMaster is built to flex around your stack: provisioning
-(drydocks) and alerting (barrelmen) are community-extensible
-plugins — add a platform or a notification channel without forking
-the core.
+Provisioning (drydocks) and alerting (barrelmen) are plugins, so you
+can add a platform or a notification channel without forking the
+core.
 
-**Status:** v1.0.2 is the latest release on the 1.x "Maiden Voyage"
-line (v1.0.0 shipped 2026-12-16, v1.0.1 and v1.0.2 on 2026-12-17) -
-see [RELEASES.md](RELEASES.md) and the
+**Status:** v1.1.0 is in release-candidate (pre-release) as of
+2026-12-19 on the 1.x “Maiden Voyage” line (v1.0.0 shipped 2026-12-16,
+v1.0.1 on 2026-12-17); the final 1.1.0 release is planned for
+2026-12-21 - see [RELEASES.md](RELEASES.md) and the
 [changelog](CHANGELOG.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.
@@ -113,6 +114,11 @@ templates, rules, and reminder intervals.*
 *Themes — four built-in families × dark/light (Neon Grid shown),
 plus runtime-pluggable themes and language packs.*
 
+<p align="center">
+  <img src="assets/screenshots/structure.png" alt="HarborMaster cluster structure" width="900">
+</p>
+
+*Structure - app dependency graph, drilling into each app's Kubernetes objects.*
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
@@ -172,12 +178,11 @@ with live logs.
 
 ### Application delivery (CD)
 
-- Built-in catalog (generated from `scripts/apps.yaml`, 50+ apps:
+- Built-in catalog (generated from `scripts/apps.yaml`, 60 apps:
   ingress, GitOps, storage, observability, databases) deployed as
   Helm charts or raw/kustomize manifests.
-- Declared per-app fields (passwords, passwords generated on first
-  install and reused on upgrade, replica counts) validated before
-  anything runs.
+- Per-app fields (a password generated on first install and reused on
+  upgrade, replica counts) are validated before anything runs.
 - Requirement groups: suggested companions are surfaced, required
   ones installed automatically.
 - Custom app repositories from git or local directories, synced into
@@ -200,7 +205,7 @@ with live logs.
 - Local users and tokens, OIDC SSO, native LDAP/LDAPS sign-in (plus
   an optional bundled Dex OIDC provider via Helm), per-cluster
   webhook authentication with short-lived kubeconfigs, and one RBAC
-  model (roles → groups → permissions) enforced by the API and
+  model (groups → permissions) enforced by the API and
   mirrored in the UI.
 - **In-browser console + Prometheus exporter**: hover the bottom
   edge for a terminal that runs `harbormaster` commands with your
@@ -407,7 +412,7 @@ docker run -d --name harbormaster -p 127.0.0.1:8080:8080 \
   -e HARBORMASTER_AUTH_USERNAME=admin \
   -e HARBORMASTER_AUTH_PASSWORD='choose-a-password' \
   -e HARBORMASTER_QUARTERMASTER_KEY="$(openssl rand -hex 32)" \
-  ghcr.io/goharbormaster/harbormaster:1.0.2 \
+  ghcr.io/goharbormaster/harbormaster:1.1.0 \
   serve --data-dir /data
 
 # UI/API: http://127.0.0.1:8080   (health: /healthz)
@@ -420,7 +425,7 @@ Or Helm, inside a cluster (optionally managing that same cluster):
 helm install harbormaster oci://ghcr.io/goharbormaster/charts/harbormaster \
   -n harbormaster --create-namespace \
   --set image.repository=ghcr.io/goharbormaster/harbormaster \
-  --set image.tag=1.0.2 \
+  --set image.tag=1.1.0 \
   --set secrets.authToken="$(openssl rand -hex 24)" \
   --set secrets.quartermasterKey="$(openssl rand -hex 32)" \
   --set ingress.enabled=true \
@@ -431,6 +436,19 @@ Then register your first cluster — import a kubeconfig, connect via
 OIDC, or create one with a drydock plugin. Full modes (systemd,
 Docker Compose from a checkout, upgrades, troubleshooting):
 [`INSTALL.md`](INSTALL.md).
+
+## Try it locally
+
+The [`demos/`](demos/README.md) folder has ready-to-run Docker Compose
+installations for trying HarborMaster on your machine: minimal (JSON
+store), Postgres, Redis sessions, HTTPS with a generated certificate,
+Keycloak SSO, and a full stand with LDAP + OIDC + Postgres + Redis.
+
+```bash
+docker compose -f demos/minimal/docker-compose.yml up -d
+# open http://127.0.0.1:8080 (admin / harbormaster-admin)
+docker compose -f demos/minimal/docker-compose.yml down -v
+```
 
 ## CLI: `harbormaster` (h10r)
 

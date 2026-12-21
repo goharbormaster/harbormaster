@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -97,6 +98,30 @@ func safeNextPath(next string) string {
 
 // handleOIDCLogin starts the flow: GET /auth/login?next=/cluster…
 func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
+	cfg := s.configSnapshot()
+	// The state/PKCE cookies are host-scoped. When the configured redirect
+	// URL names another host than the one the browser is on (localhost vs
+	// 127.0.0.1, or a proxy host), the callback lands where those cookies
+	// don't exist: the first attempt fails back to the login page and a
+	// retry (now on the callback host) succeeds. Start the flow on the
+	// callback host instead.
+	if cfg.OIDCRedirectURL != "" {
+		if u, err := url.Parse(cfg.OIDCRedirectURL); err == nil && u.Host != "" && !strings.EqualFold(u.Host, r.Host) {
+			scheme := u.Scheme
+			if scheme == "" {
+				scheme = "http"
+				if cookieSecure(r) {
+					scheme = "https"
+				}
+			}
+			target := scheme + "://" + u.Host + "/auth/login"
+			if next := safeNextPath(r.URL.Query().Get("next")); next != "/" {
+				target += "?next=" + url.QueryEscape(next)
+			}
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		}
+	}
 	if s.oidcProv() == nil {
 		http.Redirect(w, r, "/login?error=oidc_not_configured", http.StatusFound)
 		return
@@ -198,7 +223,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		slog.Debug("OIDC userinfo fetch failed; continuing with ID-token claims", "error", err)
 	}
 
-	identity := identityFromClaims(svc, claims, cfg.OIDCGroupsClaim, cfg.OIDCUsernameClaim)
+	identity := identityFromClaims(r.Context(), svc, claims, cfg.OIDCGroupsClaim, cfg.OIDCUsernameClaim)
 	if identity == nil {
 		oidcFail(w, r, "missing subject claim", fmt.Errorf("id_token has no sub claim"))
 		return
@@ -242,7 +267,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 // Returns nil when there is no subject. The username claim takes priority
 // (provider-customizable, e.g. Keycloak's preferred_username), then email,
 // then name, then the subject itself.
-func identityFromClaims(svc *auth.Service, claims map[string]any, groupsClaim, usernameClaim string) *auth.Identity {
+func identityFromClaims(ctx context.Context, svc *auth.Service, claims map[string]any, groupsClaim, usernameClaim string) *auth.Identity {
 	subject := stringClaim(claims, "sub")
 	if subject == "" {
 		return nil
@@ -250,7 +275,7 @@ func identityFromClaims(svc *auth.Service, claims map[string]any, groupsClaim, u
 	email := stringClaim(claims, "email")
 	username := firstNonEmptyClaim(claims, usernameClaim, "preferred_username", "email", "name", "sub")
 	groups := groupsFromClaims(claims, groupsClaim)
-	identity := svc.NewOIDCIdentity(subject, username, email, groups)
+	identity := svc.NewOIDCIdentity(ctx, subject, username, email, groups)
 	identity.DisplayName = firstNonEmptyClaim(claims, "name")
 	identity.FirstName = stringClaim(claims, "given_name")
 	identity.LastName = stringClaim(claims, "family_name")
@@ -302,10 +327,8 @@ func groupsFromClaims(claims map[string]any, claim string) []string {
 }
 
 // contextWithIdentity stores the authenticated identity on the request context.
-type identityContextKey struct{}
-
 func contextWithIdentity(ctx context.Context, identity *auth.Identity) context.Context {
-	return context.WithValue(ctx, identityContextKey{}, identity)
+	return auth.WithIdentity(ctx, identity)
 }
 
 func permissionStrings(perms []auth.Permission) []string {
@@ -318,6 +341,5 @@ func permissionStrings(perms []auth.Permission) []string {
 
 // IdentityFromContext returns the authenticated identity, if any.
 func IdentityFromContext(ctx context.Context) (*auth.Identity, bool) {
-	id, ok := ctx.Value(identityContextKey{}).(*auth.Identity)
-	return id, ok && id != nil
+	return auth.IdentityFromContext(ctx)
 }

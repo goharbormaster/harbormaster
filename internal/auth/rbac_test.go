@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -25,14 +26,17 @@ func mustService(t *testing.T, cfg config.Config) *Service {
 func TestBuiltinRolePermissions(t *testing.T) {
 	svc := mustService(t, config.Config{})
 
-	viewer := svc.NewOIDCIdentity("s", "v", "", nil)
+	viewer := svc.NewOIDCIdentity(context.Background(), "s", "v", "", nil)
 	// No groups and no default role -> no permissions at all.
 	if len(viewer.Roles) != 0 || len(viewer.Permissions) != 0 {
 		t.Errorf("unmapped identity should have no roles/permissions: %+v", viewer)
 	}
 
-	svcViewer := mustService(t, config.Config{ViewerGroups: []string{"viewers"}})
-	v := svcViewer.NewOIDCIdentity("s", "v", "", []string{"viewers"})
+	svcViewer := mustService(t, config.Config{GroupMappings: []config.GroupMapping{{External: "viewers", Local: "viewers"}}})
+	if _, err := svcViewer.CreateGroup(context.Background(), GroupInput{Name: "viewers", Roles: []string{"viewer"}}); err != nil {
+		t.Fatal(err)
+	}
+	v := svcViewer.NewOIDCIdentity(context.Background(), "s", "v", "", []string{"viewers"})
 	if !v.HasPermission(PermClustersRead) || !v.HasPermission(PermResourcesRead) {
 		t.Error("viewer must have read permissions")
 	}
@@ -46,8 +50,11 @@ func TestBuiltinRolePermissions(t *testing.T) {
 		t.Error("viewer must not have bare-metal inventory permissions")
 	}
 
-	svcOp := mustService(t, config.Config{OperatorGroups: []string{"ops"}})
-	op := svcOp.NewOIDCIdentity("s", "o", "", []string{"ops"})
+	svcOp := mustService(t, config.Config{GroupMappings: []config.GroupMapping{{External: "ops", Local: "ops"}}})
+	if _, err := svcOp.CreateGroup(context.Background(), GroupInput{Name: "ops", Roles: []string{"operator"}}); err != nil {
+		t.Fatal(err)
+	}
+	op := svcOp.NewOIDCIdentity(context.Background(), "s", "o", "", []string{"ops"})
 	for _, p := range []Permission{PermClustersDeploy, PermClustersPower, PermNodesManage, PermResourcesWrite, PermAppsInstall, PermJobsRead, PermJobsCancel, PermDomainsRead, PermBareMetalRead, PermBareMetalWrite} {
 		if !op.HasPermission(p) {
 			t.Errorf("operator missing %q", p)
@@ -96,30 +103,16 @@ func TestBarrelmenScopedPermissionImplication(t *testing.T) {
 	}
 }
 
-func TestRolesForGroupsMappingAndDedupe(t *testing.T) {
-	svc := mustService(t, config.Config{
-		AdminGroups:    []string{"hm-admins"},
-		ViewerGroups:   []string{"hm-viewers"},
-		GroupRolesJSON: `{"devs":["viewer"],"hm-admins":["operator"]}`,
-	})
-	roles := svc.RolesForGroups([]string{"hm-admins", "devs", "hm-viewers", "unknown"})
-	// hm-admins -> [operator (json), admin (convenience)], devs -> viewer.
-	for _, want := range []Role{RoleAdmin, RoleOperator, RoleViewer} {
-		if !slices.Contains(roles, want) {
-			t.Errorf("roles %v missing %q", roles, want)
-		}
-	}
-	if len(roles) != 3 {
-		t.Errorf("roles should be deduped to 3, got %v", roles)
-	}
-}
-
 func TestCustomRoles(t *testing.T) {
 	svc := mustService(t, config.Config{
-		RolesJSON:      `{"auditor":["clusters:read","apps:read","drydocks:read"]}`,
-		GroupRolesJSON: `{"auditors":["auditor"]}`,
+		RolesJSON:     `{"auditor":["clusters:read","apps:read","drydocks:read"]}`,
+		GroupMappings: []config.GroupMapping{{External: "auditors", Local: "auditors"}},
 	})
-	id := svc.NewOIDCIdentity("s", "a", "", []string{"auditors"})
+	ctx := context.Background()
+	if _, err := svc.CreateGroup(ctx, GroupInput{Name: "auditors", Roles: []string{"auditor"}}); err != nil {
+		t.Fatal(err)
+	}
+	id := svc.NewOIDCIdentity(ctx, "s", "a", "", []string{"auditors"})
 	if !slices.Contains(id.Roles, Role("auditor")) {
 		t.Fatalf("custom role not assigned: %v", id.Roles)
 	}
@@ -152,10 +145,6 @@ func TestRBACConfigValidationErrors(t *testing.T) {
 	}{
 		{"unknown permission", config.Config{RolesJSON: `{"x":["clusters:fly"]}`}},
 		{"invalid roles json", config.Config{RolesJSON: `{`}},
-		{"invalid group roles json", config.Config{GroupRolesJSON: `{`}},
-		{"mapping to unknown role", config.Config{GroupRolesJSON: `{"g":["nope"]}`}},
-		{"unknown default role", config.Config{DefaultRole: "nope"}},
-		{"unknown token role", config.Config{TokenRole: "nope"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -167,20 +156,62 @@ func TestRBACConfigValidationErrors(t *testing.T) {
 	}
 }
 
-func TestDefaultRoleFallback(t *testing.T) {
-	svc := mustService(t, config.Config{DefaultRole: "viewer"})
-	id := svc.NewOIDCIdentity("s", "u", "", []string{"unmapped-group"})
+func TestDefaultGroupFallback(t *testing.T) {
+	svc := mustService(t, config.Config{DefaultGroup: "viewers"})
+	ctx := context.Background()
+	if _, err := svc.CreateGroup(ctx, GroupInput{Name: "viewers", Roles: []string{"viewer"}}); err != nil {
+		t.Fatal(err)
+	}
+	id := svc.NewOIDCIdentity(ctx, "s", "u", "", []string{"unmapped-group"})
 	if !slices.Contains(id.Roles, RoleViewer) {
-		t.Errorf("default role not applied: %v", id.Roles)
+		t.Errorf("default group not applied: %v", id.Roles)
 	}
 	if !id.HasPermission(PermClustersRead) {
-		t.Error("default viewer role must grant read")
+		t.Error("default viewer group must grant read")
 	}
 }
 
-func TestTokenRoleConfigurable(t *testing.T) {
-	svc := mustService(t, config.Config{TokenRole: "viewer"})
-	id := svc.TokenIdentity()
+func TestOIDCGroupMappingToLocalGroup(t *testing.T) {
+	ctx := context.Background()
+	svc := mustService(t, config.Config{
+		GroupMappings: []config.GroupMapping{{External: "keycloak-admins", Local: "platform-admins"}},
+	})
+	if _, err := svc.CreateGroup(ctx, GroupInput{
+		Name:        "platform-admins",
+		Roles:       []string{"operator"},
+		Permissions: []string{"clusters:read"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	id := svc.NewOIDCIdentity(ctx, "s", "u", "", []string{"keycloak-admins"})
+	if !slices.Contains(id.Roles, RoleOperator) {
+		t.Errorf("mapped local group role missing: %v", id.Roles)
+	}
+	if !id.HasPermission(PermClustersDeploy) {
+		t.Error("mapped local group role must grant deploy")
+	}
+	if !id.HasPermission(PermClustersRead) {
+		t.Error("mapped local group direct permission missing")
+	}
+	if !slices.Contains(id.Groups, "platform-admins") {
+		t.Errorf("mapped local group absent from identity groups: %v", id.Groups)
+	}
+
+	// The same external group grants nothing without the mapping.
+	plain := mustService(t, config.Config{})
+	pid := plain.NewOIDCIdentity(ctx, "s", "u", "", []string{"keycloak-admins"})
+	if len(pid.Roles) != 0 || len(pid.Permissions) != 0 {
+		t.Errorf("unmapped group should grant nothing: roles=%v perms=%v", pid.Roles, pid.Permissions)
+	}
+}
+
+func TestTokenGroupConfigurable(t *testing.T) {
+	svc := mustService(t, config.Config{TokenGroup: "viewers"})
+	ctx := context.Background()
+	if _, err := svc.CreateGroup(ctx, GroupInput{Name: "viewers", Roles: []string{"viewer"}}); err != nil {
+		t.Fatal(err)
+	}
+	id := svc.TokenIdentity(ctx)
 	if id.Provider != "token" || !slices.Contains(id.Roles, RoleViewer) {
 		t.Errorf("token identity wrong: %+v", id)
 	}

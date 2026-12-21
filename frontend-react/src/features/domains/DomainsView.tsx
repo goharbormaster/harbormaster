@@ -3,6 +3,7 @@ import { ArrowLeft, Globe, Plus, Settings, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -500,8 +501,8 @@ export function DomainsView() {
     const detail = detailQuery.data;
     return (
       <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-        <div className="rounded-lg border bg-card p-5">
-          <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" className="gap-1" onClick={() => setSelected(null)}>
               <ArrowLeft className="h-4 w-4" />
               {t("domains.back")}
@@ -510,11 +511,13 @@ export function DomainsView() {
               <Globe className="h-5 w-5" />
               {selected}
             </h1>
+          </div>
+          <div className="flex flex-wrap gap-2">
             {canWrite && detail?.managed ? (
               <Button
                 variant="outline"
                 size="sm"
-                className="ml-auto gap-1"
+                className="gap-1"
                 onClick={() =>
                   openSettings({
                     domain: detail.domain,
@@ -543,9 +546,10 @@ export function DomainsView() {
               </Button>
             ) : null}
           </div>
-          {detail?.description ? (
-            <p className="mb-4 text-sm text-muted-foreground">{detail.description}</p>
-          ) : null}
+        </div>
+        {detail?.description ? (
+          <p className="mb-4 text-sm text-muted-foreground">{detail.description}</p>
+        ) : null}
 
           {detailQuery.isPending ? (
             <p className="text-sm text-muted-foreground">…</p>
@@ -779,7 +783,6 @@ export function DomainsView() {
               </section>
             </div>
           ) : null}
-        </div>
         {createDialog}
         {settingsDialog}
       </main>
@@ -789,12 +792,9 @@ export function DomainsView() {
   const domains = domainsQuery.data ?? [];
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="rounded-lg border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold">{t("domains.title")}</h1>
-            <span className="text-sm text-muted-foreground">{t("domains.description")}</span>
-          </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("domains.title")}</h1>
+        <div className="flex flex-wrap gap-2">
           {canWrite ? (
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="mr-1 h-4 w-4" />
@@ -802,97 +802,99 @@ export function DomainsView() {
             </Button>
           ) : null}
         </div>
-
-        {domainsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">…</p>
-        ) : domainsQuery.isError ? (
-          <p className="text-sm text-destructive">
-            {domainsQuery.error instanceof Error ? domainsQuery.error.message : ""}
-          </p>
-        ) : domains.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("domains.empty")}</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {domains.map((d) => (
-              <div key={d.domain} className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Globe className="h-5 w-5 shrink-0" />
-                    <span className="break-all text-base font-bold">{d.domain}</span>
-                    {d.managed ? (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
-                        {t("domains.managed")}
-                      </span>
-                    ) : null}
-                  </div>
-                  {d.description ? (
-                    <p className="mt-1 text-sm text-muted-foreground">{d.description}</p>
-                  ) : null}
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">
-                      {t("domains.clusters")}: {d.clusterCount}
-                    </span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">
-                      {t("domains.nodes")}: {d.nodeCount}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {d.clusters.map((c) => (
-                      <span
-                        key={c.id}
-                        className="rounded-full border border-border px-2 py-0.5 text-[11px]"
-                      >
-                        {c.name}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-center justify-between border-t pt-2.5">
-                  <span className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setSelected(d.domain)}>
-                      {t("domains.inspected")}
-                    </Button>
-                    {canWrite && d.managed ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-1"
-                        onClick={() =>
-                          openSettings({
-                            domain: d.domain,
-                            description: d.description,
-                            users: d.users,
-                            groups: d.groups,
-                            localGroups: d.localGroups,
-                            managed: d.managed,
-                          })
-                        }
-                      >
-                        <Settings className="h-3.5 w-3.5" />
-                        {t("domains.settings.button")}
-                      </Button>
-                    ) : null}
-                  </span>
-                  <span>
-                    {canWrite && d.managed && d.clusterCount === 0 ? (
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="gap-1"
-                        disabled={deleteMutation.isPending}
-                        onClick={() => askDelete(d.domain)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        {t("domains.delete")}
-                      </Button>
-                    ) : null}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
+      <p className="mb-4 text-sm text-muted-foreground">{t("domains.description")}</p>
+
+      {domainsQuery.isPending ? (
+        <p className="text-sm text-muted-foreground">…</p>
+      ) : domainsQuery.isError ? (
+        <p className="text-sm text-destructive">
+          {domainsQuery.error instanceof Error ? domainsQuery.error.message : ""}
+        </p>
+      ) : domains.length === 0 ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            {t("domains.empty")}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="hm-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {domains.map((d) => (
+            <Card key={d.domain} className="flex flex-col">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{d.domain}</span>
+                  {d.managed ? (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-normal text-primary">
+                      {t("domains.managed")}
+                    </span>
+                  ) : null}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-1 flex-col gap-2">
+                {d.description ? (
+                  <p className="text-sm text-muted-foreground">{d.description}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                    {t("domains.clusters")}: {d.clusterCount}
+                  </span>
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                    {t("domains.nodes")}: {d.nodeCount}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {d.clusters.map((c) => (
+                    <span
+                      key={c.id}
+                      className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                    >
+                      {c.name}
+                    </span>
+                  ))}
+                </div>
+                <div className="mt-auto flex flex-wrap gap-2 pt-2">
+                  <Button size="sm" onClick={() => setSelected(d.domain)}>
+                    {t("domains.inspected")}
+                  </Button>
+                  {canWrite && d.managed ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        openSettings({
+                          domain: d.domain,
+                          description: d.description,
+                          users: d.users,
+                          groups: d.groups,
+                          localGroups: d.localGroups,
+                          managed: d.managed,
+                        })
+                      }
+                    >
+                      <Settings className="mr-1 h-3.5 w-3.5" />
+                      {t("domains.settings.button")}
+                    </Button>
+                  ) : null}
+                  {canWrite && d.managed && d.clusterCount === 0 ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      disabled={deleteMutation.isPending}
+                      aria-label={t("domains.delete")}
+                      onClick={() => askDelete(d.domain)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
       {createDialog}
       {settingsDialog}
     </main>

@@ -3,6 +3,7 @@ package backend
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -52,6 +53,9 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		"provider":  meta.Provider,
 		"createdAt": meta.CreatedAt,
 	}
+	s.notify("token.created", "info",
+		fmt.Sprintf("API token %q created", meta.Label), "subject "+meta.Subject,
+		map[string]string{"token": meta.ID, "subject": meta.Subject})
 	writeSettingsJSON(w, http.StatusCreated, resp)
 }
 
@@ -91,5 +95,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusNotFound, "token not found")
 		return
 	}
+	s.notify("token.revoked", "warning",
+		fmt.Sprintf("API token %s revoked", id), "",
+		map[string]string{"token": id, "subject": identity.Subject})
 	writeSettingsJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
 }

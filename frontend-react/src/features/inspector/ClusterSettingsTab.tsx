@@ -31,7 +31,7 @@ import type { CatalogApp } from "@/lib/apps";
 import type { DrydockInfo } from "@/lib/deploy";
 import { SchemaField } from "@/features/clusters/SchemaField";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
-import { ClusterCniField, ClusterCriField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { usePermission, PERMS } from "@/lib/perms";
 
@@ -44,6 +44,9 @@ interface SettingsForm {
   cniManifest: string;
   cri: string;
   criFields: Record<string, string>;
+  csi: string;
+  csiFields: Record<string, string>;
+  csiValues: string;
   controlVIP: string;
   podCIDR: string;
   netInterface: string;
@@ -84,6 +87,9 @@ export function ClusterSettingsTab({
     cniManifest: "",
     cri: "containerd",
     criFields: {},
+    csi: "",
+    csiFields: {},
+    csiValues: "",
     controlVIP: "",
     podCIDR: "",
     netInterface: "ens33",
@@ -154,6 +160,9 @@ export function ClusterSettingsTab({
       cniManifest: prov.CNIManifest || "",
       cri: prov.CRI || prov.cri || "containerd",
       criFields: { ...(prov.criFields ?? prov.CRIFields ?? {}) },
+      csi: prov.CSI || prov.csi || "",
+      csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
+      csiValues: prov.CSIValues || prov.csiValues || "",
       controlVIP: prov.ControlVIP || "",
       podCIDR: prov.PodCIDR || "",
       netInterface: prov.NetInterface || "ens33",
@@ -227,6 +236,9 @@ export function ClusterSettingsTab({
         cniManifest: form.cniManifest.trim(),
         cri: form.cri,
         criFields: { ...form.criFields },
+        csi: form.csi,
+        csiFields: { ...form.csiFields },
+        csiValues: form.csiValues,
         controlVIP: form.controlVIP.trim(),
         podCIDR: form.podCIDR.trim(),
         netInterface: form.netInterface.trim(),
@@ -259,6 +271,25 @@ export function ClusterSettingsTab({
     },
   });
 
+  const [blueprintForm, setBlueprintForm] = useState<{ name: string; description: string } | null>(null);
+  const canWriteBlueprints = usePermission(PERMS.blueprintsWrite);
+  const saveBlueprintMutation = useMutation({
+    mutationFn: async (bp: { name: string; description: string }) =>
+      api.post("/api/blueprints", {
+        name: bp.name.trim(),
+        description: bp.description.trim(),
+        platform: cluster?.platform ?? "",
+        pluginConn: cluster?.pluginConn ?? {},
+        cluster: cluster?.config ?? {},
+        apps: [],
+      }),
+    onSuccess: () => {
+      toast.success(t("blueprints.saved"));
+      setBlueprintForm(null);
+    },
+    onError: (err) => toast.error(String(err)),
+  });
+
   const onApply = () => {
     const na = form.nodeAutoscaler;
     if (na.maxWorkers > 0 && na.minWorkers > na.maxWorkers) {
@@ -268,7 +299,7 @@ export function ClusterSettingsTab({
     if (form.applyNow) {
       setConfirm({
         title: "Apply New Cluster Settings",
-        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}) and re-bootstrap cluster "${refLabel}" now? Existing workloads will be reset.`,
+        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${refLabel}" now? Existing workloads will be reset.`,
         confirmText: "Apply & Re-deploy",
         variant: "warn",
         onConfirm: async () => {
@@ -393,6 +424,15 @@ export function ClusterSettingsTab({
             fields={form.criFields}
             onChange={(cri, criFields) => setForm((prev) => ({ ...prev, cri, criFields }))}
             onFieldsChange={(criFields) => set("criFields", criFields)}
+          />
+          <ClusterCsiField
+            apps={appsQuery.data}
+            value={form.csi}
+            fields={form.csiFields}
+            values={form.csiValues}
+            onChange={(csi, csiFields) => setForm((prev) => ({ ...prev, csi, csiFields }))}
+            onFieldsChange={(csiFields) => set("csiFields", csiFields)}
+            onValuesChange={(csiValues) => set("csiValues", csiValues)}
           />
         </div>
         {form.cni === "custom" ? (
@@ -597,6 +637,56 @@ export function ClusterSettingsTab({
       </div>
 
       </fieldset>
+
+      {canWriteBlueprints ? (
+        <div className="rounded-lg border px-4 py-3.5">
+          {blueprintForm ? (
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <Label>{t("blueprints.name")}</Label>
+                <Input
+                  value={blueprintForm.name}
+                  aria-label={t("blueprints.name")}
+                  onChange={(e) => setBlueprintForm({ ...blueprintForm, name: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>{t("blueprints.description")}</Label>
+                <Input
+                  value={blueprintForm.description}
+                  aria-label={t("blueprints.description")}
+                  onChange={(e) => setBlueprintForm({ ...blueprintForm, description: e.target.value })}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={!blueprintForm.name.trim() || saveBlueprintMutation.isPending}
+                  onClick={() => saveBlueprintMutation.mutate(blueprintForm)}
+                >
+                  {t("blueprints.save")}
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}>
+                  {t("settings.cancel")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm text-muted-foreground">{t("blueprints.save.as.hint")}</span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  setBlueprintForm({ name: `${refLabel} blueprint`, description: "" })
+                }
+              >
+                {t("blueprints.save.as")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
     </div>

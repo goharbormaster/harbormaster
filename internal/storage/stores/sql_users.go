@@ -49,28 +49,7 @@ func (s *SQLUserStore) isMySQL() bool {
 }
 
 func (s *SQLUserStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS users (
-		id TEXT PRIMARY KEY,
-		username TEXT NOT NULL UNIQUE,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS users (
-			id VARCHAR(255) PRIMARY KEY,
-			username VARCHAR(255) NOT NULL UNIQUE,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s users schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLUserStore) List(parentCtx context.Context) ([]model.UserAccount, error) {

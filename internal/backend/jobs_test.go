@@ -333,3 +333,34 @@ func TestGetJobDetailVisibility(t *testing.T) {
 	}
 	_ = bob
 }
+
+func TestListJobsFiltersByDomain(t *testing.T) {
+	srv, err := NewServer(config.Config{
+		StoreDSN:     filepath.Join(t.TempDir(), "clusters.json"),
+		DataDir:      t.TempDir(),
+		AuthUsername: "root",
+		AuthPassword: "root-password-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	handler := srv.Handler()
+	root := loginCookies(t, handler, "{\"username\":\"root\",\"password\":\"root-password-1\"}")
+
+	now := time.Now().UTC()
+	seedJob(t, srv, model.JobRecord{ID: "job-prod", Cluster: "alpha", Domain: "prod.example.com", Action: "deploy", State: "completed", StartedAt: now.Add(-time.Hour)})
+	seedJob(t, srv, model.JobRecord{ID: "job-dev", Cluster: "beta", Domain: "dev.example.com", Action: "deploy", State: "completed", StartedAt: now})
+
+	rec := doReq(handler, http.MethodGet, "/api/jobs?domain=prod", "", nil, root)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var got jobsListResp
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if ids := jobIDsOf(got.Jobs); len(ids) != 1 || ids[0] != "job-prod" {
+		t.Fatalf("domain=prod jobs = %v, want [job-prod]", ids)
+	}
+}

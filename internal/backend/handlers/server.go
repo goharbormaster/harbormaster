@@ -71,6 +71,7 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 		appsMgr:        appsMgr,
 		baremetalHosts: bmHosts,
 		domains:        domStore,
+		blueprints:     b.Blueprints,
 	}
 	srv.SetPluginSettings(cfg.PluginSettings)
 	srv.SetNodeAutoscalerDefaults(autoscalerDefaultsFromConfig(cfg))

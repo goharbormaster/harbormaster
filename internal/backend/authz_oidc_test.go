@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -23,15 +24,24 @@ import (
 func newRBACServer(t *testing.T) (*Server, http.Handler) {
 	t.Helper()
 	srv, err := NewServer(config.Config{
-		StoreDSN:       filepath.Join(t.TempDir(), "clusters.json"),
-		DataDir:        t.TempDir(),
-		AuthUsername:   "admin",
-		AuthPassword:   "s3cret",
-		AuthToken:      "viewer-token",
-		TokenRole:      "viewer",
-		OperatorGroups: []string{"ops"},
+		StoreDSN:      filepath.Join(t.TempDir(), "clusters.json"),
+		DataDir:       t.TempDir(),
+		AuthUsername:  "admin",
+		AuthPassword:  "s3cret",
+		AuthToken:     "viewer-token",
+		TokenGroup:    "user",
+		GroupMappings: []config.GroupMapping{{External: "ops", Local: "ops"}},
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := srv.auth.CreateGroup(context.Background(), auth.GroupInput{Name: "ops", Roles: []string{"operator"}}); err != nil {
+		t.Fatal(err)
+	}
+	// The token group needs api:access in addition to its other grants.
+	if _, err := srv.auth.UpdateGroup(context.Background(), "user", auth.GroupInput{
+		Roles: []string{"viewer"}, Permissions: []string{string(auth.PermAPIAccess)},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
@@ -63,6 +73,50 @@ func TestRouteAuthorizationViewerToken(t *testing.T) {
 	}
 }
 
+func TestBearerTokenRequiresAPIAccess(t *testing.T) {
+	// A token group carrying ordinary permissions but not api:access may
+	// not use the static bearer token.
+	srv, err := NewServer(config.Config{
+		StoreDSN:   filepath.Join(t.TempDir(), "clusters.json"),
+		DataDir:    t.TempDir(),
+		AuthToken:  "scoped-token",
+		TokenGroup: "scoped",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	if _, err := srv.auth.CreateGroup(context.Background(), auth.GroupInput{
+		Name: "scoped", Permissions: []string{string(auth.PermClustersRead)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handler := srv.Handler()
+	bearer := map[string]string{"Authorization": "Bearer scoped-token"}
+
+	rec := doReq(handler, http.MethodGet, "/api/clusters", "", bearer, nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "api:access") {
+		t.Fatalf("token without api:access = %d %s, want 403 api:access", rec.Code, rec.Body.String())
+	}
+	// The login exchange refuses it as well.
+	rec = doReq(handler, http.MethodPost, "/api/auth/login", `{"token":"scoped-token"}`,
+		map[string]string{"Content-Type": "application/json"}, nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("token login without api:access = %d %s, want 403", rec.Code, rec.Body.String())
+	}
+
+	// Granting api:access enables CLI/API use; the group's other
+	// permissions still apply.
+	if _, err := srv.auth.UpdateGroup(context.Background(), "scoped", auth.GroupInput{
+		Permissions: []string{string(auth.PermClustersRead), string(auth.PermAPIAccess)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doReq(handler, http.MethodGet, "/api/clusters", "", bearer, nil); rec.Code != http.StatusOK {
+		t.Fatalf("token with api:access = %d %s, want 200", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRouteAuthorizationAdminAndOperator(t *testing.T) {
 	srv, handler := newRBACServer(t)
 
@@ -81,7 +135,7 @@ func TestRouteAuthorizationAdminAndOperator(t *testing.T) {
 
 	// Operator (OIDC-style session minted for group "ops"): deploy passes
 	// the permission gate and fails validation (400), proving authorization.
-	identity := srv.auth.NewOIDCIdentity("oidc-sub-1", "operator1", "op@example.com", []string{"ops"})
+	identity := srv.auth.NewOIDCIdentity(context.Background(), "oidc-sub-1", "operator1", "op@example.com", []string{"ops"})
 	if !identity.HasPermission(auth.PermClustersDeploy) || identity.HasPermission(auth.PermClustersKubeconfig) {
 		t.Fatalf("operator identity permissions wrong: %v", identity.Permissions)
 	}
@@ -165,7 +219,6 @@ func TestOIDCLoginRedirectAndCallbackFailure(t *testing.T) {
 		OIDCIssuerURL:    idp.URL,
 		OIDCClientID:     "km-web",
 		OIDCClientSecret: "test-secret",
-		OperatorGroups:   []string{"ops"},
 	})
 	if err != nil {
 		t.Fatalf("NewServer with OIDC: %v", err)
@@ -222,9 +275,11 @@ func TestOIDCPartialConfigFailsStartup(t *testing.T) {
 }
 
 func TestIdentityFromClaims(t *testing.T) {
-	svc, err := auth.New(config.Config{DataDir: t.TempDir(), OperatorGroups: []string{"ops"}, AuthToken: "x"})
-	_ = svc
+	svc, err := auth.New(config.Config{DataDir: t.TempDir(), GroupMappings: []config.GroupMapping{{External: "ops", Local: "ops"}}, AuthToken: "x"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateGroup(context.Background(), auth.GroupInput{Name: "ops", Roles: []string{"operator"}}); err != nil {
 		t.Fatal(err)
 	}
 	claims := map[string]any{
@@ -233,7 +288,7 @@ func TestIdentityFromClaims(t *testing.T) {
 		"email":              "alice@example.com",
 		"groups":             []any{"ops", "other"},
 	}
-	id := identityFromClaims(svc, claims, "groups", "")
+	id := identityFromClaims(context.Background(), svc, claims, "groups", "")
 	if id == nil {
 		t.Fatal("identityFromClaims returned nil")
 	}
@@ -245,21 +300,21 @@ func TestIdentityFromClaims(t *testing.T) {
 	}
 
 	// Groups as a single string (some providers) and missing sub.
-	id2 := identityFromClaims(svc, map[string]any{"sub": "x", "groups": "ops"}, "groups", "")
+	id2 := identityFromClaims(context.Background(), svc, map[string]any{"sub": "x", "groups": "ops"}, "groups", "")
 	if id2 == nil || len(id2.Groups) != 1 {
 		t.Errorf("string groups claim not handled: %+v", id2)
 	}
-	if identityFromClaims(svc, map[string]any{"groups": []any{"ops"}}, "groups", "") != nil {
+	if identityFromClaims(context.Background(), svc, map[string]any{"groups": []any{"ops"}}, "groups", "") != nil {
 		t.Error("missing sub must yield nil identity")
 	}
 	// Custom groups claim name.
 	custom := map[string]any{"sub": "y", "realm_groups": []any{"ops"}}
-	if id3 := identityFromClaims(svc, custom, "realm_groups", ""); id3 == nil || !id3.HasPermission(auth.PermClustersDeploy) {
+	if id3 := identityFromClaims(context.Background(), svc, custom, "realm_groups", ""); id3 == nil || !id3.HasPermission(auth.PermClustersDeploy) {
 		t.Errorf("custom groups claim not honored: %+v", id3)
 	}
 	// Custom username claim takes priority over preferred_username.
 	withLogin := map[string]any{"sub": "z", "preferred_username": "alice", "login_id": "alice2"}
-	if id4 := identityFromClaims(svc, withLogin, "groups", "login_id"); id4 == nil || id4.Username != "alice2" {
+	if id4 := identityFromClaims(context.Background(), svc, withLogin, "groups", "login_id"); id4 == nil || id4.Username != "alice2" {
 		t.Errorf("custom username claim not honored: %+v", id4)
 	}
 }
@@ -333,12 +388,15 @@ func TestOIDCCallbackSuccessCreatesAuthorizedSession(t *testing.T) {
 		OIDCIssuerURL:    idp.URL,
 		OIDCClientID:     "km-web",
 		OIDCClientSecret: "test-secret",
-		OperatorGroups:   []string{"ops"},
+		GroupMappings:    []config.GroupMapping{{External: "ops", Local: "ops"}},
 	})
 	if err != nil {
 		t.Fatalf("NewServer with signing IdP: %v", err)
 	}
 	defer srv.Close()
+	if _, err := srv.auth.CreateGroup(context.Background(), auth.GroupInput{Name: "ops", Roles: []string{"operator"}}); err != nil {
+		t.Fatal(err)
+	}
 	handler := srv.Handler()
 
 	cookies := []*http.Cookie{

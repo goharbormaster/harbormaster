@@ -23,7 +23,7 @@ const (
 
 func DeployCluster(ctx context.Context, nodes []model.Node, clusterCfg model.ClusterConfig, appsDir string) error {
 	cfg := applyProvisionDefaults(clusterCfg.Provision)
-	slog.Info("starting Kubernetes cluster deployment", "cluster", clusterCfg.ClusterName, "k8s_version", cfg.KubernetesVersion, "podCIDR", cfg.PodCIDR, "cni", cfg.CNI, "cri", cfg.CRI, "ssh", cfg.SSHConfig)
+	slog.Info("starting Kubernetes cluster deployment", "cluster", clusterCfg.ClusterName, "k8s_version", cfg.KubernetesVersion, "podCIDR", cfg.PodCIDR, "cni", cfg.CNI, "cri", cfg.CRI, "csi", cfg.CSI, "ssh", cfg.SSHConfig)
 	cps, workers := splitClusterNodesByRole(nodes)
 	if len(cps) == 0 {
 		return fmt.Errorf("at least one control plane node is required")
@@ -51,7 +51,7 @@ func DeployCluster(ctx context.Context, nodes []model.Node, clusterCfg model.Clu
 
 	// 4. Join secondary control planes & worker nodes
 	if len(cps) > 1 || len(workers) > 0 {
-		if err := joinRemainingNodes(ctx, firstCP, cps[1:], workers, cfg, clusterCfg.WebhookAuth); err != nil {
+		if err := joinRemainingNodes(ctx, firstCP, cps[1:], workers, cfg, clusterCfg.WebhookAuth, appsDir); err != nil {
 			return err
 		}
 	}
@@ -102,7 +102,7 @@ const webhookKubeconfigPath = "/etc/kubernetes/webhook.kubeconfig"
 // buildKubeadmInitCmd renders the kubeadm init command for the
 // primary control plane, including apiserver OIDC flags when the
 // cluster config enables them (claims default like ApplyDefaults).
-func buildKubeadmInitCmd(firstCP model.Node, endpointIP string, cfg model.ClusterProvisionConfig, oidc model.ClusterOIDCConfig) string {
+func buildKubeadmInitCmd(firstCP model.Node, endpointIP string, cfg model.ClusterProvisionConfig, oidc model.ClusterOIDCConfig, appsDir string) string {
 	// shellQuote (single quotes), not %q: Go double-quoting still lets
 	// $(...) and backticks expand in POSIX sh.
 	cmd := fmt.Sprintf(
@@ -111,7 +111,7 @@ func buildKubeadmInitCmd(firstCP model.Node, endpointIP string, cfg model.Cluste
 		shellQuote(cfg.PodCIDR),
 		shellQuote(firstCP.IP),
 	)
-	cmd += criSocketFlag(cfg)
+	cmd += criSocketFlag(cfg, appsDir)
 	if oidc.Enabled {
 		usernameClaim := oidc.UsernameClaim
 		if usernameClaim == "" {
@@ -200,7 +200,7 @@ func bootstrapPrimaryControlPlane(ctx context.Context, firstCP model.Node, endpo
 	}
 
 	slog.Info("initializing primary control plane", "node", firstCP.Name, "endpoint", endpointIP)
-	initCmd := buildKubeadmInitCmd(firstCP, endpointIP, cfg, oidc) + webhookInitFlags(webhook)
+	initCmd := buildKubeadmInitCmd(firstCP, endpointIP, cfg, oidc, appsDir) + webhookInitFlags(webhook)
 	if _, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), initCmd); err != nil {
 		diag, _ := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), "sudo crictl ps -a 2>/dev/null || true; VIP_CID=$(sudo crictl ps -a --name kube-vip -q | head -n1); [ -n \"$VIP_CID\" ] && sudo crictl logs \"$VIP_CID\" 2>&1 | tail -n 25 || true")
 		return fmt.Errorf("kubeadm init failed on %s: %w\nDiagnostics:\n%s", firstCP.Name, err, diag)
@@ -219,7 +219,7 @@ func bootstrapPrimaryControlPlane(ctx context.Context, firstCP model.Node, endpo
 	return nil
 }
 
-func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, workers []model.Node, cfg model.ClusterProvisionConfig, webhook model.ClusterWebhookConfig) error {
+func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, workers []model.Node, cfg model.ClusterProvisionConfig, webhook model.ClusterWebhookConfig, appsDir string) error {
 	baseJoinOut, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), "sudo kubeadm token create --print-join-command")
 	if err != nil {
 		return fmt.Errorf("getting join command: %w", err)
@@ -248,7 +248,7 @@ func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, w
 			}
 
 			slog.Info("joining secondary control plane", "node", cp.Name, "ip", cp.IP)
-			cpJoinCmd := fmt.Sprintf("sudo %s --control-plane --certificate-key %s --apiserver-advertise-address=%s", baseJoinCmd, certKey, cp.IP) + criSocketFlag(cfg)
+			cpJoinCmd := fmt.Sprintf("sudo %s --control-plane --certificate-key %s --apiserver-advertise-address=%s", baseJoinCmd, certKey, cp.IP) + criSocketFlag(cfg, appsDir)
 			if _, err := execSSH.Run(ctx, cp.IP, sshForNode(cfg, cp), cpJoinCmd); err != nil {
 				return fmt.Errorf("joining control plane %s: %w", cp.Name, err)
 			}
@@ -265,7 +265,7 @@ func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, w
 					return err
 				}
 				slog.Info("joining worker node", "node", worker.Name, "ip", worker.IP)
-				if _, err := execSSH.Run(ctx, worker.IP, sshForNode(cfg, worker), "sudo "+baseJoinCmd+criSocketFlag(cfg)); err != nil {
+				if _, err := execSSH.Run(ctx, worker.IP, sshForNode(cfg, worker), "sudo "+baseJoinCmd+criSocketFlag(cfg, appsDir)); err != nil {
 					return fmt.Errorf("joining worker %s: %w", worker.Name, err)
 				}
 				return nil

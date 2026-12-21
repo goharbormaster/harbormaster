@@ -49,28 +49,7 @@ func (s *SQLTokenStore) isMySQL() bool {
 }
 
 func (s *SQLTokenStore) migrate(ctx context.Context) error {
-	ddl := `
-	CREATE TABLE IF NOT EXISTS api_tokens (
-		id TEXT PRIMARY KEY,
-		token_hash TEXT NOT NULL UNIQUE,
-		payload JSONB NOT NULL,
-		created_at TIMESTAMPTZ NOT NULL
-	);`
-
-	if s.isMySQL() {
-		ddl = `
-		CREATE TABLE IF NOT EXISTS api_tokens (
-			id VARCHAR(255) PRIMARY KEY,
-			token_hash VARCHAR(64) NOT NULL UNIQUE,
-			payload LONGTEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL
-		);`
-	}
-
-	if _, err := s.db.ExecContext(ctx, ddl); err != nil {
-		return fmt.Errorf("migrate %s api_tokens schema: %w", s.driver, err)
-	}
-	return nil
+	return runMigrations(ctx, s.db, s.driver)
 }
 
 func (s *SQLTokenStore) placeholder(n int) string {

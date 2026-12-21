@@ -92,9 +92,9 @@ Environment Variables:
   HARBORMASTER_OIDC_ISSUER_URL   External OIDC issuer, e.g. Keycloak realm URL
   HARBORMASTER_OIDC_CLIENT_ID    OIDC client ID
   HARBORMASTER_OIDC_CLIENT_SECRET  OIDC client secret (env only)
-  HARBORMASTER_ADMIN_GROUPS      Comma-separated IdP groups mapped to admin role
-  HARBORMASTER_OPERATOR_GROUPS   Comma-separated IdP groups mapped to operator role
-  HARBORMASTER_VIEWER_GROUPS     Comma-separated IdP groups mapped to viewer role
+  HARBORMASTER_GROUP_MAPPINGS_JSON  JSON list mapping IdP groups to local groups, e.g. [{"external":"kc-admins","local":"admin"}]
+  HARBORMASTER_DEFAULT_GROUP     Group for OIDC/LDAP users whose groups map to nothing (default: user)
+  HARBORMASTER_TOKEN_GROUP       Group granted to the static bearer token (default: admin)
   HARBORMASTER_SSH_INSECURE_HOSTKEY  Skip SSH host-key verification (lab only)
 
 Run 'harbormaster <command> -h' for command-specific flags.

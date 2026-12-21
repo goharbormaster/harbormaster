@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -94,7 +95,11 @@ export function LoginPage() {
               {t("common.sign.in")}
             </Button>
             {providers?.oidcEnabled ? (
-              <a href="/auth/login" className={buttonVariants({ variant: "outline", className: "w-full" })}>
+              <a
+                href="/auth/login"
+                className={buttonVariants({ variant: "outline", className: "w-full gap-2" })}
+              >
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
                 {t("common.sign.in.with.sso")}
               </a>
             ) : null}

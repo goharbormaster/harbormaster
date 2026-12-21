@@ -115,3 +115,14 @@ type JobStore interface {
 	Prune(ctx context.Context, before time.Time) (int, error)
 	Close() error
 }
+
+// BlueprintStore persists saved cluster blueprints (see
+// model.ClusterBlueprint) in the same backend as clusters
+// (blueprints.json / blueprints table).
+type BlueprintStore interface {
+	List(ctx context.Context) ([]model.ClusterBlueprint, error)
+	GetByID(ctx context.Context, id string) (model.ClusterBlueprint, error)
+	Upsert(ctx context.Context, bp model.ClusterBlueprint) error
+	Delete(ctx context.Context, id string) error
+	Close() error
+}

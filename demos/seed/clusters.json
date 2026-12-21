@@ -1,0 +1,307 @@
+{
+  "a1b2c3d4e5f60718293a4b5c6d7e8f90": {
+    "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+    "name": "harbor-prod",
+    "domain": "prod.example.com",
+    "platform": "vmware-workstation",
+    "status": "ready",
+    "createdAt": "2026-12-10T09:00:00Z",
+    "config": {
+      "clusterName": "harbor-prod",
+      "clusterDomain": "prod.example.com",
+      "controlPlane": {
+        "role": "control-plane",
+        "count": 3,
+        "vmConfig": {
+          "cpu": 4,
+          "ram": 8192,
+          "template": "",
+          "force": false
+        }
+      },
+      "worker": {
+        "role": "worker",
+        "count": 3,
+        "vmConfig": {
+          "cpu": 8,
+          "ram": 16384,
+          "template": "",
+          "force": false
+        }
+      },
+      "lb": {
+        "role": "lb",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 1,
+          "ram": 1024,
+          "template": "",
+          "force": false
+        }
+      },
+      "provision": {
+        "ControlVIP": "10.0.0.50",
+        "PodCIDR": "192.168.0.0/16",
+        "KubernetesVersion": "v1.35",
+        "CNI": "calico",
+        "CRI": "containerd",
+        "CSI": "longhorn"
+      }
+    },
+    "pluginConn": {},
+    "kubeconfig": "/data/kubeconfigs/k3s-demo.yaml",
+    "nodes": [
+      {
+        "name": "harbor-prod-cp-01",
+        "ip": "10.0.0.11",
+        "role": "control-plane",
+        "origin": "vm"
+      },
+      {
+        "name": "harbor-prod-worker-01",
+        "ip": "10.0.0.12",
+        "role": "worker",
+        "origin": "vm"
+      },
+      {
+        "name": "harbor-prod-worker-02",
+        "ip": "10.0.0.13",
+        "role": "worker",
+        "origin": "vm"
+      }
+    ]
+  },
+  "b2c3d4e5f60718293a4b5c6d7e8f90a1": {
+    "id": "b2c3d4e5f60718293a4b5c6d7e8f90a1",
+    "name": "harbor-stage",
+    "domain": "stage.example.com",
+    "platform": "proxmox",
+    "status": "ready",
+    "createdAt": "2026-12-11T14:30:00Z",
+    "config": {
+      "clusterName": "harbor-stage",
+      "clusterDomain": "stage.example.com",
+      "controlPlane": {
+        "role": "control-plane",
+        "count": 3,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 4096,
+          "template": "",
+          "force": false
+        }
+      },
+      "worker": {
+        "role": "worker",
+        "count": 2,
+        "vmConfig": {
+          "cpu": 4,
+          "ram": 8192,
+          "template": "",
+          "force": false
+        }
+      },
+      "lb": {
+        "role": "lb",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 1,
+          "ram": 1024,
+          "template": "",
+          "force": false
+        }
+      },
+      "provision": {
+        "ControlVIP": "10.1.0.50",
+        "PodCIDR": "10.244.0.0/16",
+        "KubernetesVersion": "v1.35",
+        "CNI": "cilium",
+        "CRI": "containerd"
+      }
+    },
+    "pluginConn": {},
+    "kubeconfig": "/data/kubeconfigs/k3s-demo.yaml",
+    "nodes": [
+      {
+        "name": "harbor-stage-cp-01",
+        "ip": "10.1.0.11",
+        "role": "control-plane",
+        "origin": "vm"
+      },
+      {
+        "name": "harbor-stage-worker-01",
+        "ip": "10.1.0.12",
+        "role": "worker",
+        "origin": "vm"
+      }
+    ]
+  },
+  "c3d4e5f60718293a4b5c6d7e8f90a1b2": {
+    "id": "c3d4e5f60718293a4b5c6d7e8f90a1b2",
+    "name": "harbor-lab",
+    "domain": "lab.example.com",
+    "platform": "libvirt",
+    "status": "failed",
+    "createdAt": "2026-12-12T08:15:00Z",
+    "config": {
+      "clusterName": "harbor-lab",
+      "clusterDomain": "lab.example.com",
+      "controlPlane": {
+        "role": "control-plane",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 4096,
+          "template": "",
+          "force": false
+        }
+      },
+      "worker": {
+        "role": "worker",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 4096,
+          "template": "",
+          "force": false
+        }
+      },
+      "lb": {
+        "role": "lb",
+        "count": 0,
+        "vmConfig": {
+          "cpu": 1,
+          "ram": 512,
+          "template": "",
+          "force": false
+        }
+      },
+      "provision": {
+        "PodCIDR": "10.244.0.0/16",
+        "KubernetesVersion": "v1.35",
+        "CNI": "flannel",
+        "CRI": "crio"
+      }
+    },
+    "pluginConn": {}
+  },
+  "d4e5f60718293a4b5c6d7e8f90a1b2c3": {
+    "id": "d4e5f60718293a4b5c6d7e8f90a1b2c3",
+    "name": "harbor-edge",
+    "domain": "edge.example.com",
+    "platform": "hetzner",
+    "status": "cleaned",
+    "createdAt": "2026-12-13T19:45:00Z",
+    "config": {
+      "clusterName": "harbor-edge",
+      "clusterDomain": "edge.example.com",
+      "controlPlane": {
+        "role": "control-plane",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 2048,
+          "template": "",
+          "force": false
+        }
+      },
+      "worker": {
+        "role": "worker",
+        "count": 0,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 2048,
+          "template": "",
+          "force": false
+        }
+      },
+      "lb": {
+        "role": "lb",
+        "count": 0,
+        "vmConfig": {
+          "cpu": 1,
+          "ram": 512,
+          "template": "",
+          "force": false
+        }
+      },
+      "provision": {
+        "PodCIDR": "10.244.0.0/16",
+        "KubernetesVersion": "v1.35",
+        "CNI": "flannel",
+        "CRI": "containerd"
+      }
+    },
+    "pluginConn": {}
+  },
+  "e5f60718293a4b5c6d7e8f90a1b2c3d4": {
+    "id": "e5f60718293a4b5c6d7e8f90a1b2c3d4",
+    "name": "harbor-k3s",
+    "domain": "demo.local",
+    "platform": "existing",
+    "status": "ready",
+    "createdAt": "2026-12-20T00:00:00Z",
+    "kubeconfig": "/data/kubeconfigs/k3s-demo.yaml",
+    "config": {
+      "clusterName": "harbor-k3s",
+      "clusterDomain": "demo.local",
+      "controlPlane": {
+        "role": "control-plane",
+        "count": 1,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 4096,
+          "template": "",
+          "force": false
+        }
+      },
+      "worker": {
+        "role": "worker",
+        "count": 0,
+        "vmConfig": {
+          "cpu": 2,
+          "ram": 2048,
+          "template": "",
+          "force": false
+        }
+      },
+      "lb": {
+        "role": "lb",
+        "count": 0,
+        "vmConfig": {
+          "cpu": 1,
+          "ram": 512,
+          "template": "",
+          "force": false
+        }
+      },
+      "provision": {
+        "PodCIDR": "10.244.0.0/16",
+        "KubernetesVersion": "v1.35",
+        "CNI": "flannel",
+        "CRI": "containerd"
+      }
+    },
+    "pluginConn": {},
+    "nodes": [
+      {
+        "name": "harbor-k3s-node-01",
+        "ip": "10.2.0.11",
+        "role": "worker",
+        "origin": "vm"
+      },
+      {
+        "name": "harbor-k3s-node-02",
+        "ip": "10.2.0.12",
+        "role": "worker",
+        "origin": "vm"
+      },
+      {
+        "name": "harbor-k3s-node-03",
+        "ip": "10.2.0.13",
+        "role": "worker",
+        "origin": "vm"
+      }
+    ]
+  }
+}
