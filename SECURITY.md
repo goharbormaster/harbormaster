@@ -7,7 +7,7 @@ receive backported fixes.
 
 | Version | Supported |
 |---|---|
-| 1.0.x (latest release) | Yes |
+| 1.x.x (latest release) | Yes |
 | Pre-1.0.0 builds | No |
 
 ## Reporting a vulnerability

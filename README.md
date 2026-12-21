@@ -43,7 +43,7 @@ core.
 **Status:** v1.1.0 is in release-candidate (pre-release) as of
 2026-12-19 on the 1.x “Maiden Voyage” line (v1.0.0 shipped 2026-12-16,
 v1.0.1 on 2026-12-17); the final 1.1.0 release is planned for
-2026-12-22 - see [RELEASES.md](RELEASES.md) and the
+2026-12-21 - see [RELEASES.md](RELEASES.md) and the
 [changelog](CHANGELOG.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.
