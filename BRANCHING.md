@@ -26,7 +26,7 @@ branches, and when the release is done the branch is merged into
   release cycle starts. Features and fixes for the release land
   on it through topic branches; the version locations and
   `changelogs/<version>.md` are finalized on it. Release
-  candidates (`vX.Y.Z-rc.N`) are tagged **on the release branch
+  candidates (`vX.Y.Z-rcN`) are tagged **on the release branch
   itself** - it is merged into `main` only at the final release. When
   the release work is done, the branch is merged into `main` (PR) and
   `vX.Y.Z` is tagged there. The branch then stays available for
@@ -100,10 +100,10 @@ gitGraph
     branch fix/example
     commit id: "fix"
     checkout release/1.1.0
-    merge fix/example id: "PR squash"
+    merge fix/example id: "PR squash #201"
     commit id: "next" tag: "v1.1.0"
     checkout main
-    merge release/1.1.0 id: "PR squash"
+    merge release/1.1.0 id: "PR squash #202"
 ```
 
 ## Rulesets and direct pushes
