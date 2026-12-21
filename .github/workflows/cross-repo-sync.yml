@@ -207,7 +207,7 @@ jobs:
           repositories: ${{ matrix.repo }}
       - name: Checkout harbormaster (templates)
         if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goharbormaster/harbormaster
           token: ${{ github.token }}
@@ -215,7 +215,7 @@ jobs:
           fetch-depth: 1
       - name: Checkout target repository
         if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: goharbormaster/${{ matrix.repo }}
           token: ${{ steps.app.outputs.token }}

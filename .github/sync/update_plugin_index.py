@@ -35,6 +35,56 @@ def latest_release(full_repo: str, token: str):
         raise
 
 
+def requested_repos() -> list[str]:
+    """Repositories the workflow asks to track (one per line)."""
+    raw = os.environ.get("REPOSITORIES", "")
+    return [line.strip() for line in raw.splitlines() if line.strip()]
+
+
+def add_entries(text: str, repos: list[str], token: str):
+    """Adds index entries for tracked repositories that are not listed yet.
+
+    Entries are inserted after the last entry of the same kind and the
+    trailing commas are normalized so the file stays valid JSON.
+    """
+    lines = text.splitlines(keepends=True)
+    added: list[str] = []
+    for full in repos:
+        if f'"repo": "{full}"' in "".join(lines):
+            continue
+        repo_name = full.split("/", 1)[1]
+        kind = "drydock" if repo_name.startswith("drydock-") else "barrelman"
+        short = repo_name[len(kind) + 1:] if repo_name.startswith(kind + "-") else repo_name
+        tag = latest_release(full, token)
+        latest = json.dumps(tag) if tag else "null"
+        entry = f'    {{ "name": "{short}", "kind": "{kind}", "repo": "{full}", "latest": {latest} }},\n'
+        idx = None
+        for i, line in enumerate(lines):
+            if f'"kind": "{kind}"' in line:
+                idx = i
+        if idx is None:
+            for i, line in enumerate(lines):
+                if line.strip().startswith("]"):
+                    idx = i - 1
+                    break
+        if idx is None:
+            print(f"error: cannot place {full} in the index", file=sys.stderr)
+            return "", added
+        lines.insert(idx + 1, entry)
+        added.append(f"{full} ({latest})")
+    # Normalize trailing commas: every entry but the last carries one.
+    entry_idx = [i for i, line in enumerate(lines) if '"repo":' in line]
+    if entry_idx:
+        last = entry_idx[-1]
+        for i in entry_idx:
+            stripped = lines[i].rstrip()
+            if i == last:
+                if stripped.endswith(","):
+                    lines[i] = stripped[:-1] + "\n"
+            elif not stripped.endswith(","):
+                lines[i] = stripped + ",\n"
+    return "".join(lines), added
+
 def main() -> int:
     site_dir = Path(os.environ["SITE_DIR"])
     token = os.environ["PLUGINS_TOKEN"]
@@ -64,12 +114,18 @@ def main() -> int:
             print(f"error: could not find latest field for {full}", file=sys.stderr)
             return 1
 
+    text, added = add_entries(text, requested_repos(), token)
+
     index_path.write_text(text, encoding="utf-8")
     if changes:
         print("index updates:")
         for c in changes:
             print(f"  {c}")
-    else:
+    if added:
+        print("index additions:")
+        for a in added:
+            print(f"  {a}")
+    if not changes and not added:
         print("index already up to date")
     return 0
 

@@ -12,6 +12,9 @@ env:
 on:
   push:
     tags: ["v*"]
+  # Manual re-run against a tag ref (tag push events have not fired
+  # reliably): gh workflow run docker.yml --ref <tag>
+  workflow_dispatch:
 
 # One publish per tag ref at a time; tag builds are never cancelled.
 concurrency:
@@ -34,21 +37,21 @@ jobs:
           # (git <2.47: init.defaultHash, >=2.47: init.defaultObjectFormat).
           git config --global init.defaultObjectFormat sha256
           git config --global init.defaultHash sha256
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
       - name: Log in to GHCR
         if: startsWith(github.ref, 'refs/tags/')
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/goharbormaster/harbormaster
           flavor: |
@@ -57,7 +60,7 @@ jobs:
             type=sha,prefix=,format=short
             type=semver,pattern={{version}}
       - name: Build (publish only on release tags)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/docker/Dockerfile
