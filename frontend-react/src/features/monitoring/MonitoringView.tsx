@@ -254,16 +254,6 @@ export function MonitoringView() {
     return { nodes, cpu, memMB };
   }, [scopedClusters]);
 
-  const scopedDomainLabel = useMemo(
-    () =>
-      [
-        ...new Set(scopedClusters.map((c) => c.domain).filter(Boolean)),
-      ]
-        .slice(0, 3)
-        .join(", ") || undefined,
-    [scopedClusters],
-  );
-
   // Capacity trend history (whole/domain scopes), keyed by scope selection.
   const scopeKey = `${scope}|${domain}|${clusterId}`;
   const [capacityHistory, setCapacityHistory] = useState<{ cpu: number; mem: number }[]>([]);
@@ -426,7 +416,6 @@ export function MonitoringView() {
               delay={0}
               label={t("monitoring.kpi.clusters")}
               value={scopedClusters.length}
-              sub={scopedDomainLabel}
             />
             <KpiCard
               icon={Network}

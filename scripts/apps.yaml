@@ -1844,7 +1844,19 @@ apps:
     iconURL: https://raw.githubusercontent.com/kubernetes-sigs/external-dns/master/docs/img/external-dns.png
     iconColor: "#2E7D32"
     values: |
-      provider: rfc2136
+      # HarborMaster DNS: ExternalDNS talks to HarborMaster's webhook
+      # provider API. The chart adds a webhook sidecar container when
+      # provider.name is "webhook", so the name stays rfc2136 and the
+      # real provider is set below (the last --provider wins). Replace
+      # the host and the token (HarborMaster --external-dns-token).
+      provider:
+        name: rfc2136
+      extraArgs:
+        - --provider=webhook
+        - --webhook-provider-url=http://harbormaster.example.com:8080/api/webhook/externaldns/CHANGE-ME
+      policy: upsert-only
+      registry: txt
+      txtOwnerId: harbormaster
       sources:
         - ingress
         - service
@@ -1855,7 +1867,9 @@ apps:
 
       ## Good to know
 
-      - HarborMaster's default values use the **`rfc2136` (BIND) provider** for on-prem DNS with `ingress` + `service` sources. Before first use, configure the provider section in the install values (DNS server, zone, TSIG key) — or switch `provider` to your cloud DNS (AWS, Cloudflare, Google, Azure…) and supply its credentials (secret via External Secrets is a good fit).
+      - HarborMaster's default values point ExternalDNS at **HarborMaster's own DNS** through its ExternalDNS webhook provider: enable the token (`harbormaster serve --external-dns-token <token>` or `HARBORMASTER_EXTERNAL_DNS_TOKEN`) and replace the host and `CHANGE-ME` token in `--webhook-provider-url`. Records land in the DNS zone that owns each hostname and are served by `--dns-addr` (the Networks page shows the zones).
+      - The chart deploys a webhook sidecar whenever `provider.name` is `webhook`; the values work around that by keeping the name `rfc2136` and passing `--provider=webhook` in `extraArgs` (the last `--provider` wins).
+      - Using another DNS provider instead: drop the `extraArgs` override, set `provider.name` to your provider, and supply its credentials (secret via External Secrets is a good fit).
       - Annotate Ingresses with `external-dns.alpha.kubernetes.io/hostname` when the host should differ from the Ingress rule host.
 
       ## Package Details

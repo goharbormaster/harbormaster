@@ -1,0 +1,475 @@
+package handlers
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/k8s"
+	"github.com/goharbormaster/harbormaster/internal/model"
+	"golang.org/x/sync/singleflight"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/tools/portforward"
+	"k8s.io/client-go/transport/spdy"
+)
+
+// App ingress relay: an optional HTTP listener that accepts requests for
+// hostnames in the managed DNS zones and forwards them to the owning
+// cluster's ingress controller - through a Kubernetes API port-forward,
+// so it works even when node IPs are unreachable (kind, NAT, home labs).
+
+// ingressForward is one cached port-forward to a cluster's ingress pod.
+type ingressForward struct {
+	local  string
+	scheme string // http | https (upstream)
+	stop   chan struct{}
+	done   chan struct{} // closed when the tunnel ends
+}
+
+type ingressRuntime struct {
+	mu       sync.Mutex
+	srv      *http.Server
+	ln       net.Listener
+	addr     string
+	forwards map[string]*ingressForward // cluster ID -> forward
+	sf       singleflight.Group
+}
+
+// StartIngressRelay starts the relay on addr ("" = off, already running
+// = no-op). TLS is used when a certificate pair is given or the port is
+// 443; without a pair a self-signed certificate is generated.
+func (s *Server) StartIngressRelay(addr, certFile, keyFile string) error {
+	addr = strings.TrimSpace(addr)
+	certFile, keyFile = strings.TrimSpace(certFile), strings.TrimSpace(keyFile)
+	rt := &s.ingressRuntime
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if addr == "" || rt.srv != nil {
+		return nil
+	}
+	useTLS := certFile != "" || keyFile != "" || portOf(addr) == "443"
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("ingress relay listen on %s: %w", addr, err)
+	}
+	if useTLS && (certFile == "" || keyFile == "") {
+		certFile, keyFile, err = s.ingressSelfSignedCert()
+		if err != nil {
+			_ = ln.Close()
+			return err
+		}
+	}
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(s.serveIngress),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	rt.srv, rt.ln, rt.addr = srv, ln, ln.Addr().String()
+	go func() {
+		if useTLS {
+			_ = srv.ServeTLS(ln, certFile, keyFile)
+		} else {
+			_ = srv.Serve(ln)
+		}
+	}()
+	return nil
+}
+
+// portOf returns the port of a listen address ("" when it has none).
+func portOf(addr string) string {
+	if _, port, err := net.SplitHostPort(addr); err == nil {
+		return port
+	}
+	return ""
+}
+
+// ingressSelfSignedCert returns the relay's self-signed certificate,
+// generating and persisting it (data-dir/ingress) on first use. SANs cover
+// the current zones and their wildcards.
+func (s *Server) ingressSelfSignedCert() (string, string, error) {
+	dir := filepath.Join(s.cfg.DataDir, "ingress")
+	certFile := filepath.Join(dir, "tls.crt")
+	keyFile := filepath.Join(dir, "tls.key")
+	if _, err := os.Stat(certFile); err == nil {
+		if _, err := os.Stat(keyFile); err == nil {
+			return certFile, keyFile, nil
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return "", "", fmt.Errorf("generate relay key: %w", err)
+	}
+	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	if err != nil {
+		return "", "", fmt.Errorf("generate relay serial: %w", err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          serial,
+		Subject:               pkix.Name{CommonName: "HarborMaster ingress relay"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().AddDate(5, 0, 0),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+	if s.dnsZones != nil {
+		if zones, err := s.dnsZones.List(context.Background()); err == nil {
+			for _, z := range zones {
+				d := model.NormalizeDNSDomain(z.Domain)
+				if d != "" {
+					tmpl.DNSNames = append(tmpl.DNSNames, d, "*."+d)
+				}
+			}
+		}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return "", "", fmt.Errorf("generate relay certificate: %w", err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return "", "", fmt.Errorf("encode relay key: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", "", fmt.Errorf("create relay cert dir: %w", err)
+	}
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		return "", "", err
+	}
+	return certFile, keyFile, nil
+}
+
+// StopIngressRelay stops the relay and every cached port-forward.
+func (s *Server) StopIngressRelay() {
+	rt := &s.ingressRuntime
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	s.stopIngressLocked()
+}
+
+func (s *Server) stopIngressLocked() {
+	rt := &s.ingressRuntime
+	if rt.srv != nil {
+		_ = rt.srv.Close()
+	}
+	for _, fw := range rt.forwards {
+		close(fw.stop)
+	}
+	rt.srv, rt.ln, rt.addr, rt.forwards = nil, nil, "", nil
+}
+
+// IngressStatus reports the relay's bound address and whether it runs.
+func (s *Server) IngressStatus() (string, bool) {
+	rt := &s.ingressRuntime
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	return rt.addr, rt.srv != nil
+}
+
+// serveIngress is the relay's HTTP handler.
+func (s *Server) serveIngress(w http.ResponseWriter, r *http.Request) {
+	host := strings.ToLower(strings.TrimSuffix(r.Host, "."))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	local, scheme, err := s.ingressBackend(r.Context(), host)
+	if err != nil {
+		http.Error(w, "no ingress route for "+host+": "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	proxy := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: scheme, Host: local})
+	if scheme == "https" {
+		// The ingress serves a self-signed cert on its internal port.
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		proxy.Transport = transport
+	}
+	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		http.Error(w, "ingress upstream error: "+err.Error(), http.StatusBadGateway)
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+// ingressBackend resolves a request host to a local port-forward address:
+// the owning zone, then the cluster (record attribution, else the single
+// cluster of the zone), then a cached port-forward to its ingress pod.
+func (s *Server) ingressBackend(ctx context.Context, host string) (string, string, error) {
+	if s.dnsZones == nil {
+		return "", "", fmt.Errorf("DNS zones unavailable")
+	}
+	zones, err := s.dnsZones.List(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("list DNS zones: %w", err)
+	}
+	zone := ""
+	for _, z := range zones {
+		d := model.NormalizeDNSDomain(z.Domain)
+		if d == "" {
+			continue
+		}
+		if host == d || strings.HasSuffix(host, "."+d) {
+			if len(d) > len(zone) {
+				zone = d
+			}
+		}
+	}
+	if zone == "" {
+		return "", "", fmt.Errorf("host is not in a managed DNS zone")
+	}
+	clusters, err := s.store.List(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("list clusters: %w", err)
+	}
+	rel := "@"
+	if host != zone {
+		rel = strings.TrimSuffix(host, "."+zone)
+	}
+	owner := ""
+	if s.dnsRecords != nil {
+		if records, err := s.dnsRecords.List(ctx); err == nil {
+			for _, rec := range records {
+				if model.NormalizeDNSDomain(rec.Domain) != zone || !strings.EqualFold(rec.Name, rel) {
+					continue
+				}
+				if name, ok := strings.CutPrefix(rec.ClusterID, "app:"); ok {
+					owner = name
+					break
+				}
+			}
+		}
+	}
+	var candidates []model.ClusterRecord
+	for _, rec := range clusters {
+		if strings.TrimSpace(rec.Kubeconfig) == "" {
+			continue
+		}
+		if owner != "" {
+			if rec.Name == owner {
+				candidates = []model.ClusterRecord{rec}
+				break
+			}
+			continue
+		}
+		if model.NormalizeDNSDomain(rec.Config.ClusterDomain) == zone {
+			candidates = append(candidates, rec)
+		}
+	}
+	if len(candidates) == 0 {
+		return "", "", fmt.Errorf("no reachable cluster owns zone %s", zone)
+	}
+	if len(candidates) > 1 {
+		return "", "", fmt.Errorf("%d clusters own zone %s; sync the app host to attribute it", len(candidates), zone)
+	}
+	return s.ingressForwardFor(ctx, candidates[0])
+}
+
+// ingressForwardFor returns (starting when needed) the cached port-forward
+// for a cluster's ingress controller.
+func (s *Server) ingressForwardFor(ctx context.Context, rec model.ClusterRecord) (string, string, error) {
+	rt := &s.ingressRuntime
+	rt.mu.Lock()
+	if fw := rt.forwards[rec.ID]; fw != nil {
+		local, scheme := fw.local, fw.scheme
+		rt.mu.Unlock()
+		return local, scheme, nil
+	}
+	rt.mu.Unlock()
+
+	v, err, _ := rt.sf.Do(rec.ID, func() (any, error) {
+		local, scheme, stop, done, err := startIngressForward(ctx, rec)
+		if err != nil {
+			return nil, err
+		}
+		rt.mu.Lock()
+		if rt.forwards == nil {
+			rt.forwards = map[string]*ingressForward{}
+		}
+		if old := rt.forwards[rec.ID]; old != nil {
+			close(old.stop)
+		}
+		rt.forwards[rec.ID] = &ingressForward{local: local, scheme: scheme, stop: stop, done: done}
+		rt.mu.Unlock()
+		// Self-heal: a tunnel that ends on its own (cluster restart,
+		// network drop) is evicted so the next request re-establishes it.
+		go func() {
+			<-done
+			rt.mu.Lock()
+			if cur := rt.forwards[rec.ID]; cur != nil && cur.done == done {
+				delete(rt.forwards, rec.ID)
+			}
+			rt.mu.Unlock()
+		}()
+		return [2]string{local, scheme}, nil
+	})
+	if err != nil {
+		return "", "", err
+	}
+	both := v.([2]string)
+	return both[0], both[1], nil
+}
+
+// startIngressForward opens a Kubernetes API port-forward to the ingress
+// controller pod and returns the local address, upstream scheme, stop
+// channel and a channel closed when the tunnel ends.
+func startIngressForward(ctx context.Context, rec model.ClusterRecord) (string, string, chan struct{}, chan struct{}, error) {
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, 30*time.Second)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	if client.RestConfig == nil {
+		return "", "", nil, nil, fmt.Errorf("cluster %s has no REST config", rec.Name)
+	}
+	svc, err := ingressControllerService(ctx, client)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	pod, remotePort, scheme, err := ingressControllerPod(ctx, client, svc)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+
+	path := fmt.Sprintf("%s/api/v1/namespaces/%s/pods/%s/portforward",
+		strings.TrimRight(client.RestConfig.Host, "/"), pod.Namespace, pod.Name)
+	reqURL, err := url.Parse(path)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	transport, upgrader, err := spdy.RoundTripperFor(client.RestConfig)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, reqURL)
+	stop := make(chan struct{})
+	ready := make(chan struct{})
+	done := make(chan struct{})
+	fw, err := portforward.NewOnAddresses(dialer, []string{"127.0.0.1"},
+		[]string{fmt.Sprintf("0:%d", remotePort)}, stop, ready, io.Discard, io.Discard)
+	if err != nil {
+		return "", "", nil, nil, err
+	}
+	go func() {
+		defer close(done)
+		_ = fw.ForwardPorts()
+	}()
+	select {
+	case <-ready:
+	case <-time.After(15 * time.Second):
+		close(stop)
+		return "", "", nil, nil, fmt.Errorf("port-forward to %s/%s timed out", pod.Namespace, pod.Name)
+	case <-ctx.Done():
+		close(stop)
+		return "", "", nil, nil, ctx.Err()
+	}
+	ports, err := fw.GetPorts()
+	if err != nil || len(ports) == 0 {
+		close(stop)
+		return "", "", nil, nil, fmt.Errorf("port-forward reported no local port")
+	}
+	return fmt.Sprintf("127.0.0.1:%d", ports[0].Local), scheme, stop, done, nil
+}
+
+// ingressControllerService finds the ingress controller's Service
+// (ingress/nginx/traefik-named services win, then kube-system ones).
+func ingressControllerService(ctx context.Context, client *k8s.Client) (*corev1.Service, error) {
+	svcs, err := client.ClusterClient.CoreV1().Services("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list services: %w", err)
+	}
+	var best *corev1.Service
+	bestScore := -1
+	for i := range svcs.Items {
+		svc := &svcs.Items[i]
+		name := strings.ToLower(svc.Name)
+		score := 0
+		switch {
+		case strings.Contains(name, "ingress") || strings.Contains(name, "nginx") || strings.Contains(name, "traefik"):
+			score = 2
+		case svc.Namespace == "kube-system":
+			score = 1
+		case svc.Spec.Type == corev1.ServiceTypeLoadBalancer:
+			score = 0
+		default:
+			continue
+		}
+		if len(svc.Spec.Ports) == 0 || len(svc.Spec.Selector) == 0 {
+			continue
+		}
+		if score > bestScore {
+			best, bestScore = svc, score
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("no ingress controller service found")
+	}
+	return best, nil
+}
+
+// ingressControllerPod resolves the Service selector to a running pod and
+// the pod's ingress port (HTTPS preferred when the Service exposes it).
+func ingressControllerPod(ctx context.Context, client *k8s.Client, svc *corev1.Service) (*corev1.Pod, int32, string, error) {
+	selector := metav1.FormatLabelSelector(&metav1.LabelSelector{MatchLabels: svc.Spec.Selector})
+	pods, err := client.ClusterClient.CoreV1().Pods(svc.Namespace).List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, 0, "", fmt.Errorf("list ingress pods: %w", err)
+	}
+	var pod *corev1.Pod
+	for i := range pods.Items {
+		if pods.Items[i].Status.Phase == corev1.PodRunning {
+			pod = &pods.Items[i]
+			break
+		}
+	}
+	if pod == nil {
+		return nil, 0, "", fmt.Errorf("no running ingress controller pod in %s", svc.Namespace)
+	}
+
+	// Prefer HTTPS so apps that force TLS still work through the relay;
+	// fall back to HTTP, then the first port.
+	port := svc.Spec.Ports[0]
+	scheme := "http"
+	for _, p := range svc.Spec.Ports {
+		if p.Port == 443 || strings.EqualFold(p.Name, "https") {
+			port, scheme = p, "https"
+			break
+		}
+		if p.Port == 80 || strings.EqualFold(p.Name, "http") {
+			port, scheme = p, "http"
+		}
+	}
+	target := port.TargetPort
+	if target.Type == intstr.Int && target.IntVal == 0 {
+		target = intstr.FromInt32(port.Port)
+	}
+	if target.Type == intstr.Int {
+		return pod, target.IntVal, scheme, nil
+	}
+	for _, c := range pod.Spec.Containers {
+		for _, cp := range c.Ports {
+			if cp.Name == target.StrVal {
+				return pod, cp.ContainerPort, scheme, nil
+			}
+		}
+	}
+	return nil, 0, "", fmt.Errorf("ingress pod has no container port named %q", target.StrVal)
+}

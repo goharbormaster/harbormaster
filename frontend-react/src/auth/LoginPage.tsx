@@ -14,23 +14,12 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "./AuthProvider";
+import { errText } from "@/lib/errors";
 
 interface ProvidersResponse {
   oidcEnabled?: boolean;
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
 }
 
 export function LoginPage() {
@@ -52,7 +41,7 @@ export function LoginPage() {
     try {
       await login(identifier, password);
     } catch (err) {
-      toast.error(errorMessage(err, t("common.sign.in")));
+      toast.error(errText(err, t("common.sign.in")));
     } finally {
       setSubmitting(false);
     }

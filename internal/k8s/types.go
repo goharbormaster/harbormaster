@@ -7,11 +7,15 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/model"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 type Client struct {
 	ClusterClient *kubernetes.Clientset
 	DynamicClient dynamic.Interface
+	// RestConfig is the underlying API-server config (used for
+	// subresource operations such as port-forward).
+	RestConfig    *rest.Config
 	ClusterRecord model.ClusterRecord
 	Context       context.Context
 }

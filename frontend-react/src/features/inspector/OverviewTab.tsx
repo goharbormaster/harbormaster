@@ -113,7 +113,13 @@ function Tile({ label, children }: { label: string; children: React.ReactNode })
  * readyz/version/kinds tiles, namespace + CRD pills, CPU/memory
  * metric cards with sparkline history (last 30 inspect samples).
  */
-export function OverviewTab({ data }: { data: InspectData | undefined }) {
+export function OverviewTab({
+  data,
+  onOpenNamespace,
+}: {
+  data: InspectData | undefined;
+  onOpenNamespace?: (namespace: string) => void;
+}) {
   const { t } = useT();
   const historyRef = useRef<MetricPoint[]>([]);
   const [, setTick] = useState(0);
@@ -170,9 +176,15 @@ export function OverviewTab({ data }: { data: InspectData | undefined }) {
           <div className="text-sm text-muted-foreground">{t("inspector.namespaces")}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {(data?.namespaces || []).map((ns) => (
-              <span key={ns} className="rounded-full bg-muted px-2 py-0.5 text-xs">
+              <button
+                key={ns}
+                type="button"
+                className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
+                title={ns}
+                onClick={() => onOpenNamespace?.(ns)}
+              >
                 {ns}
-              </span>
+              </button>
             ))}
           </div>
         </div>

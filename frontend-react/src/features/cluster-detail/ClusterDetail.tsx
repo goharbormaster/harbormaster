@@ -167,12 +167,22 @@ export function ClusterDetail() {
   const [tab, setTab] = useState<string>("overview");
   // Logs tab: cluster operations vs per-app log tabs (dynamic, closable).
   const [logsScope, setLogsScope] = useState<"operations" | "apps">("operations");
+  const [resourcesNamespace, setResourcesNamespace] = useState<string | undefined>(undefined);
+  const openNamespace = (ns: string) => {
+    setResourcesNamespace(ns);
+    setTab("resources");
+  };
   const [activeAppLog, setActiveAppLog] = useState<string | null>(null);
   // Open app log tabs accumulate over the session; only the user closes
   // them (a finished job never removes its tab).
   const [openAppLogs, setOpenAppLogs] = useState<
     Map<string, { label: string; logs: string; live?: boolean; state?: string }>
   >(new Map());
+  // Cluster-operation log tabs (per job, same lifetime rule as app tabs).
+  const [openOpLogs, setOpenOpLogs] = useState<
+    Map<string, { label: string; logs: string; live?: boolean; state?: string }>
+  >(new Map());
+  const [activeOpLog, setActiveOpLog] = useState<string | null>(null);
   // App-install live logs (legacy: detailLogs app-install mode +
   // localStorage hm_app_logs_<cluster> persistence).
   const [appLogs, setAppLogs] = useState<string>(() => {
@@ -418,7 +428,7 @@ export function ClusterDetail() {
   const appJobsQuery = useQuery<{ jobs: AppJobRecord[] }>({
     queryKey: ["jobs", "logs", ref],
     queryFn: () => api.get<{ jobs: AppJobRecord[] }>(`/api/jobs?cluster=${encodeURIComponent(ref)}&limit=30`),
-    enabled: tab === "logs" && logsScope === "apps",
+    enabled: tab === "logs",
     refetchInterval: 5000,
   });
   // Merge new app activity into the open tabs: history fills a tab once,
@@ -453,6 +463,50 @@ export function ClusterDetail() {
           state: jobStatus?.state,
         });
       }
+      // A finished job stops being live, but its tab stays open.
+      if (!running) {
+        for (const [key, tab] of next) {
+          if (tab.live) next.set(key, { ...tab, live: false });
+        }
+      }
+      return next;
+    });
+  }, [appJobsQuery.data, jobIsAppJob, jobStatus, running]);
+
+  // Cluster-operation log tabs: one per job ID, filled from history and
+  // the live job, never removed automatically.
+  useEffect(() => {
+    const history = (appJobsQuery.data?.jobs ?? []).filter(
+      (j) => !j.appId && j.action !== "install" && j.action !== "update",
+    );
+    const liveOp = jobStatus && !jobIsAppJob && jobStatus.id ? jobStatus : undefined;
+    if (history.length === 0 && !liveOp) return;
+    setOpenOpLogs((prev) => {
+      const next = new Map(prev);
+      for (const j of history) {
+        if (!j.id) continue;
+        const label = opLabel(j.action, j.startedAt, j.id);
+        const logs = (j.logs ?? []).join("\n");
+        const cur = next.get(j.id);
+        if (!cur) {
+          next.set(j.id, { label, logs, state: j.state });
+        } else if (!cur.live && logs && logs !== cur.logs) {
+          next.set(j.id, { label, logs, state: j.state });
+        }
+      }
+      if (liveOp?.id) {
+        next.set(liveOp.id, {
+          label: opLabel(liveOp.action, undefined, liveOp.id),
+          logs: (liveOp.logs ?? []).join("\n"),
+          live: running,
+          state: liveOp.state,
+        });
+      }
+      if (!running) {
+        for (const [key, tab] of next) {
+          if (tab.live) next.set(key, { ...tab, live: false });
+        }
+      }
       return next;
     });
   }, [appJobsQuery.data, jobIsAppJob, jobStatus, running]);
@@ -462,6 +516,14 @@ export function ClusterDetail() {
   );
   const activeAppTab =
     appLogTabs.find((tb) => tb.label === activeAppLog) ?? appLogTabs[0] ?? null;
+  const opLogTabs = useMemo(
+    () =>
+      [...openOpLogs.entries()]
+        .map(([id, tab]) => ({ id, ...tab }))
+        .sort((a, b) => Number(!!b.live) - Number(!!a.live) || b.id.localeCompare(a.id)),
+    [openOpLogs],
+  );
+  const activeOpTab = opLogTabs.find((tb) => tb.id === activeOpLog) ?? opLogTabs[0] ?? null;
 
   if (!ref) {
     return (
@@ -836,10 +898,45 @@ export function ClusterDetail() {
               </Button>
             </div>
             {logsScope === "operations" ? (
-              <LogsPane
-                refLabel={cluster.name}
-                logs={jobIsAppJob ? "" : (jobStatus?.logs || []).join("\n")}
-              />
+              <div className="grid gap-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {opLogTabs.map((tb) => (
+                    <span
+                      key={tb.id}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs ${activeOpTab?.id === tb.id ? "bg-accent font-semibold" : ""}`}
+                    >
+                      <button type="button" onClick={() => setActiveOpLog(tb.id)}>
+                        {tb.label}
+                        {tb.live ? <span className="ml-1 text-primary">●</span> : null}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("logs.close.tab")}
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() =>
+                          setOpenOpLogs((prev) => {
+                            const next = new Map(prev);
+                            next.delete(tb.id);
+                            return next;
+                          })
+                        }
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {opLogTabs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("logs.no.cluster.logs")}</p>
+                  ) : null}
+                </div>
+                {activeOpTab ? (
+                  <LogsPane
+                    refLabel={`${cluster.name}-${activeOpTab.label}`}
+                    title={activeOpTab.label}
+                    logs={activeOpTab.logs}
+                  />
+                ) : null}
+              </div>
             ) : (
               <div className="grid gap-3">
                 <div className="flex flex-wrap gap-1.5">
@@ -888,6 +985,7 @@ export function ClusterDetail() {
             inspectable={inspectable}
             clusterStatus={displayStatus}
             logSink={logSink}
+            onOpenNamespace={openNamespace}
           />
         ) : tab === "overview" || tab === "nodes" ? (
           inspectable && inspectQuery.isError ? (
@@ -900,7 +998,7 @@ export function ClusterDetail() {
             </Card>
           ) : inspectable ? (
             tab === "overview" ? (
-              <OverviewTab data={inspectQuery.data} />
+              <OverviewTab data={inspectQuery.data} onOpenNamespace={openNamespace} />
             ) : (
               <NodesTab
                 refLabel={ref}
@@ -930,6 +1028,7 @@ export function ClusterDetail() {
             inspectData={inspectQuery.data}
             inspectable={inspectable}
             clusterStatus={displayStatus}
+            initialNamespace={resourcesNamespace}
           />
         ) : tab === "settings" ? (
           <ClusterSettingsTab
@@ -995,8 +1094,16 @@ interface AppJobRecord {
   id: string;
   appId?: string;
   appName?: string;
+  action?: string;
+  startedAt?: string;
   state?: string;
   logs?: string[];
+}
+
+/** Short label for a job log tab: action + start time (or ID prefix). */
+function opLabel(action?: string, startedAt?: string, id?: string): string {
+  const when = startedAt ? new Date(startedAt).toLocaleTimeString() : (id ?? "").slice(0, 8);
+  return `${action || "job"} · ${when}`;
 }
 
 function LogsPane({ refLabel, logs, title }: { refLabel: string; logs: string; title?: string }) {

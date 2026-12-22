@@ -27,9 +27,9 @@ import {
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
 import { usePermission, PERMS } from "@/lib/perms";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { AppJobStatus } from "@/lib/apps";
-import { cn } from "@/lib/utils";
+import { errText } from "@/lib/errors";
 
 const SEVERITY_STYLE: Record<string, string> = {
   CRITICAL: "var(--danger)",
@@ -105,18 +105,6 @@ const AUTO_SCAN_OPTIONS = [
   { value: "360", labelKey: "vuln.6.hours" },
   { value: "1440", labelKey: "vuln.24.hours" },
 ] as const;
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
-}
 
 function SevBadge({ severity }: { severity?: string }) {
   const sev = String(severity || "UNKNOWN").toUpperCase();
@@ -256,7 +244,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
       setStageText(t("vuln.scanning.images.with.trivy.first.scan"));
       startPolling(true);
     },
-    onError: (err) => toast.error(errMessage(err, t("vuln.failed.to.start.vulnerability.scan"))),
+    onError: (err) => toast.error(errText(err, t("vuln.failed.to.start.vulnerability.scan"))),
   });
 
   const autoScanMutation = useMutation({
@@ -272,7 +260,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
       );
     },
     onError: (err) => {
-      toast.error(errMessage(err, t("vuln.failed.to.update.auto.scan.interval")));
+      toast.error(errText(err, t("vuln.failed.to.update.auto.scan.interval")));
       void queryClient.invalidateQueries({ queryKey: ["vuln-results", refLabel] });
     },
   });
@@ -398,7 +386,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
             ) : resultsQuery.isError ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground">
-                  {errMessage(resultsQuery.error, t("vuln.failed.to.load.vulnerability.scan.results"))}
+                  {errText(resultsQuery.error, t("vuln.failed.to.load.vulnerability.scan.results"))}
                 </TableCell>
               </TableRow>
             ) : !result?.scanned ? (

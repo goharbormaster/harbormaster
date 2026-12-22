@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -365,6 +366,7 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to register cluster: "+err.Error())
 		return
 	}
+	s.ensureClusterZone(r.Context(), record)
 
 	writeJSON(w, http.StatusCreated, redactClusterRecord(record))
 }
@@ -395,6 +397,18 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	kubeconfigBase := name + "-" + model.ShortClusterID(id)
 
+	// External clusters have no deployment domain; an operator-supplied
+	// DNS domain maps their records (and app hosts) into a real zone.
+	dnsDomain := model.NormalizeDNSDomain(req.ClusterDomain)
+	if dnsDomain != "" {
+		if err := model.ValidateClusterDomain(dnsDomain); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		dnsDomain = "external"
+	}
+
 	var controlVIP, kubeconfigPath string
 	if isInCluster {
 		// HarborMaster running as a pod manages its own cluster via the
@@ -418,13 +432,13 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 	rec := model.ClusterRecord{
 		ID:         id,
 		Name:       name,
-		Domain:     "external",
+		Domain:     dnsDomain,
 		Platform:   "external",
 		Status:     model.ClusterStatusRegistered,
 		Kubeconfig: kubeconfigPath,
 		Config: model.ClusterConfig{
 			ClusterName:   name,
-			ClusterDomain: "external",
+			ClusterDomain: dnsDomain,
 			Provision: model.ClusterProvisionConfig{
 				ControlVIP:    controlVIP,
 				KubeconfigOut: kubeconfigPath,
@@ -443,6 +457,7 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save imported cluster: "+err.Error())
 		return
 	}
+	s.ensureClusterZone(r.Context(), rec)
 
 	go s.finishImportedCluster(rec)
 	writeJSON(w, http.StatusCreated, redactClusterRecord(rec))
@@ -695,6 +710,7 @@ func (s *Server) HandleDeleteCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Failed to remove cluster from store: "+err.Error())
 			return
 		}
+		s.bumpClusterZoneSerial(r.Context(), rec)
 		if s.barrelmen != nil {
 			s.barrelmen.SetClusterScope(rec.ID, model.BarrelmanScopeConfig{})
 		}
@@ -721,6 +737,62 @@ func (s *Server) HandleDeleteCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "destroying"})
+}
+
+// HandleUpdateClusterDNS sets a cluster's DNS mapping - its clusterDomain
+// and the address app ingress hosts resolve to - and moves the derived DNS
+// records to the new zone. PUT /api/clusters/{id}/dns.
+func (s *Server) HandleUpdateClusterDNS(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterRecord(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Domain         string `json:"domain"`
+		IngressAddress string `json:"ingressAddress"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	domain := model.NormalizeDNSDomain(req.Domain)
+	if domain != "" {
+		if err := model.ValidateClusterDomain(domain); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	ingress := strings.TrimSpace(req.IngressAddress)
+	if ingress != "" && net.ParseIP(ingress) == nil {
+		writeError(w, http.StatusBadRequest, "ingressAddress must be an IP address")
+		return
+	}
+	oldDomain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
+	if domain == "" {
+		if rec.Platform == "external" {
+			domain = "external"
+		} else {
+			domain = oldDomain
+		}
+	}
+	rec.Config.ClusterDomain = domain
+	rec.Config.IngressAddress = ingress
+	if rec.Platform == "external" {
+		// Imported clusters have no deployment domain: the grouping
+		// label follows the DNS domain.
+		rec.Domain = domain
+	}
+	if err := s.store.Upsert(r.Context(), rec); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save cluster DNS settings: "+err.Error())
+		return
+	}
+	s.ensureClusterZone(r.Context(), rec)
+	if oldDomain != domain {
+		if err := s.bumpDNSZoneSerial(r.Context(), oldDomain); err != nil {
+			slog.Warn("dns: bump old cluster zone failed", "domain", oldDomain, "error", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, redactClusterRecord(rec))
 }
 
 func (s *Server) HandleQuickInspect(w http.ResponseWriter, r *http.Request) {
@@ -785,6 +857,7 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 	}
 
 	wasAutoscalerEnabled := rec.Config.NodeAutoscaler.Enabled
+	oldZoneDomain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
 	applyClusterSettingsPatch(&rec, req)
 
 	// Validate the patched config as a whole (version/CIDR/VIP/…):
@@ -798,6 +871,14 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 	if err := s.store.Upsert(r.Context(), rec); err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save cluster settings: "+err.Error())
 		return
+	}
+	// A renamed clusterDomain moves the derived records: ensure the
+	// new zone and invalidate the old one (it keeps only manual data).
+	s.ensureClusterZone(r.Context(), rec)
+	if oldZoneDomain != model.NormalizeDNSDomain(rec.Config.ClusterDomain) {
+		if err := s.bumpDNSZoneSerial(r.Context(), oldZoneDomain); err != nil {
+			slog.Warn("dns: bump old cluster zone failed", "domain", oldZoneDomain, "error", err)
+		}
 	}
 	if s.barrelmen != nil {
 		s.barrelmen.SetClusterScope(rec.ID, rec.Config.Barrelmen)

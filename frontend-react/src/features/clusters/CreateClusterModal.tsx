@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
-import { ChevronDown, Eye, EyeOff, FolderOpen, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, FolderOpen, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { NumberInput } from "@/components/ui/number-input";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import {
@@ -34,9 +33,7 @@ import {
   type CreateClusterForm,
   type DrydockInfo,
   type DefaultsResponse,
-  type DiskSpec,
   type ExistingNodeSpec,
-  type PoolKey,
   type SchemaField as SchemaFieldDef,
 } from "@/lib/deploy";
 import type { CatalogApp } from "@/lib/apps";
@@ -51,7 +48,6 @@ import { blueprintAsDefaults } from "@/lib/blueprints";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { PoolBox } from "@/features/clusters/PoolBox";
 import { SchemaField } from "@/features/clusters/SchemaField";
-import { NetworkInterfacesField } from "@/features/clusters/NetworkInterfacesField";
 import { cn } from "@/lib/utils";
 
 import { QuartermasterSelect } from "@/features/quartermaster/QuartermasterSelect";

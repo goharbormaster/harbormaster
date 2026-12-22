@@ -35,6 +35,7 @@ function ImportClusterModalInner({
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [kubeconfig, setKubeconfig] = useState("");
+  const [clusterDomain, setClusterDomain] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const clustersQuery = useQuery<ClusterRecord[]>({
@@ -47,6 +48,7 @@ function ImportClusterModalInner({
     if (open) {
       setName("");
       setKubeconfig("");
+      setClusterDomain("");
     }
   }, [open]);
 
@@ -59,7 +61,11 @@ function ImportClusterModalInner({
 
   const importMutation = useMutation({
     mutationFn: async () =>
-      api.post("/api/clusters/import", { name: name.trim(), kubeconfig: kubeconfig.trim() }),
+      api.post("/api/clusters/import", {
+        name: name.trim(),
+        kubeconfig: kubeconfig.trim(),
+        clusterDomain: clusterDomain.trim(),
+      }),
     onSuccess: () => {
       toast.success(t("cluster.cluster.imported.successfully.name", { name: name.trim() }));
       onClose();
@@ -122,6 +128,16 @@ function ImportClusterModalInner({
                 {t("cluster.cluster.with.this.name.already.exists")}
               </p>
             ) : null}
+          </div>
+          <div className="grid gap-1.5">
+            <Label>{t("cluster.dns.domain.optional")}</Label>
+            <Input
+              value={clusterDomain}
+              placeholder="prod.example.com"
+              aria-label={t("cluster.dns.domain.optional")}
+              onChange={(e) => setClusterDomain(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{t("cluster.dns.domain.hint")}</p>
           </div>
           <div className="grid gap-1.5">
             <Label>{t("common.upload.kubeconfig.file")}</Label>

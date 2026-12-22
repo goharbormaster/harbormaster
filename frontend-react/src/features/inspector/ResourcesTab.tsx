@@ -11,7 +11,6 @@ import {
   ScrollText,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -25,7 +24,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -41,9 +39,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { HighlightedYaml, YamlEditor } from "./YamlEditor";
+import { YamlEditor } from "./YamlEditor";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import type {
   InspectData,
   InspectResource,
@@ -56,7 +54,8 @@ import { StatusBadge } from "@/features/clusters/StatusBadge";
 import { ResourceDetailPanel, entityBadgeStatus } from "./ResourceDetailPanel";
 import { KindIcon } from "./kindIcons";
 import { usePermission, PERMS } from "@/lib/perms";
-import { CLUSTER_STATUS, statusLabelKey } from "@/lib/cluster";
+import { statusLabelKey } from "@/lib/cluster";
+import { errText } from "@/lib/errors";
 
 const LOGGABLE_RESOURCES = new Set(["pods", "deployments", "statefulsets", "daemonsets", "replicasets", "jobs"]);
 
@@ -65,18 +64,6 @@ interface PodLogsData {
   containers?: string[];
   selectedPod?: string;
   logs?: string;
-}
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
 }
 
 function resourceParams(meta: InspectResource, namespace: string): URLSearchParams {
@@ -171,11 +158,13 @@ export function ResourcesTab({
   inspectData,
   inspectable,
   clusterStatus,
+  initialNamespace,
 }: {
   refLabel: string;
   inspectData: InspectData | undefined;
   inspectable: boolean;
   clusterStatus?: string;
+  initialNamespace?: string;
 }) {
   const { t } = useT();
   const canWriteResources = usePermission(PERMS.resourcesWrite);
@@ -213,7 +202,7 @@ export function ResourcesTab({
         r.version === (obj.version || ""),
     ) ?? meta;
 
-  const [namespaceSel, setNamespaceSel] = useState("_all");
+  const [namespaceSel, setNamespaceSel] = useState(initialNamespace ?? "_all");
   const [search, setSearch] = useState("");
   const [kindQuery, setKindQuery] = useState("");
   // Kind-rail categories start collapsed (all hidden by default).
@@ -383,7 +372,7 @@ export function ResourcesTab({
       setEditing(null);
       void listQuery.refetch();
     },
-    onError: (err) => setEditorError(errMessage(err, t("inspector.failed.to.update.resource"))),
+    onError: (err) => setEditorError(errText(err, t("inspector.failed.to.update.resource"))),
   });
 
   const onSaveManifest = () => {
@@ -422,7 +411,7 @@ export function ResourcesTab({
       void listQuery.refetch();
     },
     onError: (err, obj) =>
-      toast.error(errMessage(err, t("inspector.failed.to.delete.kind", { kind: obj.kind }))),
+      toast.error(errText(err, t("inspector.failed.to.delete.kind", { kind: obj.kind }))),
   });
 
   const askDelete = (obj: K8sResourceObject) => {
@@ -473,7 +462,7 @@ export function ResourcesTab({
       setLogsBody(data.logs || "(No logs output yet)");
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
-      setLogsBody(`Error: ${errMessage(err, "Failed to load logs")}`);
+      setLogsBody(`Error: ${errText(err, "Failed to load logs")}`);
     }
   };
 
@@ -705,7 +694,7 @@ export function ResourcesTab({
               ) : listQuery.isError ? (
                 <TableRow>
                   <TableCell colSpan={allKinds ? 6 : 5} className="text-sm text-destructive">
-                    {errMessage(listQuery.error, "Failed to load resources")}
+                    {errText(listQuery.error, "Failed to load resources")}
                   </TableCell>
                 </TableRow>
               ) : filtered.length === 0 ? (

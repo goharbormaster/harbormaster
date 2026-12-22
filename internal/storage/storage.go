@@ -66,6 +66,18 @@ var ErrQuartermasterEntryNotFound = stores.ErrQuartermasterEntryNotFound
 // saved blueprint with the given ID exists.
 var ErrBlueprintNotFound = stores.ErrBlueprintNotFound
 
+// ErrNetworkPoolNotFound is returned (wrapped) by pool lookups when no
+// pool with the given ID exists.
+var ErrNetworkPoolNotFound = stores.ErrNetworkPoolNotFound
+
+// ErrDNSRecordNotFound is returned (wrapped) by DNS record lookups when
+// no record with the given ID exists.
+var ErrDNSRecordNotFound = stores.ErrDNSRecordNotFound
+
+// ErrDNSZoneNotFound is returned (wrapped) by DNS zone lookups when no
+// zone for the given domain exists.
+var ErrDNSZoneNotFound = stores.ErrDNSZoneNotFound
+
 const domainFileName = "domains.json"
 
 // NewDomainStore creates the managed-domain store on the same
@@ -332,6 +344,47 @@ func NewJobStore(clusterDSN, dataDir string) (JobStore, error) {
 
 const blueprintStoreFileName = "blueprints.json"
 
+// Network management entity files (JSON backend).
+const (
+	networkPoolStoreFileName = "networks.json"
+	dnsRecordStoreFileName   = "dns-records.json"
+	dnsZoneStoreFileName     = "dns-zones.json"
+)
+
+// NewNetworkPoolStore creates the underlay address-pool store on the same
+// backend as the cluster store.
+func NewNetworkPoolStore(clusterDSN, dataDir string) (NetworkPoolStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLNetworkPoolStore(driver, driverDSN)
+	}
+	return stores.NewJSONNetworkPoolStore(jsonPathForDSN(trimmed, dataDir, networkPoolStoreFileName))
+}
+
+// NewDNSRecordStore creates the DNS zone-entry store.
+func NewDNSRecordStore(clusterDSN, dataDir string) (DNSRecordStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLDNSRecordStore(driver, driverDSN)
+	}
+	return stores.NewJSONDNSRecordStore(jsonPathForDSN(trimmed, dataDir, dnsRecordStoreFileName))
+}
+
+// NewDNSZoneStore creates the per-domain zone bookkeeping store.
+func NewDNSZoneStore(clusterDSN, dataDir string) (DNSZoneStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLDNSZoneStore(driver, driverDSN)
+	}
+	return stores.NewJSONDNSZoneStore(jsonPathForDSN(trimmed, dataDir, dnsZoneStoreFileName))
+}
+
 // NewBlueprintStore creates the saved-cluster-blueprint store on the same
 // backend as the cluster store (blueprints table, or blueprints.json next
 // to the cluster file).
@@ -364,6 +417,9 @@ type Backend struct {
 	Quartermasters QuartermasterStore
 	Sessions       SessionStore
 	Blueprints     BlueprintStore
+	NetworkPools   NetworkPoolStore
+	DNSRecords     DNSRecordStore
+	DNSZones       DNSZoneStore
 
 	db        *sql.DB
 	closeOnce sync.Once
@@ -439,6 +495,15 @@ func openSQLBackend(driver, driverDSN, dataDir string) (*Backend, error) {
 	if b.Blueprints, err = stores.NewSQLBlueprintStoreWithDB(db, driver, tuning); err != nil {
 		return fail(err)
 	}
+	if b.NetworkPools, err = stores.NewSQLNetworkPoolStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
+	if b.DNSRecords, err = stores.NewSQLDNSRecordStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
+	if b.DNSZones, err = stores.NewSQLDNSZoneStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
 	return b, nil
 }
 
@@ -481,6 +546,18 @@ func openJSONBackend(trimmed, dataDir string) (*Backend, error) {
 		return nil, err
 	}
 	if b.Blueprints, err = NewBlueprintStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.NetworkPools, err = NewNetworkPoolStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.DNSRecords, err = NewDNSRecordStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.DNSZones, err = NewDNSZoneStore(trimmed, dataDir); err != nil {
 		_ = b.Close()
 		return nil, err
 	}
@@ -551,6 +628,24 @@ func (b *Backend) Close() error {
 			{"blueprints", func() error {
 				if b.Blueprints != nil {
 					return b.Blueprints.Close()
+				}
+				return nil
+			}},
+			{"networkPools", func() error {
+				if b.NetworkPools != nil {
+					return b.NetworkPools.Close()
+				}
+				return nil
+			}},
+			{"dnsRecords", func() error {
+				if b.DNSRecords != nil {
+					return b.DNSRecords.Close()
+				}
+				return nil
+			}},
+			{"dnsZones", func() error {
+				if b.DNSZones != nil {
+					return b.DNSZones.Close()
 				}
 				return nil
 			}},

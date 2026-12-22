@@ -23,10 +23,11 @@ import {
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
 import { usePermission, PERMS } from "@/lib/perms";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import type { AppJobStatus } from "@/lib/apps";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import { StatusBadge } from "@/features/clusters/StatusBadge";
+import { errText } from "@/lib/errors";
 
 interface K8sOverview {
   currentVersion?: string;
@@ -101,18 +102,6 @@ function cmpVer(a: string | undefined, b: string | undefined): number {
   if (pa.min !== pb.min) return pa.min < pb.min ? -1 : 1;
   if (pa.pat !== pb.pat) return pa.pat < pb.pat ? -1 : 1;
   return 0;
-}
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
 }
 
 /**
@@ -232,9 +221,9 @@ export function UpdateTab({ refLabel }: { refLabel: string }) {
     } catch (err) {
       setScanResult({
         target,
-        data: { available: false, error: errMessage(err, ""), items: [] },
+        data: { available: false, error: errText(err, ""), items: [] },
       });
-      toast.error(t("update.pluto.scan.failed.message", { message: errMessage(err, "") }));
+      toast.error(t("update.pluto.scan.failed.message", { message: errText(err, "") }));
     } finally {
       setScanning(false);
     }
@@ -315,7 +304,7 @@ export function UpdateTab({ refLabel }: { refLabel: string }) {
       startJobPolling();
     },
     onError: (err) =>
-      toast.error(errMessage(err, t("update.failed.to.start.kubernetes.upgrade"))),
+      toast.error(errText(err, t("update.failed.to.start.kubernetes.upgrade"))),
   });
 
   const askK8sUpgrade = () => {
@@ -345,7 +334,7 @@ export function UpdateTab({ refLabel }: { refLabel: string }) {
       );
       startJobPolling();
     },
-    onError: (err) => toast.error(errMessage(err, t("update.failed.to.start.app.update"))),
+    onError: (err) => toast.error(errText(err, t("update.failed.to.start.app.update"))),
   });
 
   const askUpdateApp = (input: {
@@ -615,7 +604,7 @@ export function UpdateTab({ refLabel }: { refLabel: string }) {
               ) : overviewQuery.isError ? (
                 <TableRow>
                   <TableCell colSpan={7} className="text-muted-foreground">
-                    {errMessage(overviewQuery.error, t("update.failed.to.load.update.information"))}
+                    {errText(overviewQuery.error, t("update.failed.to.load.update.information"))}
                   </TableCell>
                 </TableRow>
               ) : !(overview?.apps || []).length ? (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ClusterBlueprint } from "@/lib/blueprints";
-import { Download, Eye, Search, SearchX, Trash2, X } from "lucide-react";
+import { Download, Eye, Globe, Search, SearchX, Trash2, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ import {
   type ClusterRecord,
 } from "@/lib/cluster";
 import { ConfirmDialog, type ConfirmOptions } from "./ConfirmDialog";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
 import { CreateClusterModal } from "./CreateClusterModal";
 import { CreateClusterChoiceDialog } from "./CreateClusterChoiceDialog";
 import { usePermission, PERMS } from "@/lib/perms";
@@ -40,6 +41,7 @@ import { ImportClusterModal } from "./ImportClusterModal";
 import { OidcConnectModal } from "./OidcConnectModal";
 import { KeyRound } from "lucide-react";
 import { QuickInspectModal } from "./QuickInspectModal";
+import { ClusterDNSSettingsDialog } from "./ClusterDNSSettingsDialog";
 import { StatusBadge } from "./StatusBadge";
 
 interface ServerStatus {
@@ -66,6 +68,7 @@ export function ClusterList({
   const queryClient = useQueryClient();
   const [domainApps, setDomainApps] = useState<string | null>(null);
   const [quickInspectRef, setQuickInspectRef] = useState<string | null>(null);
+  const [dnsCluster, setDnsCluster] = useState<ClusterRecord | null>(null);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [createChoiceOpen, setCreateChoiceOpen] = useState(false);
@@ -137,6 +140,21 @@ export function ClusterList({
       if (!q.split(/\s+/).every((term) => hay.includes(term))) return false;
     }
     return true;
+  });
+  const tableSort = useTableSort<"name" | "domain" | "nodes" | "vip" | "status">("name");
+  const sorted = sortRows(filtered, tableSort.sortDir, (c) => {
+    switch (tableSort.sortKey) {
+      case "domain":
+        return c.domain ?? "";
+      case "nodes":
+        return getNodeBreakdown(c).total;
+      case "vip":
+        return (c.config as any)?.provision?.ControlVIP || (c.config as any)?.Provision?.ControlVIP || "";
+      case "status":
+        return c.effectiveStatus || c.status || "";
+      default:
+        return c.name ?? "";
+    }
   });
   const filtersActive =
     search.trim() !== "" || activeStatus !== "all" || activeDomain !== "all";
@@ -332,16 +350,26 @@ export function ClusterList({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("common.cluster.name")}</TableHead>
-                  <TableHead>{t("common.domain")}</TableHead>
-                  <TableHead>{t("common.nodes")}</TableHead>
-                  <TableHead>Control VIP</TableHead>
-                  <TableHead>{t("update.status")}</TableHead>
+                  <TableHead>
+                    <SortHeader label={t("common.cluster.name")} sortKey="name" activeKey={tableSort.sortKey} dir={tableSort.sortDir} onSort={tableSort.toggleSort} />
+                  </TableHead>
+                  <TableHead>
+                    <SortHeader label={t("common.domain")} sortKey="domain" activeKey={tableSort.sortKey} dir={tableSort.sortDir} onSort={tableSort.toggleSort} />
+                  </TableHead>
+                  <TableHead>
+                    <SortHeader label={t("common.nodes")} sortKey="nodes" activeKey={tableSort.sortKey} dir={tableSort.sortDir} onSort={tableSort.toggleSort} />
+                  </TableHead>
+                  <TableHead>
+                    <SortHeader label="Control VIP" sortKey="vip" activeKey={tableSort.sortKey} dir={tableSort.sortDir} onSort={tableSort.toggleSort} />
+                  </TableHead>
+                  <TableHead>
+                    <SortHeader label={t("update.status")} sortKey="status" activeKey={tableSort.sortKey} dir={tableSort.sortDir} onSort={tableSort.toggleSort} />
+                  </TableHead>
                   <TableHead className="text-right">{t("update.actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((c) => {
+                {sorted.map((c) => {
                   const ref = clusterRef(c);
                   const { total, breakdown } = getNodeBreakdown(c);
                   const displayStatus = c.effectiveStatus || c.status;
@@ -420,6 +448,15 @@ export function ClusterList({
                             variant="outline"
                             size="sm"
                             className="gap-1"
+                            onClick={() => setDnsCluster(c)}
+                          >
+                            <Globe className="h-3.5 w-3.5" />
+                            {t("cluster.dns.button")}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1"
                             onClick={() => setQuickInspectRef(ref)}
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -456,6 +493,7 @@ export function ClusterList({
         clusterRef={quickInspectRef}
         onClose={() => setQuickInspectRef(null)}
       />
+      <ClusterDNSSettingsDialog cluster={dnsCluster} onClose={() => setDnsCluster(null)} />
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
       <CreateClusterChoiceDialog
         open={createChoiceOpen}

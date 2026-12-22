@@ -511,8 +511,12 @@ type ClusterConfig struct {
 	// ID-suffixed machine segment was reverted: it leaked record IDs
 	// into hostnames. Stored "machineName" keys from that window are
 	// simply ignored on decode.)
-	ClusterName    string                 `json:"clusterName" yaml:"clusterName"`
-	ClusterDomain  string                 `json:"clusterDomain" yaml:"clusterDomain"`
+	ClusterName   string `json:"clusterName" yaml:"clusterName"`
+	ClusterDomain string `json:"clusterDomain" yaml:"clusterDomain"`
+	// IngressAddress is the address app ingress hosts resolve to
+	// (empty = auto-detect from the ingress controller service, then
+	// fall back to the control VIP / node IP).
+	IngressAddress string                 `json:"ingressAddress,omitempty" yaml:"ingressAddress,omitempty"`
 	ControlPlane   NodePoolConfig         `json:"controlPlane" yaml:"controlPlane"`
 	Worker         NodePoolConfig         `json:"worker" yaml:"worker"`
 	LB             NodePoolConfig         `json:"lb" yaml:"lb"`
@@ -999,6 +1003,10 @@ func (c ClusterConfig) ValidateForProvision() error {
 	}
 	return nil
 }
+
+// ValidateClusterDomain checks an operator-supplied DNS domain for a
+// cluster (labels only; empty is allowed and means "no DNS domain").
+func ValidateClusterDomain(domain string) error { return validateClusterDomain(domain) }
 
 func validateClusterDomain(domain string) error {
 	domain = strings.TrimSpace(domain)

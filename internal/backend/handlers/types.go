@@ -48,6 +48,20 @@ type Server struct {
 	// blueprints is the saved cluster-blueprint store (injected by the
 	// backend server; nil in tests that construct Server literals).
 	blueprints storage.BlueprintStore
+	// networkPools/dnsRecords/dnsZones are the network-management stores
+	// (injected by the backend server; nil in tests).
+	networkPools storage.NetworkPoolStore
+	dnsRecords   storage.DNSRecordStore
+	dnsZones     storage.DNSZoneStore
+	// dnsRuntime owns the embedded DNS listener and the ExternalDNS
+	// webhook token (live-controlled from Settings → Networks).
+	dnsRuntime dnsRuntime
+	// ingressRuntime owns the optional app ingress relay.
+	ingressRuntime ingressRuntime
+	// autoZonesDisabled/ptrRecords mirror the network settings toggles
+	// (applied live on settings saves; see SetNetworkSettings).
+	autoZonesDisabled atomic.Bool
+	ptrRecords        atomic.Bool
 	// userStore resolves managed users for domain membership
 	// (injected by the backend server; nil in tests — membership
 	// resolution then falls back to explicit user IDs only).
@@ -172,6 +186,10 @@ type multiHandler struct {
 type ImportClusterRequest struct {
 	Name       string `json:"name"`
 	Kubeconfig string `json:"kubeconfig"`
+	// ClusterDomain optionally sets the cluster's DNS domain at import
+	// (external clusters otherwise use the "external" placeholder);
+	// existing domains get their DNS zone ensured.
+	ClusterDomain string `json:"clusterDomain,omitempty"`
 }
 
 type UpdateClusterSettingsRequest struct {

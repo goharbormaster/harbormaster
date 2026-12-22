@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import { useT } from "@/i18n";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CatalogApp } from "@/lib/apps";
 import { InstallAppModal, type InstallForm } from "@/features/apps/InstallAppModal";

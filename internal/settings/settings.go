@@ -52,6 +52,25 @@ type ServerSettings struct {
 	TLSCertCriticalDays int `json:"tlsCertCriticalDays,omitempty"`
 }
 
+// NetworksSettings holds the network-management toggles (Settings ->
+// Networks): automatic DNS zones per domain, reverse records, the DNS
+// listener address and the ExternalDNS webhook token.
+type NetworksSettings struct {
+	// AutoCreateZones creates a DNS zone with every domain (nil = the
+	// stored/default value applies).
+	AutoCreateZones *bool `json:"autoCreateZones,omitempty"`
+	// PTRRecords enables reverse (PTR) zone generation.
+	PTRRecords *bool `json:"ptrRecords,omitempty"`
+	// DNSAddr is the embedded DNS listener address ("" = off). nil
+	// keeps the --dns-addr/env value; changing it applies live.
+	DNSAddr *string `json:"dnsAddr,omitempty"`
+	// ExternalDNSToken authorizes the ExternalDNS webhook provider. It
+	// is either a literal token or "qm:<id>" referencing a Quartermaster
+	// credential (write-only: redacted in API responses; nil keeps the
+	// current value, "" disables the webhook).
+	ExternalDNSToken *string `json:"externalDnsToken,omitempty"`
+}
+
 type StorageSettings struct {
 	StoreDSN string `json:"storeDSN"`
 	// JobsRetentionDays bounds persisted job-history records (pruned
@@ -230,6 +249,7 @@ type Settings struct {
 	Server         ServerSettings         `json:"server"`
 	Storage        StorageSettings        `json:"storage"`
 	Sessions       SessionsSettings       `json:"sessions"`
+	Networks       NetworksSettings       `json:"networks,omitempty"`
 	Auth           AuthSettings           `json:"auth"`
 	OIDC           OIDCSettings           `json:"oidc"`
 	LDAP           LDAPSettings           `json:"ldap"`
@@ -310,6 +330,14 @@ func FromConfig(cfg config.Config) Settings {
 	st.Server.LogLevel = cfg.LogLevel
 	st.Server.TLSCertFile = cfg.TLSCertFile
 	st.Server.TLSKeyFile = cfg.TLSKeyFile
+	autoZones := !cfg.DNSAutoZoneDisabled
+	st.Networks.AutoCreateZones = &autoZones
+	ptr := cfg.DNSPTRRecords
+	st.Networks.PTRRecords = &ptr
+	dnsAddr := cfg.DNSAddr
+	st.Networks.DNSAddr = &dnsAddr
+	externalDNSToken := cfg.ExternalDNSToken
+	st.Networks.ExternalDNSToken = &externalDNSToken
 	st.Storage.StoreDSN = cfg.StoreDSN
 	st.Sessions.TTLMinutes = int(cfg.SessionTTL.Minutes())
 	st.Sessions.RedisURL = cfg.RedisURL
@@ -514,6 +542,10 @@ func (s Settings) Redacted() Settings {
 	if out.Sessions.RedisURL != "" {
 		out.Sessions.RedisURL = RedactedSecret
 	}
+	if out.Networks.ExternalDNSToken != nil && *out.Networks.ExternalDNSToken != "" {
+		redacted := RedactedSecret
+		out.Networks.ExternalDNSToken = &redacted
+	}
 	if len(out.Plugins) > 0 {
 		out.Plugins = clonePluginSettings(out.Plugins)
 		for plugin, values := range out.Plugins {
@@ -552,6 +584,9 @@ func (s *Settings) MergeSecretFrom(existing Settings) {
 	}
 	if strings.TrimSpace(s.Sessions.RedisURL) == "" || s.Sessions.RedisURL == RedactedSecret {
 		s.Sessions.RedisURL = existing.Sessions.RedisURL
+	}
+	if s.Networks.ExternalDNSToken == nil || *s.Networks.ExternalDNSToken == RedactedSecret {
+		s.Networks.ExternalDNSToken = existing.Networks.ExternalDNSToken
 	}
 	// Plugin settings: secret-looking keys submitted as the sentinel (or
 	// empty) keep the existing stored value, like cluster-record
@@ -614,11 +649,48 @@ func (s Settings) ApplyServerStorage(cfg *config.Config) {
 	if s.Server.TLSKeyFile != "" {
 		cfg.TLSKeyFile = s.Server.TLSKeyFile
 	}
+	s.ApplyNetworks(cfg)
 	if strings.TrimSpace(s.Storage.StoreDSN) != "" {
 		cfg.StoreDSN = s.Storage.StoreDSN
 	}
 	s.ApplySessions(cfg)
 	s.ApplyJobsRetention(cfg)
+}
+
+// ApplyNetworks applies the network-management toggles (DNS zone
+// auto-creation with domains, reverse PTR generation, listener address
+// and ExternalDNS token).
+func (s Settings) ApplyNetworks(cfg *config.Config) {
+	if s.Networks.AutoCreateZones != nil {
+		cfg.DNSAutoZoneDisabled = !*s.Networks.AutoCreateZones
+	}
+	if s.Networks.PTRRecords != nil {
+		cfg.DNSPTRRecords = *s.Networks.PTRRecords
+	}
+	if s.Networks.DNSAddr != nil {
+		cfg.DNSAddr = strings.TrimSpace(*s.Networks.DNSAddr)
+	}
+	if s.Networks.ExternalDNSToken != nil {
+		cfg.ExternalDNSToken = strings.TrimSpace(*s.Networks.ExternalDNSToken)
+	}
+}
+
+// AutoCreateZones reports whether creating a domain also creates its DNS
+// zone (default on).
+func (s Settings) AutoCreateZones() bool {
+	if s.Networks.AutoCreateZones != nil {
+		return *s.Networks.AutoCreateZones
+	}
+	return true
+}
+
+// PTRRecordsEnabled reports whether reverse (PTR) zones are generated
+// (default off).
+func (s Settings) PTRRecordsEnabled() bool {
+	if s.Networks.PTRRecords != nil {
+		return *s.Networks.PTRRecords
+	}
+	return false
 }
 
 // ApplySessions applies the session lifetime and Redis backend settings.
@@ -1039,4 +1111,5 @@ func (s Settings) ApplyToConfig(cfg *config.Config) {
 	s.ApplyRepositories(cfg)
 	s.ApplyPlugins(cfg)
 	s.ApplyLocalUser(cfg)
+	s.ApplyNetworks(cfg)
 }

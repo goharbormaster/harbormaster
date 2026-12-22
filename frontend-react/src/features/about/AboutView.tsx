@@ -15,6 +15,7 @@ import {
   Languages,
   Layers,
   Lock,
+  Network,
   Package,
   Palette,
   Plug,
@@ -127,6 +128,11 @@ const FEATURES = [
     body: "Group clusters by domain with per-domain inspection (clusters, apps, users), and sync external git/local app repositories into the catalog as read-only Remote apps.",
   },
   {
+    icon: Network,
+    titleKey: "networks.title",
+    body: "Underlay address pools with live usage, authoritative DNS zones (forward and PTR) with generated and manual records, an embedded DNS server, an ExternalDNS webhook, and an ingress relay for home labs.",
+  },
+  {
     icon: Lock,
     titleKey: "common.auth.rbac",
     body: "Local password, LDAP/LDAPS directory and external OIDC sign-in, with group-based permissions (admin/operator/user presets or custom) enforced per route — and mirrored in the UI's navigation and buttons.",
@@ -177,6 +183,7 @@ const DOCS = [
   { icon: ShieldAlert, labelKey: "vuln.image.vulnerabilities", path: "docs/vulnerabilities.md" },
   { icon: TrendingUp, labelKey: "about.feature.autoscaler", path: "docs/node-autoscaling.md" },
   { icon: Globe2, labelKey: "domains.title", path: "docs/domains.md" },
+  { icon: Network, labelKey: "networks.title", path: "docs/networks.md" },
   { icon: KeyRound, labelKey: "about.feature.oidc", path: "docs/oidc-clusters.md" },
   { icon: Palette, labelKey: "docs.themes", path: "docs/themes.md" },
   { icon: Languages, labelKey: "docs.translations", path: "docs/translations.md" },

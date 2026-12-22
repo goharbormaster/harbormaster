@@ -118,6 +118,7 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/defaults", permission: auth.PermClustersCreate, handler: h.HandleDefaults},
 		{pattern: "GET /api/clusters", permission: auth.PermClustersRead, handler: h.HandleListClusters},
 		{pattern: "POST /api/clusters", permission: auth.PermClustersCreate, handler: h.HandleRegisterCluster, body: jsonBodyOf(api.DeployRequest{})},
+		{pattern: "PUT /api/clusters/{id}/dns", permission: auth.PermClustersSettings, handler: h.HandleUpdateClusterDNS, body: explicitBody(objSchema(map[string]any{"domain": strProp(), "ingressAddress": strProp()}), true)},
 		{pattern: "POST /api/clusters/{id}/clean", permission: auth.PermClustersDeploy, handler: h.HandleCleanCluster},
 		{pattern: "POST /api/clusters/{id}/deploy", permission: auth.PermClustersDeploy, handler: h.HandleDeployByName, body: explicitBody(objSchema(map[string]any{"force": boolProp()}), false)},
 		{pattern: "GET /api/clusters/{id}/quick", permission: auth.PermClustersRead, handler: h.HandleQuickInspect},
@@ -135,6 +136,27 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/blueprints/{id}", permission: auth.PermBlueprintsRead, handler: h.HandleGetBlueprint},
 		{pattern: "PUT /api/blueprints/{id}", permission: auth.PermBlueprintsWrite, handler: h.HandleUpdateBlueprint, body: jsonBodyOf(model.ClusterBlueprint{})},
 		{pattern: "DELETE /api/blueprints/{id}", permission: auth.PermBlueprintsWrite, handler: h.HandleDeleteBlueprint},
+		// Network inventory (underlay address pools)
+		{pattern: "GET /api/networks", permission: auth.PermNetworksRead, handler: h.HandleListNetworkPools},
+		{pattern: "POST /api/networks", permission: auth.PermNetworksWrite, handler: h.HandleCreateNetworkPool, body: jsonBodyOf(model.NetworkPool{})},
+		{pattern: "GET /api/networks/{id}", permission: auth.PermNetworksRead, handler: h.HandleGetNetworkPool},
+		{pattern: "PUT /api/networks/{id}", permission: auth.PermNetworksWrite, handler: h.HandleUpdateNetworkPool, body: jsonBodyOf(model.NetworkPool{})},
+		{pattern: "DELETE /api/networks/{id}", permission: auth.PermNetworksWrite, handler: h.HandleDeleteNetworkPool},
+		{pattern: "GET /api/networks/{id}/usage", permission: auth.PermNetworksRead, handler: h.HandleGetNetworkPoolUsage},
+		// DNS zones and records (the same networks:read/write permissions)
+		{pattern: "GET /api/dns/zones", permission: auth.PermNetworksRead, handler: h.HandleListDNSZones},
+		{pattern: "POST /api/dns/zones", permission: auth.PermNetworksWrite, handler: h.HandleCreateDNSZone, body: explicitBody(objSchema(map[string]any{"domain": strProp(), "primaryNs": strProp(), "adminEmail": strProp()}, "domain"), true)},
+		{pattern: "GET /api/dns/zones/{domain}", permission: auth.PermNetworksRead, handler: h.HandleGetDNSZone},
+		{pattern: "PUT /api/dns/zones/{domain}", permission: auth.PermNetworksWrite, handler: h.HandleUpdateDNSZone, body: explicitBody(objSchema(map[string]any{"primaryNs": strProp(), "adminEmail": strProp(), "refresh": intProp(), "retry": intProp(), "expire": intProp(), "minimum": intProp(), "ptrEnabled": boolProp()}), false)},
+		{pattern: "DELETE /api/dns/zones/{domain}", permission: auth.PermNetworksWrite, handler: h.HandleDeleteDNSZone},
+		{pattern: "GET /api/dns/zones/{domain}/export", permission: auth.PermNetworksRead, handler: h.HandleExportDNSZone},
+		{pattern: "POST /api/dns/zones/{domain}/sync-app-hosts", permission: auth.PermNetworksWrite, handler: h.HandleSyncDNSAppHosts},
+		{pattern: "GET /api/dns/records", permission: auth.PermNetworksRead, handler: h.HandleListDNSRecords, query: []querySpec{{"domain", "string", false}}},
+		{pattern: "POST /api/dns/records", permission: auth.PermNetworksWrite, handler: h.HandleCreateDNSRecord, body: jsonBodyOf(model.DNSRecord{})},
+		{pattern: "PUT /api/dns/records/{id}", permission: auth.PermNetworksWrite, handler: h.HandleUpdateDNSRecord, body: jsonBodyOf(model.DNSRecord{})},
+		{pattern: "DELETE /api/dns/records/{id}", permission: auth.PermNetworksWrite, handler: h.HandleDeleteDNSRecord},
+		{pattern: "GET /api/dns/reverse/{id}", permission: auth.PermNetworksRead, handler: h.HandleGetReverseZone},
+		{pattern: "GET /api/dns/reverse/{id}/export", permission: auth.PermNetworksRead, handler: h.HandleExportReverseZone},
 		// Drydocks (plugins)
 		{pattern: "GET /api/drydocks", permission: auth.PermDrydocksRead, handler: h.HandleListDrydocks},
 		{pattern: "POST /api/drydocks", permission: auth.PermDrydocksManage, handler: h.HandleInstallDrydock, body: multipartBody(objSchema(map[string]any{"binary": binaryProp(), "name": strProp()}, "binary"))},
@@ -174,6 +196,19 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/clusters/oidc/connect", permission: auth.PermClustersCreate, handler: h.HandleConnectOIDCCluster, body: explicitBody(objSchema(map[string]any{"name": strProp(), "server": strProp(), "issuer": strProp(), "clientId": strProp(), "domain": strProp(), "certificateAuthorityData": strProp(), "insecureSkipTlsVerify": boolProp()}, "name", "issuer"), true)},
 		// Webhook token authentication (apiserver TokenReview + mint)
 		{pattern: "POST /api/webhook/tokenreview", public: true, handler: s.handleWebhookTokenReview},
+		// ExternalDNS webhook provider: the path token authenticates the
+		// client (ExternalDNS sends no custom headers); see
+		// handlers/dns_webhook.go.
+		{pattern: "GET /api/webhook/externaldns/{token}", public: true, handler: h.HandleExternalDNSNegotiate},
+		{pattern: "GET /api/webhook/externaldns/{token}/healthz", public: true, handler: h.HandleExternalDNSHealth},
+		{pattern: "GET /api/webhook/externaldns/{token}/records", public: true, handler: h.HandleExternalDNSRecordsList},
+		{pattern: "POST /api/webhook/externaldns/{token}/records", public: true, handler: h.HandleExternalDNSRecordsApply, body: explicitBody(objSchema(map[string]any{
+			"create":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+			"updateOld": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+			"updateNew": map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+			"delete":    map[string]any{"type": "array", "items": map[string]any{"type": "object"}},
+		}), true)},
+		{pattern: "POST /api/webhook/externaldns/{token}/adjustendpoints", public: true, handler: h.HandleExternalDNSAdjustEndpoints, body: explicitBody(map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, true)},
 		{pattern: "POST /api/clusters/{id}/webhook-kubeconfig", permission: auth.PermClustersKubeconfig, handler: s.handleMintWebhookKubeconfig, body: explicitBody(objSchema(map[string]any{"server": strProp()}), false)},
 		// Global settings (persisted; see backend/settings.go)
 		{pattern: "GET /api/settings", permission: auth.PermSettingsRead, handler: s.handleGetSettings},

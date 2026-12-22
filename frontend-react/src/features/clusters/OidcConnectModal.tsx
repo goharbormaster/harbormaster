@@ -14,25 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { errText } from "@/lib/errors";
 
 interface OidcInfo {
   configured?: boolean;
   issuer?: string;
   clientId?: string;
-}
-
-function errText(err: unknown): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string };
-      return parsed.error ?? err.body;
-    } catch {
-      return err.body;
-    }
-  }
-  return err instanceof Error ? err.message : String(err);
 }
 
 /**

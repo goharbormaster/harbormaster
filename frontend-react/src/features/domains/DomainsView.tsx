@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { ArrowLeft, Globe, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, Globe, Network, Plus, Settings, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -15,26 +14,17 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/auth/AuthProvider";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { statusLabelKey } from "@/lib/cluster";
 import { usePermission, PERMS } from "@/lib/perms";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
+import { Stat } from "@/components/Stat";
 import { StringListField } from "@/features/clusters/SchemaField";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import { ScopedBarrelmenSection } from "@/features/barrelmen/ScopedBarrelmenSection";
-
-function errText(err: unknown): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string };
-      return parsed.error ?? err.body;
-    } catch {
-      return err.body;
-    }
-  }
-  return err instanceof Error ? err.message : String(err);
-}
+import { errText } from "@/lib/errors";
+import { ACCENT_BADGE } from "@/lib/styles";
 
 interface DomainCluster {
   id: string;
@@ -87,6 +77,26 @@ interface DomainError {
   error: string;
 }
 
+interface DomainNetwork {
+  id: string;
+  name: string;
+  cidr: string;
+  gateway?: string;
+  vlan?: number;
+  global: boolean;
+}
+
+interface DomainDNSZone {
+  domain: string;
+  kind: "forward" | "reverse";
+  serial: number;
+  primaryNs?: string;
+  ptrEnabled?: boolean;
+  clusters: number;
+  manualRecords: number;
+  generatedRecords: number;
+}
+
 interface DomainDetail {
   domain: string;
   description?: string;
@@ -94,6 +104,8 @@ interface DomainDetail {
   clusters: DomainCluster[];
   apps: DomainApp[];
   users: DomainUser[];
+  networks?: DomainNetwork[];
+  dnsZones?: DomainDNSZone[];
   assignedUsers?: string[];
   members?: string[];
   groups?: string[];
@@ -112,9 +124,12 @@ function formatTime(iso: string | undefined): string {
  * inspects it — its clusters, the applications installed on them,
  * and the users who operate them (from job history).
  */
-export function DomainsView() {
+export function DomainsView({
+  onNavigate,
+}: {
+  onNavigate: (view: string, params?: Record<string, string>) => void;
+}) {
   const { t } = useT();
-  const { me } = useAuth();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -136,6 +151,9 @@ export function DomainsView() {
   const [editGroups, setEditGroups] = useState("");
   const [editLocalGroups, setEditLocalGroups] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
+  const networkSort = useTableSort<"name" | "cidr" | "gateway" | "vlan" | "scope">("name");
+  const zoneSort = useTableSort<"domain" | "serial" | "primaryNs" | "clusters" | "manualRecords">("domain");
+  const ptrSort = useTableSort<"domain" | "serial" | "generatedRecords" | "manualRecords">("domain");
 
   const canWrite = usePermission(PERMS.domainsWrite);
   const canReadDomainBarrelmen = usePermission(PERMS.barrelmenDomainRead);
@@ -499,6 +517,8 @@ export function DomainsView() {
 
   if (selected) {
     const detail = detailQuery.data;
+    const forwardZones = (detail?.dnsZones ?? []).filter((z) => z.kind !== "reverse");
+    const ptrZones = (detail?.dnsZones ?? []).filter((z) => z.kind === "reverse");
     return (
       <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -691,6 +711,180 @@ export function DomainsView() {
                 )}
               </section>
 
+              <section>
+                <h2 className="mb-2 text-base font-semibold">
+                  {t("domains.networks")} ({detail.networks?.length ?? 0})
+                </h2>
+                {!detail.networks || detail.networks.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("domains.no.networks")}</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-md border">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/50 text-xs">
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("networks.pool.name")} sortKey="name" activeKey={networkSort.sortKey} dir={networkSort.sortDir} onSort={networkSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("networks.pool.cidr")} sortKey="cidr" activeKey={networkSort.sortKey} dir={networkSort.sortDir} onSort={networkSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.gateway")} sortKey="gateway" activeKey={networkSort.sortKey} dir={networkSort.sortDir} onSort={networkSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("networks.pool.vlan")} sortKey="vlan" activeKey={networkSort.sortKey} dir={networkSort.sortDir} onSort={networkSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.scope")} sortKey="scope" activeKey={networkSort.sortKey} dir={networkSort.sortDir} onSort={networkSort.toggleSort} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sortRows(detail.networks, networkSort.sortDir, (n) => {
+                          switch (networkSort.sortKey) {
+                            case "cidr": return n.cidr;
+                            case "gateway": return n.gateway ?? "";
+                            case "vlan": return n.vlan ?? 0;
+                            case "scope": return n.global ? 0 : 1;
+                            default: return n.name;
+                          }
+                        }).map((n) => (
+                          <tr
+                            key={n.id}
+                            className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                            onClick={() => onNavigate("networks", { tab: "pools" })}
+                          >
+                            <td className="px-3 py-2 font-medium">
+                              <span className="flex items-center gap-2">
+                                <Network className="h-4 w-4 text-muted-foreground" />
+                                {n.name}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">
+                              <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[11px]">
+                                {n.cidr}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">{n.gateway || "—"}</td>
+                            <td className="px-3 py-2">{n.vlan ?? "—"}</td>
+                            <td className="px-3 py-2">
+                              {n.global ? t("domains.global") : t("domains.scoped")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h2 className="mb-2 text-base font-semibold">
+                  {t("domains.dns.zones")} ({forwardZones.length})
+                </h2>
+                {forwardZones.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("domains.no.dns.zones")}</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-md border">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/50 text-xs">
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.zone")} sortKey="domain" activeKey={zoneSort.sortKey} dir={zoneSort.sortDir} onSort={zoneSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.serial")} sortKey="serial" activeKey={zoneSort.sortKey} dir={zoneSort.sortDir} onSort={zoneSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.primary.ns")} sortKey="primaryNs" activeKey={zoneSort.sortKey} dir={zoneSort.sortDir} onSort={zoneSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.clusters")} sortKey="clusters" activeKey={zoneSort.sortKey} dir={zoneSort.sortDir} onSort={zoneSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.manual.records")} sortKey="manualRecords" activeKey={zoneSort.sortKey} dir={zoneSort.sortDir} onSort={zoneSort.toggleSort} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sortRows(forwardZones, zoneSort.sortDir, (z) => {
+                          switch (zoneSort.sortKey) {
+                            case "serial": return z.serial;
+                            case "primaryNs": return z.primaryNs ?? "";
+                            case "clusters": return z.clusters;
+                            case "manualRecords": return z.manualRecords;
+                            default: return z.domain;
+                          }
+                        }).map((z) => (
+                          <tr
+                            key={z.domain}
+                            className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                            onClick={() => onNavigate("networks", { tab: "dns", zone: z.domain })}
+                          >
+                            <td className="px-3 py-2 font-medium">{z.domain}</td>
+                            <td className="px-3 py-2 font-mono">{z.serial}</td>
+                            <td className="px-3 py-2">{z.primaryNs || "—"}</td>
+                            <td className="px-3 py-2">{z.clusters}</td>
+                            <td className="px-3 py-2">{z.manualRecords}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section>
+                <h2 className="mb-2 text-base font-semibold">
+                  {t("domains.dns.ptr.zones")} ({ptrZones.length})
+                </h2>
+                {ptrZones.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("domains.no.dns.ptr.zones")}</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-md border">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/50 text-xs">
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.zone")} sortKey="domain" activeKey={ptrSort.sortKey} dir={ptrSort.sortDir} onSort={ptrSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.serial")} sortKey="serial" activeKey={ptrSort.sortKey} dir={ptrSort.sortDir} onSort={ptrSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.generated.records")} sortKey="generatedRecords" activeKey={ptrSort.sortKey} dir={ptrSort.sortDir} onSort={ptrSort.toggleSort} />
+                          </th>
+                          <th className="px-3 py-2">
+                            <SortHeader label={t("domains.dns.manual.records")} sortKey="manualRecords" activeKey={ptrSort.sortKey} dir={ptrSort.sortDir} onSort={ptrSort.toggleSort} />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sortRows(ptrZones, ptrSort.sortDir, (z) => {
+                          switch (ptrSort.sortKey) {
+                            case "serial": return z.serial;
+                            case "generatedRecords": return z.generatedRecords;
+                            case "manualRecords": return z.manualRecords;
+                            default: return z.domain;
+                          }
+                        }).map((z) => (
+                          <tr
+                            key={z.domain}
+                            className="cursor-pointer border-b last:border-0 hover:bg-muted/40"
+                            onClick={() => onNavigate("networks", { tab: "dns", zone: z.domain })}
+                          >
+                            <td className="px-3 py-2 font-medium">{z.domain}</td>
+                            <td className="px-3 py-2 font-mono">{z.serial}</td>
+                            <td className="px-3 py-2">{z.generatedRecords}</td>
+                            <td className="px-3 py-2">{z.manualRecords}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
               {detail.members && detail.members.length > 0 ? (
                 <section className="mb-6">
                   <h2 className="mb-2 text-base font-semibold">
@@ -812,50 +1006,45 @@ export function DomainsView() {
           {domainsQuery.error instanceof Error ? domainsQuery.error.message : ""}
         </p>
       ) : domains.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {t("domains.empty")}
-          </CardContent>
-        </Card>
+        <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent">
+            <Globe className="h-5 w-5 text-muted-foreground" />
+          </span>
+          <p className="max-w-md text-sm text-muted-foreground">{t("domains.empty")}</p>
+        </div>
       ) : (
         <div className="hm-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {domains.map((d) => (
-            <Card key={d.domain} className="flex flex-col">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Globe className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{d.domain}</span>
-                  {d.managed ? (
-                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-normal text-primary">
-                      {t("domains.managed")}
-                    </span>
-                  ) : null}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col gap-2">
+            <div key={d.domain} className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
+              <div>
+                <div className="mb-2.5 flex items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
+                    <Globe className="h-6 w-6" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-base font-bold">{d.domain}</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {d.managed ? (
+                        <span className={ACCENT_BADGE}>
+                          {t("domains.managed")}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
                 {d.description ? (
-                  <p className="text-sm text-muted-foreground">{d.description}</p>
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{d.description}</p>
                 ) : null}
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                    {t("domains.clusters")}: {d.clusterCount}
-                  </span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                    {t("domains.nodes")}: {d.nodeCount}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {d.clusters.map((c) => (
-                    <span
-                      key={c.id}
-                      className="rounded border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground"
-                    >
-                      {c.name}
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-auto flex flex-wrap gap-2 pt-2">
-                  <Button size="sm" onClick={() => setSelected(d.domain)}>
+                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+                  <Stat label={t("domains.clusters")} value={String(d.clusterCount)} />
+                  <Stat label={t("domains.nodes")} value={String(d.nodeCount)} />
+                </dl>
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t pt-2.5">
+                <span className="text-xs text-muted-foreground" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" className="gap-1" onClick={() => setSelected(d.domain)}>
+                    <Eye className="h-3.5 w-3.5" />
                     {t("domains.inspected")}
                   </Button>
                   {canWrite && d.managed ? (
@@ -877,21 +1066,21 @@ export function DomainsView() {
                       {t("domains.settings.button")}
                     </Button>
                   ) : null}
-                  {canWrite && d.managed && d.clusterCount === 0 ? (
+                  {canWrite && d.managed ? (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="text-destructive"
+                      variant="destructive"
+                      className="ml-auto"
                       disabled={deleteMutation.isPending}
-                      aria-label={t("domains.delete")}
                       onClick={() => askDelete(d.domain)}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      {t("domains.delete")}
                     </Button>
                   ) : null}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           ))}
         </div>
       )}

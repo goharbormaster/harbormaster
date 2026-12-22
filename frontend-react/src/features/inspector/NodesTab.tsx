@@ -30,7 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   formatK8sMemory,
   parseK8sMemoryBytes,
@@ -47,25 +47,13 @@ import type {
   SchemaField as SchemaFieldDef,
 } from "@/lib/deploy";
 import { StatusBadge } from "@/features/clusters/StatusBadge";
-import { useAuth } from "@/auth/AuthProvider";
 import { usePermission, PERMS } from "@/lib/perms";
 import {
   BareMetalHostsPanel,
   type BareMetalHost,
 } from "@/features/inspector/BareMetalHostsPanel";
 import { cn } from "@/lib/utils";
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
-}
+import { errText } from "@/lib/errors";
 
 interface AddNodeDisk {
   sizeGB: number;
@@ -135,7 +123,6 @@ export function NodesTab({
   onRefresh: () => void;
 }) {
   const { t } = useT();
-  const { me } = useAuth();
   const canWriteBaremetal = usePermission(PERMS.baremetalWrite);
   const canReadBaremetal = usePermission(PERMS.baremetalRead);
   const canManageNodes = usePermission(PERMS.nodesManage);
@@ -216,7 +203,7 @@ export function NodesTab({
       onRefresh();
     },
     onError: (err, vars) => {
-      toast.error(errMessage(err, t("nodes.failed.to.node.action", { action: vars.action })));
+      toast.error(errText(err, t("nodes.failed.to.node.action", { action: vars.action })));
     },
   });
 
@@ -234,7 +221,7 @@ export function NodesTab({
       });
       onRefresh();
     },
-    onError: (err) => toast.error(errMessage(err, t("nodes.failed.to.delete.node"))),
+    onError: (err) => toast.error(errText(err, t("nodes.failed.to.delete.node"))),
   });
 
   const bulkDelete = useMutation({
@@ -247,7 +234,7 @@ export function NodesTab({
       setSelected(new Set());
       onRefresh();
     },
-    onError: (err) => toast.error(errMessage(err, t("nodes.failed.to.delete.nodes"))),
+    onError: (err) => toast.error(errText(err, t("nodes.failed.to.delete.nodes"))),
   });
 
   const addNode = useMutation({
@@ -285,7 +272,7 @@ export function NodesTab({
       );
       onRefresh();
     },
-    onError: (err) => toast.error(errMessage(err, t("nodes.failed.to.add.node"))),
+    onError: (err) => toast.error(errText(err, t("nodes.failed.to.add.node"))),
   });
 
   // Manual bare-metal add: pick a free inventory host and join it.
@@ -309,7 +296,7 @@ export function NodesTab({
       toast.success(t("nodes.baremetal.added", { name: resp?.node || "" }));
       onRefresh();
     },
-    onError: (err) => toast.error(errMessage(err, t("nodes.failed.to.add.node"))),
+    onError: (err) => toast.error(errText(err, t("nodes.failed.to.add.node"))),
   });
 
   const originByName = useMemo(() => {
@@ -382,7 +369,7 @@ export function NodesTab({
             toast.error(
               t("nodes.failed.on.node.message", {
                 node: name,
-                message: errMessage(err, ""),
+                message: errText(err, ""),
               }),
             );
             return;

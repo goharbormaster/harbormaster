@@ -95,6 +95,10 @@ const (
 	// Cluster blueprints (saved, reusable cluster specifications).
 	PermBlueprintsRead  Permission = "blueprints:read"
 	PermBlueprintsWrite Permission = "blueprints:write" // create/update/delete
+
+	// Network inventory (underlay address pools, DNS zones and records).
+	PermNetworksRead  Permission = "networks:read"
+	PermNetworksWrite Permission = "networks:write" // pools, zones and records
 )
 
 // AllPermissions lists every concrete permission (custom roles may only
@@ -118,6 +122,7 @@ var AllPermissions = []Permission{
 	PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
 	PermAPIAccess,
 	PermBlueprintsRead, PermBlueprintsWrite,
+	PermNetworksRead, PermNetworksWrite,
 }
 
 func knownPermission(p Permission) bool {

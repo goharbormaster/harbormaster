@@ -15,6 +15,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/config"
 	"github.com/goharbormaster/harbormaster/internal/logger"
+	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/settings"
 )
 
@@ -155,7 +156,18 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	req.ApplyLogLevel(&candidate)
 	req.ApplyJobsRetention(&candidate)
 	req.ApplySessions(&candidate)
+	req.ApplyNetworks(&candidate)
 	candidate.Normalize()
+
+	// ExternalDNS webhook token: a Quartermaster reference must resolve
+	// before it is stored.
+	if tok := strings.TrimSpace(candidate.ExternalDNSToken); strings.HasPrefix(tok, "qm:") && s.quartermaster != nil {
+		id := strings.TrimSpace(strings.TrimPrefix(tok, "qm:"))
+		if err := s.quartermaster.ValidateRef(r.Context(), id, model.QuartermasterKindGenericSecret); err != nil {
+			writeAuthError(w, http.StatusBadRequest, "networks.externalDnsToken: "+err.Error())
+			return
+		}
+	}
 
 	if err := candidate.ValidateOIDC(); err != nil {
 		writeAuthError(w, http.StatusBadRequest, err.Error())
@@ -262,6 +274,13 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	s.h.SetMetricsEnabled(candidate.PrometheusEnabled)
 	s.h.SetBarrelmenConfig(candidate.BarrelmenEnabled, candidate.BarrelmenInstances, candidate.BarrelmanRules, candidate.BarrelmenReminderIntervalMinutes)
 	s.h.SetPluginSettings(candidate.PluginSettings)
+	s.h.SetNetworkSettings(!candidate.DNSAutoZoneDisabled, candidate.DNSPTRRecords)
+	s.h.SetExternalDNSToken(candidate.ExternalDNSToken)
+	if oldCfg.DNSAddr != candidate.DNSAddr {
+		if err := s.h.StartDNS(candidate.DNSAddr, candidate.DNSUpstream, candidate.DNSAllow, candidate.DNSTSIG); err != nil {
+			slog.Warn("dns listener reconfigure failed", "addr", candidate.DNSAddr, "error", err)
+		}
+	}
 	s.applyRuntimeConfig(candidate, newAuth, newProvider)
 	s.pruneJobHistory(candidate.JobsRetentionDays)
 	slog.Info("settings updated", "requiresRestart", s.requiresRestart(req))

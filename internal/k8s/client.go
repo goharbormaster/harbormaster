@@ -75,6 +75,7 @@ func Connect(config *rest.Config, rec model.ClusterRecord) (*Client, error) {
 	return &Client{
 		ClusterClient: clientset,
 		DynamicClient: dynClient,
+		RestConfig:    config,
 		ClusterRecord: rec,
 		Context:       context.Background(),
 	}, nil

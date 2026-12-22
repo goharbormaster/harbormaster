@@ -21,18 +21,8 @@ import { usePermission, PERMS } from "@/lib/perms";
 import type { SchemaField } from "@/lib/deploy";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import type { BarrelmanInfoShape } from "./BarrelmanScopeEditor";
-
-function errText(err: unknown): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string };
-      return parsed.error ?? err.body;
-    } catch {
-      return err.body;
-    }
-  }
-  return err instanceof Error ? err.message : String(err);
-}
+import { errText } from "@/lib/errors";
+import { ACCENT_BADGE } from "@/lib/styles";
 
 /**
  * Barrelmen view (the drydocks twin for alerting plugins):
@@ -243,17 +233,14 @@ export function BarrelmenView() {
                     <div className="min-w-0">
                       <div className="truncate text-base font-bold">{d.name}</div>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        <span className="rounded-full border border-[color-mix(in_oklch,var(--accent-blue)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent-blue)_12%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-blue)] uppercase">
+                        <span className={ACCENT_BADGE}>
                           {d.os}/{d.arch}
                         </span>
                         {d.builtin ? (
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
+                          <span className={ACCENT_BADGE}>
                             {t("barrelmen.builtin")}
                           </span>
                         ) : null}
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
-                          {t("drydocks.fields.count", { count: fields.length })}
-                        </span>
                       </div>
                     </div>
                   </div>

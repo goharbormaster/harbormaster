@@ -18,6 +18,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/backend/handlers"
 	"github.com/goharbormaster/harbormaster/internal/config"
+	"github.com/goharbormaster/harbormaster/internal/dns"
 	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/quartermaster"
 	"github.com/goharbormaster/harbormaster/internal/settings"
@@ -65,6 +66,9 @@ type Server struct {
 	// httpMetrics counts requests for the Prometheus exporter
 	// (GET /metrics; see metrics.go).
 	httpMetrics *httpMetricsCollector
+	// dnsStats snapshots the embedded DNS listener counters for
+	// /metrics (nil when the listener is off; set by the serve command).
+	dnsStats func() dns.Stats
 	// jobPruneLastNano throttles retention pruning from the record hook.
 	jobPruneLastNano atomic.Int64
 	// auditMu serializes appends to the audit JSONL log (audit.go).
@@ -111,6 +115,38 @@ func (s *Server) configSnapshot() config.Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.cfg
+}
+
+// SetDNSStats registers the embedded DNS listener's counter snapshot for
+// the Prometheus exporter (GET /metrics).
+func (s *Server) SetDNSStats(fn func() dns.Stats) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dnsStats = fn
+}
+
+// DNSProvider returns the zone provider the embedded DNS listener reads
+// (the handlers server, backed by the shared entity store).
+func (s *Server) DNSProvider() dns.Provider {
+	return s.h
+}
+
+// StartIngressRelay starts the optional app ingress relay on addr
+// ("" = off): it proxies zone hostnames to the owning cluster's ingress
+// controller through the Kubernetes API. TLS is used when a cert pair is
+// configured or the port is 443 (self-signed certificate when none is).
+func (s *Server) StartIngressRelay(addr, certFile, keyFile string) error {
+	return s.h.StartIngressRelay(addr, certFile, keyFile)
+}
+
+// StartDNS (re)starts the embedded DNS listener ("" = off).
+func (s *Server) StartDNS(addr string, upstreams, allow, tsig []string) error {
+	return s.h.StartDNS(addr, upstreams, allow, tsig)
+}
+
+// DNSStats returns the embedded DNS listener counters for /metrics.
+func (s *Server) DNSStats() dns.Stats {
+	return s.h.DNSStats()
 }
 
 // seedBundledData copies the image-bundled builtin app catalog

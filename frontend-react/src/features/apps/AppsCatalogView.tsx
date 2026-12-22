@@ -23,6 +23,7 @@ import {
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import { AppDetailModal } from "@/features/inspector/AppsTab";
 import { RequirementsList } from "@/features/apps/InstallAppModal";
+import { ACCENT_BADGE, MUTED_BADGE } from "@/lib/styles";
 
 function isYamlFile(fileName: string): boolean {
   const lower = fileName.toLowerCase();
@@ -187,10 +188,10 @@ export function AppsCatalogView() {
                     <div>
                       <div className="text-base font-bold">{app.name}</div>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        <span className="rounded-full border border-[color-mix(in_oklch,var(--accent-blue)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent-blue)_12%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-blue)] uppercase">
+                        <span className={ACCENT_BADGE}>
                           {String(app.type || "").toUpperCase()}
                         </span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
+                        <span className={MUTED_BADGE}>
                           {String(app.category || "").toUpperCase()}
                         </span>
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">

@@ -20,6 +20,7 @@ import { api, ApiError } from "@/lib/api";
 import { usePermission, PERMS } from "@/lib/perms";
 import type { DrydockInfo, SchemaField } from "@/lib/deploy";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
+import { ACCENT_BADGE } from "@/lib/styles";
 
 /**
  * Drydocks view: searchable plugin card grid in the Apps catalog
@@ -225,11 +226,8 @@ export function DrydocksView() {
                     <div className="min-w-0">
                       <div className="truncate text-base font-bold">{d.name}</div>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        <span className="rounded-full border border-[color-mix(in_oklch,var(--accent-blue)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent-blue)_12%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-blue)] uppercase">
+                        <span className={ACCENT_BADGE}>
                           {d.os}/{d.arch}
-                        </span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
-                          {t("drydocks.fields.count", { count: allFields.length })}
                         </span>
                       </div>
                     </div>

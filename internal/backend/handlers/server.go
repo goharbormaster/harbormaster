@@ -72,8 +72,13 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 		baremetalHosts: bmHosts,
 		domains:        domStore,
 		blueprints:     b.Blueprints,
+		networkPools:   b.NetworkPools,
+		dnsRecords:     b.DNSRecords,
+		dnsZones:       b.DNSZones,
+		dnsRuntime:     dnsRuntime{desired: strings.TrimSpace(cfg.DNSAddr), token: strings.TrimSpace(cfg.ExternalDNSToken)},
 	}
 	srv.SetPluginSettings(cfg.PluginSettings)
+	srv.SetNetworkSettings(!cfg.DNSAutoZoneDisabled, cfg.DNSPTRRecords)
 	srv.SetNodeAutoscalerDefaults(autoscalerDefaultsFromConfig(cfg))
 	srv.metricsEnabled.Store(cfg.PrometheusEnabled)
 	srv.barrelmen = barrelmen.NewManager(cfg.BarrelmenDir, cfg.DataDir)
@@ -372,6 +377,8 @@ func (s *Server) effectiveAutoscalerConfig(rec model.ClusterRecord) model.NodeAu
 }
 
 func (s *Server) Close() error {
+	s.StopDNS()
+	s.StopIngressRelay()
 	if s.barrelmen != nil {
 		s.barrelmen.Close()
 	}

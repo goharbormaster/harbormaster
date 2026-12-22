@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -32,6 +31,7 @@ import { AppsCatalogView } from "@/features/apps/AppsCatalogView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { QuartermasterView } from "@/features/quartermaster/QuartermasterView";
 import { DomainsView } from "@/features/domains/DomainsView";
+import { NetworksView } from "@/features/networks/NetworksView";
 import { DocsView } from "@/features/docs/DocsView";
 import { ConsoleDrawer } from "@/features/console/ConsoleDrawer";
 import { Tutorial } from "@/features/tutorial/Tutorial";
@@ -53,6 +53,7 @@ const NAV: { view: string; key: string; perm?: string }[] = [
   { view: "cluster", key: "ui.cluster.management", perm: PERMS.clustersRead },
   { view: "blueprints", key: "ui.blueprints", perm: PERMS.blueprintsRead },
   { view: "domains", key: "domains.title", perm: PERMS.domainsRead },
+  { view: "networks", key: "networks.title", perm: PERMS.networksRead },
   { view: "drydocks", key: "common.drydocks", perm: PERMS.drydocksRead },
   { view: "barrelmen", key: "barrelmen.title", perm: PERMS.barrelmenRead },
   { view: "apps", key: "common.apps", perm: PERMS.appsRead },
@@ -72,6 +73,7 @@ const VIEW_PERMS: Record<string, string> = {
   cluster: PERMS.clustersRead,
   blueprints: PERMS.blueprintsRead,
   domains: PERMS.domainsRead,
+  networks: PERMS.networksRead,
   drydocks: PERMS.drydocksRead,
   barrelmen: PERMS.barrelmenRead,
   apps: PERMS.appsRead,
@@ -91,14 +93,17 @@ function currentView(): string {
   return "cluster";
 }
 
-function navigate(view: string) {
+function navigate(view: string, params?: Record<string, string>) {
   const url = new URL(window.location.href);
-  // Leaving the cluster-detail page must drop its /cluster path
-  // (and the ?name= ref), otherwise the pathname check keeps
-  // rendering cluster-detail no matter which view was requested.
+  // A nav action starts the target view fresh: drop the previous view's
+  // state (zone=, tab=, doc=, name=) so e.g. Networks does not reopen the
+  // DNS zone visited before. Explicit params are re-applied below.
   url.pathname = "/";
-  url.searchParams.delete("name");
+  url.search = "";
   url.searchParams.set("view", view);
+  for (const [key, value] of Object.entries(params ?? {})) {
+    url.searchParams.set(key, value);
+  }
   window.history.pushState(null, "", url);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
@@ -468,7 +473,9 @@ export default function App() {
       ) : view === "settings" ? (
         <SettingsView onNavigate={navigate} />
       ) : view === "domains" ? (
-        <DomainsView />
+        <DomainsView onNavigate={navigate} />
+      ) : view === "networks" ? (
+        <NetworksView />
       ) : (
         <LostAtSea />
       )}

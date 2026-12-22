@@ -19,13 +19,14 @@ export type SSHQuartermasterKind = "ssh-password" | "ssh-private-key";
 const MANUAL = "__manual__";
 
 /** Vault credential list (metadata only — secrets are never returned). */
-export function useQuartermasters() {
+export function useQuartermasters(enabled = true) {
   return useQuery<QuartermasterEntry[]>({
     queryKey: ["quartermasters"],
     queryFn: async () => {
       const res = await api.get<{ quartermasters?: QuartermasterEntry[] }>("/api/quartermasters");
       return res.quartermasters ?? [];
     },
+    enabled,
   });
 }
 

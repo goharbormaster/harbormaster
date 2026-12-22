@@ -20,6 +20,8 @@ export const PERMS = {
   nodesManage: "nodes:manage",
   domainsRead: "domains:read",
   domainsWrite: "domains:write",
+  networksRead: "networks:read",
+  networksWrite: "networks:write",
   baremetalRead: "baremetal:read",
   baremetalWrite: "baremetal:write",
   resourcesRead: "resources:read",

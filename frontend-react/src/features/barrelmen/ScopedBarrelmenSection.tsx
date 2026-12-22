@@ -3,25 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   BarrelmanScopeEditor,
   type BarrelmanInfoShape,
   type BarrelmanScopeConfigShape,
   type BarrelmanScopeResponse,
 } from "./BarrelmanScopeEditor";
-
-function errText(err: unknown): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string };
-      return parsed.error ?? err.body;
-    } catch {
-      return err.body;
-    }
-  }
-  return err instanceof Error ? err.message : String(err);
-}
+import { errText } from "@/lib/errors";
 
 /**
  * A barrelman scope section (cluster settings / domain detail /

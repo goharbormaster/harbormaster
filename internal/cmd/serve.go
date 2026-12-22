@@ -22,9 +22,20 @@ import (
 
 func RunServe(args []string) error {
 	cfg := config.FromEnv()
+	dnsUpstreamFlag := strings.Join(cfg.DNSUpstream, ",")
+	dnsAllowFlag := strings.Join(cfg.DNSAllow, ",")
+	dnsTSIGFlag := strings.Join(cfg.DNSTSIG, ",")
 
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "Listen address (default :8080, or :8443 when TLS is configured)")
+	fs.StringVar(&cfg.DNSAddr, "dns-addr", cfg.DNSAddr, "Listen address of the embedded DNS server (e.g. 127.0.0.1:53; env HARBORMASTER_DNS_ADDR). Unset = DNS server off (zones/records are still managed)")
+	fs.StringVar(&cfg.IngressAddr, "ingress-addr", cfg.IngressAddr, "Listen address of the app ingress relay (e.g. 127.0.0.1:8081; env HARBORMASTER_INGRESS_ADDR). Unset = relay off")
+	fs.StringVar(&cfg.IngressTLSCertFile, "ingress-tls-cert", cfg.IngressTLSCertFile, "TLS certificate for the ingress relay (PEM; a self-signed one is generated when the relay port is 443; env HARBORMASTER_INGRESS_TLS_CERT_FILE)")
+	fs.StringVar(&cfg.IngressTLSKeyFile, "ingress-tls-key", cfg.IngressTLSKeyFile, "TLS private key for the ingress relay (PEM, paired with --ingress-tls-cert; env HARBORMASTER_INGRESS_TLS_KEY_FILE)")
+	fs.StringVar(&dnsUpstreamFlag, "dns-upstream", dnsUpstreamFlag, "Upstream resolvers for non-authoritative DNS queries, comma-separated (env HARBORMASTER_DNS_UPSTREAM; default: the host resolvers)")
+	fs.StringVar(&dnsAllowFlag, "dns-allow", dnsAllowFlag, "Clients allowed to recurse or transfer, comma-separated IPs/CIDRs (env HARBORMASTER_DNS_ALLOW; default: none - never an open resolver)")
+	fs.StringVar(&dnsTSIGFlag, "dns-tsig", dnsTSIGFlag, "AXFR TSIG keys as name:secret[:algorithm], comma-separated (env HARBORMASTER_DNS_TSIG)")
+	fs.StringVar(&cfg.ExternalDNSToken, "external-dns-token", cfg.ExternalDNSToken, "Token for the ExternalDNS webhook provider at /api/webhook/externaldns/<token> (env HARBORMASTER_EXTERNAL_DNS_TOKEN; empty = disabled)")
 	fs.StringVar(&cfg.TLSCertFile, "tls-cert", cfg.TLSCertFile, "TLS certificate file (PEM). With --tls-key the server speaks HTTPS; unset serves plain HTTP (env HARBORMASTER_TLS_CERT_FILE)")
 	fs.StringVar(&cfg.TLSKeyFile, "tls-key", cfg.TLSKeyFile, "TLS private key file (PEM), paired with --tls-cert (env HARBORMASTER_TLS_KEY_FILE)")
 	fs.StringVar(&cfg.StoreDSN, "store", cfg.StoreDSN, "Entity store DSN for all stores (settings, clusters, users, groups, domains, jobs, tokens, bare-metal hosts): file path, postgres://..., or mysql://...")
@@ -50,6 +61,9 @@ func RunServe(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	cfg.DNSUpstream = splitCommaList(dnsUpstreamFlag)
+	cfg.DNSAllow = splitCommaList(dnsAllowFlag)
+	cfg.DNSTSIG = splitCommaList(dnsTSIGFlag)
 	if detached && os.Getenv(detachedChildEnv) != "1" {
 		return runDetached(args)
 	}
@@ -125,6 +139,31 @@ func RunServe(args []string) error {
 
 	slog.SetDefault(slog.New(webSrv.WrapLogger(slog.Default().Handler())))
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Embedded authoritative DNS: opt-in via --dns-addr (or the Networks
+	// settings, which start/stop it live). It answers the managed zones
+	// from the shared store and forwards everything else (allow-listed
+	// clients only).
+	if err := webSrv.StartDNS(cfg.DNSAddr, cfg.DNSUpstream, cfg.DNSAllow, cfg.DNSTSIG); err != nil {
+		return err
+	}
+	webSrv.SetDNSStats(webSrv.DNSStats)
+	if strings.TrimSpace(cfg.DNSAddr) != "" {
+		slog.Info("DNS server listening", "addr", cfg.DNSAddr,
+			"upstreams", cfg.DNSUpstream, "allow", cfg.DNSAllow,
+			"tsigKeys", len(cfg.DNSTSIG) > 0)
+	}
+	// App ingress relay (opt-in): proxies zone hostnames to the owning
+	// cluster's ingress controller through the Kubernetes API.
+	if err := webSrv.StartIngressRelay(cfg.IngressAddr, cfg.IngressTLSCertFile, cfg.IngressTLSKeyFile); err != nil {
+		return err
+	}
+	if strings.TrimSpace(cfg.IngressAddr) != "" {
+		slog.Info("app ingress relay listening", "addr", cfg.IngressAddr)
+	}
+
 	httpSrv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           webSrv.Handler(),
@@ -141,9 +180,6 @@ func RunServe(args []string) error {
 			slog.Error("graceful shutdown failed", "error", err)
 		}
 	})
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	scheme := "http"
@@ -243,4 +279,15 @@ func validateServeAuth(cfg config.Config) error {
 		return nil
 	}
 	return fmt.Errorf("refusing to serve on non-loopback address %q without authentication: set HARBORMASTER_TOKEN or HARBORMASTER_AUTH_USERNAME + HARBORMASTER_AUTH_PASSWORD (or bind 127.0.0.1)", cfg.Addr)
+}
+
+// splitCommaList splits a comma-separated flag value, dropping empties.
+func splitCommaList(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

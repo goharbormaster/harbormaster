@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { NumberInput } from "@/components/ui/number-input";
 import { useAuth } from "@/auth/AuthProvider";
+import { Field } from "@/components/Field";
 import { useT } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
 import type { CatalogApp } from "@/lib/apps";
@@ -26,12 +27,12 @@ import {
 import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
 import { StringListField } from "@/features/clusters/SchemaField";
 import { BarrelmanScopeEditor } from "@/features/barrelmen/BarrelmanScopeEditor";
-import { FieldHint } from "@/components/FieldHint";
+import { useQuartermasters } from "@/features/quartermaster/QuartermasterSelect";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { PERMS, hasPermission, usePermission } from "@/lib/perms";
 import { UsersPanel } from "./UsersPanel";
 import { TLSSettingsCard } from "./TLSSettingsCard";
-import { cn } from "@/lib/utils";
+import { splitList } from "@/lib/utils";
 
 interface SettingsShape {
   server?: { addr?: string; logLevel?: string };
@@ -92,6 +93,12 @@ interface SettingsShape {
     scaleDownUtilizationPercent?: number;
   };
   metrics?: { enabled?: boolean };
+  networks?: {
+    autoCreateZones?: boolean;
+    ptrRecords?: boolean;
+    dnsAddr?: string;
+    externalDnsToken?: string;
+  };
   barrelmen?: {
     enabled?: boolean;
     configs?: Record<string, Record<string, string>>;
@@ -187,6 +194,7 @@ const TABS = [
   { id: "server", labelKey: "common.server.logging" },
   { id: "auth", labelKey: "common.authentication.roles" },
   { id: "sessions", labelKey: "settings.user.sessions" },
+  { id: "networks", labelKey: "networks.title" },
   { id: "oidc", labelKey: "settings.oidc.provider.sso" },
   { id: "ldap", labelKey: "settings.ldap.directory" },
   { id: "users", labelKey: "common.users.groups" },
@@ -208,43 +216,8 @@ function isExperimentalTab(tb: TabDef): boolean {
   return "experimental" in tb && tb.experimental === true;
 }
 
-function splitList(text: string): string[] {
-  return String(text || "")
-    .split(/[\s,]+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
 function joinList(list: string[] | undefined): string {
   return Array.isArray(list) ? list.join(", ") : "";
-}
-
-function Field({
-  label,
-  hint,
-  badge,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  badge?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid content-start gap-1.5">
-      <div className="flex min-h-5 items-center gap-1.5">
-        <Label>
-          {label}{" "}
-          {badge ? (
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
-              Restart
-            </span>
-          ) : null}
-        </Label>
-        {hint ? <FieldHint lines={[hint]} /> : null}
-      </div>
-      {children}
-    </div>
-  );
 }
 
 function GroupSelect({
@@ -313,7 +286,7 @@ function ToggleRow({
  * binary status + download, and the Users & Groups panel.
  */
 export function SettingsView({ onNavigate }: { onNavigate: (view: string) => void }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   const { me } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabId>("server");
@@ -342,6 +315,10 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     queryKey: ["settings"],
     queryFn: () => api.get<SettingsResponse>("/api/settings"),
   });
+  // Quartermaster entries can back the ExternalDNS token (qm:<id>).
+  const canReadQuartermaster = hasPermission(me, PERMS.quartermasterRead);
+  const quartermastersQuery = useQuartermasters(canReadQuartermaster);
+  const quartermasters = quartermastersQuery.data ?? [];
   // Managed groups are the targets of the OIDC/LDAP group mapping editor.
   const localGroupsQuery = useQuery<{ groups?: { name: string }[] }>({
     queryKey: ["groups"],
@@ -396,6 +373,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       nodeAutoscaler: st.nodeAutoscaler,
       barrelmen: st.barrelmen,
       metrics: st.metrics,
+      networks: st.networks,
       appRepositories: st.appRepositories,
     });
     setLocalUser(st.localUser || {});
@@ -550,6 +528,14 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
           parseInt(String(form.sessions?.redisPingTimeoutSeconds ?? 5), 10) || 0,
       },
       metrics: { enabled: Boolean(form.metrics?.enabled) },
+      networks: {
+        autoCreateZones: form.networks?.autoCreateZones !== false,
+        ptrRecords: Boolean(form.networks?.ptrRecords),
+        ...(form.networks?.dnsAddr !== undefined ? { dnsAddr: form.networks.dnsAddr } : {}),
+        ...(form.networks?.externalDnsToken !== undefined
+          ? { externalDnsToken: form.networks.externalDnsToken }
+          : {}),
+      },
       barrelmen: {
         enabled: Boolean(form.barrelmen?.enabled),
         configs: form.barrelmen?.configs ?? {},
@@ -1229,6 +1215,90 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
                 </Field>
               </div>
             </div>
+          ) : null}
+
+          {tab === "networks" ? (
+            <section className="rounded-lg border p-4">
+              <div className="mb-1 text-sm font-semibold">{t("networks.title")}</div>
+              <ToggleRow
+                checked={form.networks?.autoCreateZones !== false}
+                title={t("networks.settings.autoZones")}
+                sub={t("networks.settings.autoZones.hint")}
+                onCheckedChange={(v) =>
+                  setSection("networks", { ...form.networks, autoCreateZones: v })
+                }
+              />
+              <ToggleRow
+                checked={Boolean(form.networks?.ptrRecords)}
+                title={t("networks.settings.ptr")}
+                sub={t("networks.settings.ptr.hint")}
+                onCheckedChange={(v) =>
+                  setSection("networks", { ...form.networks, ptrRecords: v })
+                }
+              />
+              <ToggleRow
+                checked={form.networks?.dnsAddr !== undefined && form.networks?.dnsAddr !== ""}
+                title={t("networks.settings.dns")}
+                sub={t("networks.settings.dns.hint")}
+                onCheckedChange={(v) =>
+                  setSection("networks", {
+                    ...form.networks,
+                    dnsAddr: v ? form.networks?.dnsAddr || "127.0.0.1:53" : "",
+                  })
+                }
+              />
+              <div className="mt-2 max-w-sm">
+                <Field label={t("networks.settings.dns.addr")}>
+                  <Input
+                    value={form.networks?.dnsAddr ?? ""}
+                    placeholder="127.0.0.1:53"
+                    onChange={(e) =>
+                      setSection("networks", { ...form.networks, dnsAddr: e.target.value })
+                    }
+                  />
+                </Field>
+              </div>
+              <div className="mt-4 grid max-w-xl gap-2">
+                <Field
+                  label={t("networks.settings.externalDnsToken")}
+                  hint={t("networks.settings.externalDnsToken.hint")}
+                >
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    value={form.networks?.externalDnsToken ?? ""}
+                    placeholder={t("networks.settings.externalDnsToken.placeholder")}
+                    onChange={(e) =>
+                      setSection("networks", { ...form.networks, externalDnsToken: e.target.value })
+                    }
+                  />
+                </Field>
+                {canReadQuartermaster && quartermasters.some((q) => q.kind === "generic-secret") ? (
+                  <Field label={t("networks.settings.externalDnsToken.pick")}>
+                    <Select
+                      value=""
+                      onValueChange={(v) =>
+                        v &&
+                        setSection("networks", { ...form.networks, externalDnsToken: "qm:" + v })
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder={t("networks.settings.externalDnsToken.pick")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {quartermasters
+                          .filter((q) => q.kind === "generic-secret")
+                          .map((q) => (
+                            <SelectItem key={q.id} value={q.id}>
+                              {q.name} ({q.kind})
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                ) : null}
+              </div>
+            </section>
           ) : null}
 
           {tab === "updates" ? (

@@ -59,6 +59,38 @@ type Config struct {
 	DataDir  string
 	LogLevel string
 
+	// DNSAddr enables the embedded authoritative DNS server when set
+	// (HARBORMASTER_DNS_ADDR, e.g. 127.0.0.1:53). Zones and records are
+	// managed either way.
+	DNSAddr string
+	// DNSUpstream are the resolvers non-authoritative queries are
+	// forwarded to (HARBORMASTER_DNS_UPSTREAM, comma-separated; default:
+	// the host resolvers).
+	DNSUpstream []string
+	// DNSAllow lists clients allowed to recurse (HARBORMASTER_DNS_ALLOW,
+	// comma-separated CIDRs/IPs; empty = none).
+	DNSAllow []string
+	// DNSTSIG lists AXFR keys as name:secret[:algorithm]
+	// (HARBORMASTER_DNS_TSIG, comma-separated).
+	DNSTSIG []string
+	// IngressAddr enables the app ingress relay when set
+	// (HARBORMASTER_INGRESS_ADDR, e.g. 127.0.0.1:8081): HTTP requests for
+	// zone hostnames are proxied to the owning cluster's ingress.
+	IngressAddr string
+	// IngressTLSCertFile/IngressTLSKeyFile serve the ingress relay over
+	// HTTPS (a self-signed certificate is used when the relay port is 443
+	// and no pair is configured).
+	IngressTLSCertFile string
+	IngressTLSKeyFile  string
+	// ExternalDNSToken enables the ExternalDNS webhook provider at
+	// /api/webhook/externaldns/<token> (HARBORMASTER_EXTERNAL_DNS_TOKEN;
+	// empty = disabled).
+	ExternalDNSToken string
+	// DNSAutoZoneDisabled turns off creating a zone with every domain
+	// (settings.Networks.AutoCreateZones=false).
+	DNSAutoZoneDisabled bool
+	// DNSPTRRecords enables reverse (PTR) zone generation.
+	DNSPTRRecords bool
 	// TLSCertFile/TLSKeyFile enable HTTPS when both are set
 	// (HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE, or
 	// --tls-cert/--tls-key). Empty means plain HTTP - the default.
@@ -264,6 +296,45 @@ func FromEnv() Config {
 	cfg := Default()
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_ADDR")); v != "" {
 		cfg.Addr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_ADDR")); v != "" {
+		cfg.DNSAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_UPSTREAM")); v != "" {
+		cfg.DNSUpstream = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSUpstream = append(cfg.DNSUpstream, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_ALLOW")); v != "" {
+		cfg.DNSAllow = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSAllow = append(cfg.DNSAllow, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_TSIG")); v != "" {
+		cfg.DNSTSIG = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSTSIG = append(cfg.DNSTSIG, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_EXTERNAL_DNS_TOKEN")); v != "" {
+		cfg.ExternalDNSToken = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_ADDR")); v != "" {
+		cfg.IngressAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_TLS_CERT_FILE")); v != "" {
+		cfg.IngressTLSCertFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_TLS_KEY_FILE")); v != "" {
+		cfg.IngressTLSKeyFile = v
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_CERT_FILE")); v != "" {
 		cfg.TLSCertFile = v

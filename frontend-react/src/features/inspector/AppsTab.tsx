@@ -1,22 +1,18 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
-import { ExternalLink, Package, RefreshCw, Rocket } from "lucide-react";
+import { ExternalLink, Package, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -26,14 +22,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import {
   appMatchesSearch,
   appsById,
-  hasRequirements,
   isProvisioningManagedApp,
-  requirementGroups,
-  suggestedApps,
   type AppJobStatus,
   type CatalogApp,
   type InstalledRelease,
@@ -41,11 +34,11 @@ import {
 } from "@/lib/apps";
 import { statusLabelKey } from "@/lib/cluster";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
-import { AppFieldsForm } from "@/features/clusters/AppFieldInputs";
 import { usePermission, PERMS } from "@/lib/perms";
 import { StatusBadge } from "@/features/clusters/StatusBadge";
-import { cn } from "@/lib/utils";
 import { InstallAppModal, RequirementsList, type InstallForm } from "@/features/apps/InstallAppModal";
+import { errText } from "@/lib/errors";
+import { MUTED_BADGE } from "@/lib/styles";
 
 export interface LogSink {
   set: (text: string) => void;
@@ -66,18 +59,6 @@ export function isAppJobStatus(job: AppJobStatus | undefined | null): boolean {
     job.action === "install" ||
     job.action === "update"
   );
-}
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
 }
 
 function AccessLink({ url }: { url?: string }) {
@@ -182,11 +163,13 @@ function AppsTabInner({
   inspectable,
   clusterStatus,
   logSink,
+  onOpenNamespace,
 }: {
   refLabel: string;
   inspectable: boolean;
   clusterStatus?: string;
   logSink: LogSink;
+  onOpenNamespace?: (namespace: string) => void;
 }) {
   const { t } = useT();
   const canInstall = usePermission(PERMS.appsInstall);
@@ -377,8 +360,8 @@ function AppsTabInner({
         next.delete(vars.app.id);
         return next;
       });
-      logSink.append(`[ERROR] Installation failed: ${errMessage(err, "")}`);
-      toast.error(errMessage(err, t("apps.installation.failed")));
+      logSink.append(`[ERROR] Installation failed: ${errText(err, "")}`);
+      toast.error(errText(err, t("apps.installation.failed")));
     },
   });
 
@@ -433,7 +416,7 @@ function AppsTabInner({
     },
     onError: (err, r) => {
       logSink.append(
-        t("apps.error.uninstall.failed.message", { message: errMessage(err, "") }),
+        t("apps.error.uninstall.failed.message", { message: errText(err, "") }),
       );
       void r;
     },
@@ -470,7 +453,7 @@ function AppsTabInner({
       );
       refreshLists();
     },
-    onError: (err) => toast.error(errMessage(err, "Failed to delete manifest app")),
+    onError: (err) => toast.error(errText(err, "Failed to delete manifest app")),
   });
 
   const askDeleteManifest = (g: ManifestGroup) => {
@@ -537,7 +520,7 @@ function AppsTabInner({
               ) : releasesQuery.isError ? (
                 <TableRow>
                   <TableCell colSpan={6} className="text-muted-foreground">
-                    {errMessage(releasesQuery.error, "Unable to fetch installed apps")}
+                    {errText(releasesQuery.error, "Unable to fetch installed apps")}
                   </TableCell>
                 </TableRow>
               ) : releases.length === 0 ? (
@@ -554,7 +537,14 @@ function AppsTabInner({
                       <AccessLink url={r.url} />
                     </TableCell>
                     <TableCell>
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{r.namespace}</span>
+                      <button
+                        type="button"
+                        className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
+                        title={r.namespace}
+                        onClick={() => onOpenNamespace?.(r.namespace)}
+                      >
+                        {r.namespace}
+                      </button>
                     </TableCell>
                     <TableCell>{r.chart}</TableCell>
                     <TableCell className="text-muted-foreground">{r.appVersion || "—"}</TableCell>
@@ -628,7 +618,7 @@ function AppsTabInner({
               ) : manifestsQuery.isError ? (
                 <TableRow>
                   <TableCell colSpan={5} className="text-muted-foreground">
-                    {errMessage(manifestsQuery.error, "Unable to fetch manifest apps")}
+                    {errText(manifestsQuery.error, "Unable to fetch manifest apps")}
                   </TableCell>
                 </TableRow>
               ) : manifestGroups.length === 0 ? (
@@ -659,9 +649,18 @@ function AppsTabInner({
                         <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{g.release}</span>
                       </TableCell>
                       <TableCell>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                          {g.namespace || "—"}
-                        </span>
+                        {g.namespace ? (
+                          <button
+                            type="button"
+                            className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
+                            title={g.namespace}
+                            onClick={() => onOpenNamespace?.(g.namespace)}
+                          >
+                            {g.namespace}
+                          </button>
+                        ) : (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {g.objects.length} ({kinds})
@@ -730,7 +729,7 @@ function AppsTabInner({
         ) : catalogQuery.isError ? (
           <p className="text-sm text-destructive">
             {t("apps.failed.to.load.catalog.message", {
-              message: errMessage(catalogQuery.error, ""),
+              message: errText(catalogQuery.error, ""),
             })}
           </p>
         ) : available.length === 0 ? (
@@ -771,7 +770,7 @@ function AppsTabInner({
                           <span className="rounded-full border px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-blue)] uppercase">
                             {String(app.type || "app").toUpperCase()}
                           </span>
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
+                          <span className={MUTED_BADGE}>
                             {String(app.category || "Unknown").toUpperCase()}
                           </span>
                           <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">

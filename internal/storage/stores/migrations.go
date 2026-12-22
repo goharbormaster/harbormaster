@@ -50,6 +50,60 @@ type migration struct {
 var migrations = []migration{
 	{version: 1, name: "baseline", apply: applyBaseline},
 	{version: 2, name: "blueprints", apply: applyBlueprints},
+	{version: 3, name: "network-management", apply: applyNetworkManagement},
+}
+
+// applyNetworkManagement adds the network inventory and DNS tables
+// (NetworkPool, DNSRecord, DNSZone).
+func applyNetworkManagement(ctx context.Context, ex execer, driver string) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS network_pools (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			payload JSONB NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS dns_records (
+			id TEXT PRIMARY KEY,
+			domain TEXT NOT NULL,
+			payload JSONB NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_dns_records_domain ON dns_records (domain)`,
+		`CREATE TABLE IF NOT EXISTS dns_zones (
+			domain TEXT PRIMARY KEY,
+			payload JSONB NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL
+		)`,
+	}
+	if isMySQLDriver(driver) {
+		stmts = []string{
+			`CREATE TABLE IF NOT EXISTS network_pools (
+				id VARCHAR(255) PRIMARY KEY,
+				name VARCHAR(255) NOT NULL,
+				payload LONGTEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL
+			)`,
+			`CREATE TABLE IF NOT EXISTS dns_records (
+				id VARCHAR(255) PRIMARY KEY,
+				domain VARCHAR(255) NOT NULL,
+				payload LONGTEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL,
+				INDEX idx_dns_records_domain (domain(128))
+			)`,
+			`CREATE TABLE IF NOT EXISTS dns_zones (
+				domain VARCHAR(255) PRIMARY KEY,
+				payload LONGTEXT NOT NULL,
+				created_at TIMESTAMP NOT NULL
+			)`,
+		}
+	}
+	for _, stmt := range stmts {
+		if _, err := ex.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply network management DDL: %w", err)
+		}
+	}
+	return nil
 }
 
 func isMySQLDriver(driver string) bool { return driver == "mysql" }

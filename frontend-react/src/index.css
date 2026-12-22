@@ -383,13 +383,6 @@
   stroke-dasharray: 1;
   animation: hm-line-draw 1.1s cubic-bezier(0.4, 0, 0.2, 1) both;
 }
-@keyframes hm-area-in {
-  from { opacity: 0; }
-  to { opacity: 0.14; }
-}
-.hm-area-in {
-  animation: hm-area-in 0.9s ease-out both;
-}
 @keyframes hm-dot-pulse {
   0% { opacity: 1; }
   50% { opacity: 0.35; }
@@ -557,7 +550,7 @@ svg.hm-wheel:hover {
 .hm-stagger > *:nth-child(12) { animation-delay: 440ms; }
 .hm-stagger > *:nth-child(n + 13) { animation-delay: 480ms; }
 @media (prefers-reduced-motion: reduce) {
-  .hm-fade-up, .hm-line-draw, .hm-area-in, .hm-dot-pulse,
+  .hm-fade-up, .hm-line-draw, .hm-dot-pulse,
   .hm-logo:hover .hm-wheel, svg.hm-wheel:hover, .hm-konami-party .hm-wheel,
   :root[data-theme^="neongrid-"] .hm-logo:hover .hm-wheel,
   :root[data-theme^="neongrid-"] svg.hm-wheel:hover,

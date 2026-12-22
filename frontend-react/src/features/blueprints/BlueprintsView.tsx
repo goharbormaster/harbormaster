@@ -6,11 +6,11 @@ import { Boxes, Download, Eye, Pencil, Play, Plus, Trash2, Upload } from "lucide
 import { api } from "@/lib/api";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BlueprintEditor } from "./BlueprintEditor";
 import type { ClusterBlueprint } from "@/lib/blueprints";
 import type { CatalogApp } from "@/lib/apps";
 import { PERMS, usePermission } from "@/lib/perms";
+import { ACCENT_BADGE, MUTED_BADGE } from "@/lib/styles";
 
 /**
  * Cluster blueprints: saved, reusable cluster specs. "Create cluster"
@@ -146,39 +146,42 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
       {query.isLoading ? (
         <p className="text-sm text-muted-foreground">{t("blueprints.loading")}</p>
       ) : list.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            {t("blueprints.empty")}
-          </CardContent>
-        </Card>
+        <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-4 py-10 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent">
+            <Boxes className="h-5 w-5 text-muted-foreground" />
+          </span>
+          <p className="max-w-md text-sm text-muted-foreground">{t("blueprints.empty")}</p>
+        </div>
       ) : (
         <div className="hm-stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((bp) => (
-            <Card key={bp.id} className="flex flex-col">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Boxes className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{bp.name}</span>
-                  {bp.builtIn ? (
-                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-normal text-primary">
-                      {t("blueprints.builtin")}
-                    </span>
-                  ) : null}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col gap-2">
-                {bp.description ? (
-                  <p className="text-sm text-muted-foreground">{bp.description}</p>
-                ) : null}
-                <div className="flex flex-wrap gap-1.5">
-                  {badges(bp).map((b) => (
-                    <span key={b} className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                      {b}
-                    </span>
-                  ))}
+            <div key={bp.id} className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
+              <div>
+                <div className="mb-2.5 flex items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
+                    <Boxes className="h-6 w-6" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-base font-bold">{bp.name}</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {bp.builtIn ? (
+                        <span className={ACCENT_BADGE}>
+                          {t("blueprints.builtin")}
+                        </span>
+                      ) : null}
+                      {badges(bp).map((b) => (
+                        <span key={b} className={MUTED_BADGE}>
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
+                {bp.description ? (
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{bp.description}</p>
+                ) : null}
                 {bp.apps?.length ? (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {bp.apps.map((a) => (
                       <span
                         key={a.appId}
@@ -189,7 +192,12 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
                     ))}
                   </div>
                 ) : null}
-                <div className="mt-auto flex flex-wrap gap-2 pt-2">
+              </div>
+              <div className="flex items-center justify-between gap-2 border-t pt-2.5">
+                <span className="text-xs text-muted-foreground">
+                  {t("blueprints.apps.count", { count: bp.apps?.length ?? 0 })}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => onUse(bp)}>
                     <Play className="mr-1 h-3.5 w-3.5" />
                     {t("blueprints.use")}
@@ -211,21 +219,21 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
                   {canWrite && !bp.builtIn ? (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      aria-label={t("blueprints.delete")}
+                      variant="destructive"
+                      className="ml-auto"
                       onClick={() => {
                         if (window.confirm(t("blueprints.delete.confirm", { name: bp.name }))) {
                           remove.mutate(bp.id);
                         }
                       }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      {t("blueprints.delete")}
                     </Button>
                   ) : null}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           ))}
         </div>
       )}

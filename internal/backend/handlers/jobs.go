@@ -392,6 +392,7 @@ func (s *Server) executeExistingDestroyWorkflow(ctx context.Context, job *jobs.J
 		_ = os.Remove(existing.Kubeconfig)
 	}
 	_ = s.store.Delete(ctx, existing.ID)
+	s.bumpClusterZoneSerial(ctx, existing)
 	if s.barrelmen != nil {
 		s.barrelmen.SetClusterScope(existing.ID, model.BarrelmanScopeConfig{})
 	}
@@ -423,6 +424,7 @@ func (s *Server) executeDestroyWorkflow(ctx context.Context, job *jobs.Job, d *d
 
 	if hasExisting {
 		_ = s.store.Delete(ctx, existing.ID)
+		s.bumpClusterZoneSerial(ctx, existing)
 		if s.barrelmen != nil {
 			s.barrelmen.SetClusterScope(existing.ID, model.BarrelmanScopeConfig{})
 		}

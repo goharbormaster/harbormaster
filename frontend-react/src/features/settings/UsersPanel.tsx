@@ -15,10 +15,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
 import { ConfirmDialog, type ConfirmOptions } from "@/features/clusters/ConfirmDialog";
 import { cn } from "@/lib/utils";
+import { errText } from "@/lib/errors";
 
 /** Groups seeded at startup with preset-driven grants (read-only checklist). */
 const BUILTIN_GROUP_NAMES = new Set(["admin", "operator", "user"]);
@@ -50,18 +51,6 @@ interface ApiToken {
   createdAt?: string;
   lastUsedAt?: string;
   revoked?: boolean;
-}
-
-function errMessage(err: unknown, fallback: string): string {
-  if (err instanceof ApiError) {
-    try {
-      const parsed = JSON.parse(err.body) as { error?: string; message?: string };
-      return parsed.error ?? parsed.message ?? fallback;
-    } catch {
-      return err.body || fallback;
-    }
-  }
-  return fallback;
 }
 
 function formatDate(iso: string | undefined, neverLabel: string): string {
@@ -273,7 +262,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   const permissionNames = permsQuery.data?.permissions ?? [];
   const tokensList = tokensQuery.data?.tokens ?? [];
   const loadError = usersQuery.error
-    ? errMessage(usersQuery.error, t("settings.failed.to.load.users"))
+    ? errText(usersQuery.error, t("settings.failed.to.load.users"))
     : undefined;
 
   const invalidate = () => {
@@ -294,7 +283,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       setEditingUserId(null);
       invalidate();
     },
-    onError: (err) => toast.error(errMessage(err, t("settings.failed.to.save.user"))),
+    onError: (err) => toast.error(errText(err, t("settings.failed.to.save.user"))),
   });
 
   const deleteUser = useMutation({
@@ -305,7 +294,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       if (tokensForUserId === id) setTokensForUserId(null);
       invalidate();
     },
-    onError: (err) => toast.error(errMessage(err, t("settings.failed.to.delete.user"))),
+    onError: (err) => toast.error(errText(err, t("settings.failed.to.delete.user"))),
   });
 
   const saveGroup = useMutation({
@@ -330,7 +319,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       setEditingGroupName(null);
       invalidate();
     },
-    onError: (err) => toast.error(errMessage(err, t("settings.failed.to.save.group"))),
+    onError: (err) => toast.error(errText(err, t("settings.failed.to.save.group"))),
   });
 
   const deleteGroup = useMutation({
@@ -340,7 +329,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       if (editingGroupName === name) setEditingGroupName(null);
       invalidate();
     },
-    onError: (err) => toast.error(errMessage(err, t("settings.failed.to.delete.group"))),
+    onError: (err) => toast.error(errText(err, t("settings.failed.to.delete.group"))),
   });
 
   const revokeToken = useMutation({
@@ -352,7 +341,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       toast.success(t("settings.token.revoked"));
       void queryClient.invalidateQueries({ queryKey: ["user-tokens", tokensForUserId] });
     },
-    onError: (err) => toast.error(errMessage(err, t("settings.failed.to.revoke.token"))),
+    onError: (err) => toast.error(errText(err, t("settings.failed.to.revoke.token"))),
   });
 
   const openNewUser = () => {
