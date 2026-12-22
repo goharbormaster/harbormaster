@@ -89,6 +89,8 @@ export interface DNSOverview {
   zones: DNSZoneSummary[];
   serverAddr?: string;
   serverRunning: boolean;
+  ingressAddr?: string;
+  ingressRunning?: boolean;
   autoCreateZones: boolean;
   ptrRecords: boolean;
 }

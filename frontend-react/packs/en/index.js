@@ -685,6 +685,7 @@ export const STRINGS = {
   "logs.close.tab": "Close log tab",
   "logs.cluster.operations": "Cluster operations",
   "logs.no.app.logs": "No app activity yet - install, update or uninstall an app and its log tab appears here.",
+  "logs.no.cluster.logs": "No cluster operations yet - deploy, power or destroy a cluster and its log tab appears here.",
   "monitoring.autoscaler": "Autoscaler",
   "monitoring.byDomain": "Clusters by domain",
   "monitoring.byPlatform": "Clusters by platform",
@@ -732,6 +733,7 @@ export const STRINGS = {
   "networks.dns.export": "Export zone file",
   "networks.dns.flags": "Flags",
   "networks.dns.hint": "Authoritative zones per domain with generated and manual records, reverse zones, and the ExternalDNS webhook.",
+  "networks.dns.ingress.running": "Ingress relay listening on {addr}",
   "networks.dns.minimum": "Minimum TTL (s)",
   "networks.dns.name": "Name",
   "networks.dns.open": "Open",
@@ -1387,6 +1389,5 @@ export const STRINGS = {
   "vuln.vulnerability.scan.completed": "Vulnerability scan completed",
   "vuln.vulnerability.scan.failed.message": "Vulnerability scan failed: {message}",
   "vuln.vulnerability.scan.started.progress.in.the": "Vulnerability scan started — progress in the Logs tab",
-  "logs.no.cluster.logs": "No cluster operations yet - deploy, power or destroy a cluster and its log tab appears here.",
 };
 

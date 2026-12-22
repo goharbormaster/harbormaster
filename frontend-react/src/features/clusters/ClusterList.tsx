@@ -175,6 +175,7 @@ export function ClusterList({
 
   const canCreate = usePermission(PERMS.clustersCreate);
   const canDeleteCluster = usePermission(PERMS.clustersDelete);
+  const canClusterSettings = usePermission(PERMS.clustersSettings);
   const deleteMutation = useMutation({
     mutationFn: async (ref: string) =>
       api.del(`/api/clusters/${encodeURIComponent(ref)}`),
@@ -444,15 +445,17 @@ export function ClusterList({
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-1"
-                            onClick={() => setDnsCluster(c)}
-                          >
-                            <Globe className="h-3.5 w-3.5" />
-                            {t("cluster.dns.button")}
-                          </Button>
+                          {canClusterSettings ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="gap-1"
+                              onClick={() => setDnsCluster(c)}
+                            >
+                              <Globe className="h-3.5 w-3.5" />
+                              {t("cluster.dns.button")}
+                            </Button>
+                          ) : null}
                           <Button
                             variant="outline"
                             size="sm"

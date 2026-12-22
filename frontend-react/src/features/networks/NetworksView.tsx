@@ -713,6 +713,11 @@ function DNSServerBanner({ overview }: { overview?: DNSOverview }) {
         <div>
           <p className="font-medium">{t("networks.dns.server.running", { addr: overview.serverAddr ?? "" })}</p>
           <p className="text-xs text-muted-foreground">{t("networks.dns.server.running.hint")}</p>
+          {overview.ingressRunning ? (
+            <p className="text-xs text-muted-foreground">
+              {t("networks.dns.ingress.running", { addr: overview.ingressAddr ?? "" })}
+            </p>
+          ) : null}
         </div>
       </div>
     );

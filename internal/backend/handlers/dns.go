@@ -336,6 +336,8 @@ type dnsOverview struct {
 	Zones           []dnsZoneSummary `json:"zones"`
 	ServerAddr      string           `json:"serverAddr,omitempty"`
 	ServerRunning   bool             `json:"serverRunning"`
+	IngressAddr     string           `json:"ingressAddr,omitempty"`
+	IngressRunning  bool             `json:"ingressRunning"`
 	AutoCreateZones bool             `json:"autoCreateZones"`
 	PTRRecords      bool             `json:"ptrRecords"`
 }
@@ -410,10 +412,13 @@ func (s *Server) HandleListDNSZones(w http.ResponseWriter, r *http.Request) {
 	if !running {
 		addr = s.DNSDesiredAddr()
 	}
+	ingressAddr, ingressRunning := s.IngressStatus()
 	writeJSON(w, http.StatusOK, dnsOverview{
 		Zones:           out,
 		ServerAddr:      addr,
 		ServerRunning:   running,
+		IngressAddr:     ingressAddr,
+		IngressRunning:  ingressRunning,
 		AutoCreateZones: s.AutoZonesEnabled(),
 		PTRRecords:      s.PTRRecordsEnabled(),
 	})

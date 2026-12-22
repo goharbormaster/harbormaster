@@ -166,6 +166,7 @@ func builtinRolePermissions() map[Role][]Permission {
 			PermBarrelmenDomainRead, PermBarrelmenDomainWrite,
 			PermJobsRead, PermJobsCancel,
 			PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
+			PermNetworksRead, PermNetworksWrite,
 		},
 		RoleViewer: {
 			PermClustersRead,
@@ -176,6 +177,7 @@ func builtinRolePermissions() map[Role][]Permission {
 			PermBarrelmenRead,
 			PermBarrelmenClusterRead, PermBarrelmenDomainRead,
 			PermJobsRead,
+			PermNetworksRead,
 		},
 	}
 }
