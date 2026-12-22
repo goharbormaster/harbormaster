@@ -114,6 +114,14 @@ harbormaster serve [flags]
 | `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`); with TLS an address still on port 8080 moves to 8443 |
 | `--tls-cert` | `HARBORMASTER_TLS_CERT_FILE` | - | TLS certificate (PEM); with `--tls-key` serves HTTPS, unset serves plain HTTP |
 | `--tls-key` | `HARBORMASTER_TLS_KEY_FILE` | - | TLS private key (PEM), paired with `--tls-cert` |
+| `--dns-addr` | `HARBORMASTER_DNS_ADDR` | - | Embedded DNS listener address (e.g. `127.0.0.1:53`); unset = off (zones/records still work) |
+| `--dns-upstream` | `HARBORMASTER_DNS_UPSTREAM` | host resolvers | Upstream resolvers for non-authoritative queries, comma-separated |
+| `--dns-allow` | `HARBORMASTER_DNS_ALLOW` | none | Clients allowed to recurse or AXFR, comma-separated IPs/CIDRs |
+| `--dns-tsig` | `HARBORMASTER_DNS_TSIG` | - | AXFR TSIG keys `name:secret[:algorithm]`, comma-separated |
+| `--ingress-addr` | `HARBORMASTER_INGRESS_ADDR` | - | App ingress relay listen address (e.g. `0.0.0.0:443`); proxies zone hostnames to the owning cluster's ingress |
+| `--ingress-tls-cert` | `HARBORMASTER_INGRESS_TLS_CERT_FILE` | generated | TLS certificate for the ingress relay (self-signed generated for port 443) |
+| `--ingress-tls-key` | `HARBORMASTER_INGRESS_TLS_KEY_FILE` | generated | TLS private key for the ingress relay |
+| `--external-dns-token` | `HARBORMASTER_EXTERNAL_DNS_TOKEN` | - | Token enabling the ExternalDNS webhook at `/api/webhook/externaldns/<token>` |
 | `--detached` | `HARBORMASTER_DETACHED` | `false` | Run in the background: re-execs detached (new session/process group), logs to `<data-dir>/harbormaster.log`, waits for `/healthz`, prints the PID and exits |
 | `--store` | `HARBORMASTER_STORE` | `harbormaster.db` | Entity store DSN for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts): file path, `postgres://…`, `mysql://…` |
 | `--data-dir` | `HARBORMASTER_DATA_DIR` | `.` | Base dir for `apps/`, `kubeconfigs/`, `plugins/`, `credentials/`, relative store paths |

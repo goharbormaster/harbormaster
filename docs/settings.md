@@ -140,6 +140,7 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
 | `repositories` | Helm repo overrides, image registry mirror, default kube-vip image | live |
 | `appRepositories` | External app catalog sources (git/local) synced into the catalog (see [app-repositories.md](app-repositories.md)) | live (sync via Settings → Apps) |
 | `plugins` | Per-plugin settings: `plugins.<name>.<key> = value` (see [drydocks.md](drydocks.md)) | live (delivered at next plugin `Init`) |
+| `networks` | `autoCreateZones`, `ptrRecords`, `dnsAddr` (embedded DNS listener), `externalDnsToken` (write-only; literal or `qm:<id>` Quartermaster reference) - see [networks.md](networks.md) | live (listener restarts when the address changes) |
 | `localUser` | Local login profile display fields (below) | live |
 
 ### Secrets handling
@@ -211,6 +212,10 @@ data directory (see [ha.md](ha.md)).
   scanner used by the cluster Vulnerabilities tab (applies live;
   download requires `drydocks:manage`; see
   [vulnerabilities.md](vulnerabilities.md#trivy-binary-provisioning)).
+- **Networks** — DNS zone auto-creation with domains, PTR generation,
+  the embedded DNS listener address (runtime toggle) and the
+  ExternalDNS webhook token (literal or a Quartermaster reference); see
+  [networks.md](networks.md).
 - **Metrics** (toggle in Server & Logging) — Prometheus exporter for
   `GET /metrics` (off by default, applies live). When enabled it serves
   Prometheus

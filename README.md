@@ -162,6 +162,12 @@ with live logs.
 - **Bare-metal inventory**: fixed-capacity hosts tracked per cluster,
   added manually over SSH with per-host credentials — never invented
   or removed by automation.
+- **Networks & DNS**: underlay address pools with live usage, an
+  authoritative DNS for every managed domain (forward and PTR zones,
+  generated and manual records), an embedded DNS listener, an
+  ExternalDNS webhook provider, and an ingress relay that makes
+  `https://app.example.com/` work in home labs without MetalLB or
+  nginx. See [docs/networks.md](docs/networks.md).
 
 ### Resources, state, and scans
 

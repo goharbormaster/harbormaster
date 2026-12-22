@@ -24,6 +24,7 @@
 - [Barrelmen](barrelmen.md) — alerting plugins (built-in log sink, Telegram, email, webhook): routing rules, message templates, writing a barrelman
 - [Cluster blueprints](blueprints.md) — saved reusable cluster specs: list, editor, builtin starters, import/export, create-cluster prefill
 - [Domains](domains.md) — clusters grouped by domain; per-domain clusters, apps, operating users; managed domain records
+- [Networks and DNS](networks.md) — address pools with usage, authoritative DNS zones (forward and PTR), records, the embedded DNS server, ExternalDNS webhook and the app ingress relay
 - [Monitoring](monitoring.md) — fleet/domain/cluster resource dashboard: capacity KPIs, charts, live utilization trends
 - [OIDC cluster connections](oidc-clusters.md) — brokered OIDC login (exec credential helper), exec-plugin kubeconfigs (kubelogin/aws-iam-authenticator), webhook auth
 - [Translations](translations.md) — pluggable frontend language packs, plugin field localization, documentation translation conventions
