@@ -118,17 +118,13 @@ export function QuartermasterView() {
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">{t("quartermaster.title")}</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            {t("quartermaster.description")}
-          </p>
-        </div>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold">{t("quartermaster.title")}</h1>
         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold uppercase">
           {t("quartermaster.entries", { count: credentials.length })}
         </span>
       </div>
+      <p className="mb-4 text-sm text-muted-foreground">{t("quartermaster.description")}</p>
 
       <div className="grid items-start gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
         <section className="rounded-xl border bg-card p-4 lg:sticky lg:top-4">

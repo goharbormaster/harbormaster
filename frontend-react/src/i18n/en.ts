@@ -1402,5 +1402,7 @@ export const STRINGS = {
   "vuln.vulnerability.scan.completed": "Vulnerability scan completed",
   "vuln.vulnerability.scan.failed.message": "Vulnerability scan failed: {message}",
   "vuln.vulnerability.scan.started.progress.in.the": "Vulnerability scan started — progress in the Logs tab",
+  "ui.cluster.list": "Clusters",
+  "common.plugins": "Plugins",
 };
 
