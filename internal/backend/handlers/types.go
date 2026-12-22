@@ -109,6 +109,14 @@ type Server struct {
 	scaleDone     chan struct{}
 	scaleStopOnce sync.Once
 
+	// reminderDone stops the credential-reminder loop (closed by
+	// Close); reminderStopOnce guards double-close in tests. reminded
+	// dedupes one alert per credential/reason/day.
+	reminderDone     chan struct{}
+	reminderStopOnce sync.Once
+	remindedMu       sync.Mutex
+	reminded         map[string]bool
+
 	// loopsWG tracks the background tick loops (vuln scan,
 	// autoscaler) so Close can drain an in-flight tick before
 	// closing stores underneath it.

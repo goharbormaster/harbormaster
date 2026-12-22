@@ -243,6 +243,23 @@ func NewServer(cfg config.Config) (*Server, error) {
 	userStore := storeBackend.Users
 	groupStore := storeBackend.Groups
 	jobStore := storeBackend.Jobs
+
+	// The credential vault opens first: persisted settings may hold
+	// Quartermaster references that everything below (Redis, auth,
+	// OIDC/LDAP) needs resolved. Stored settings keep the references;
+	// only the in-memory runtime config gets the secrets.
+	quartermasterSvc, err := quartermaster.Open(storeBackend.Quartermasters, cfg.QuartermasterKey, cfg.QuartermasterKeyFile)
+	if err != nil {
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, fmt.Errorf("initialize quartermaster: %w", err)
+	}
+	if err := resolveConfigSecrets(context.Background(), &cfg, quartermasterSvc); err != nil {
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, err
+	}
+
 	// Redis is optional (HARBORMASTER_REDIS_URL): when configured, sessions
 	// live there; otherwise in the selected entity store.
 	sessionStore := storeBackend.Sessions
@@ -262,7 +279,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 		_ = h.Close()
 		return nil, fmt.Errorf("initialize settings store: %w", err)
 	}
-	credStore, err := auth.NewCredentialStore(cfg.DataDir)
+	credStore, err := auth.NewCredentialStoreWithBackend(cfg.DataDir, &vaultCredentialBackend{vault: quartermasterSvc, dataDir: cfg.DataDir})
 	if err != nil {
 		_ = settingsStore.Close()
 		_ = storeBackend.Close()
@@ -283,19 +300,18 @@ func NewServer(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	if err := cfg.ValidateOIDC(); err != nil {
-		return nil, err
-	}
-	if err := cfg.ValidateLDAP(); err != nil {
-		return nil, err
-	}
-
-	quartermasterSvc, err := quartermaster.Open(storeBackend.Quartermasters, cfg.QuartermasterKey, cfg.QuartermasterKeyFile)
-	if err != nil {
 		_ = settingsStore.Close()
 		_ = storeBackend.Close()
 		_ = h.Close()
-		return nil, fmt.Errorf("initialize quartermaster: %w", err)
+		return nil, err
 	}
+	if err := cfg.ValidateLDAP(); err != nil {
+		_ = settingsStore.Close()
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, err
+	}
+
 	h.SetQuartermaster(quartermasterSvc)
 	// Custody the webhook cluster-token signing key in the Quartermaster:
 	// import the legacy file key once as a system record, then

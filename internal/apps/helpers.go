@@ -768,12 +768,12 @@ func installRemoteHelmChartStream(ctx context.Context, env []string, target AppP
 
 // installLocalPackageStream installs a local package streaming output to
 // logFn (the single implementation behind both sync and async installs).
-func installLocalPackageStream(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string) error {
-	_, err := installLocalPackageInternal(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fields)
+func installLocalPackageStream(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string, resolve SecretResolver) error {
+	_, err := installLocalPackageInternal(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fields, resolve)
 	return err
 }
 
-func installLocalPackageInternal(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string) (string, error) {
+func installLocalPackageInternal(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string, resolve SecretResolver) (string, error) {
 	info, err := os.Stat(target.ArchivePath)
 	if err != nil {
 		return "", fmt.Errorf("app path %q not accessible: %w", target.ArchivePath, err)
@@ -808,7 +808,7 @@ func installLocalPackageInternal(ctx context.Context, env []string, target AppPa
 
 	// Render + label-inject manifests so the install can be inventoried
 	// and deleted by selector later (see UninstallManifestApp).
-	renderedPath, cleanupRendered, err := renderManifestsForApply(ctx, env, target, workDir, release)
+	renderedPath, cleanupRendered, err := renderManifestsForApply(ctx, env, target, workDir, release, resolve)
 	if err != nil {
 		return "", err
 	}
@@ -843,7 +843,7 @@ func managedLabels(target AppPackage, release string) map[string]string {
 // renderManifestsForApply renders the app's manifests (kubectl kustomize
 // for kustomize apps, raw YAML files for manifest apps), injects the
 // tracking labels into every document, and writes a temp file to apply.
-func renderManifestsForApply(ctx context.Context, env []string, target AppPackage, workDir, release string) (string, func(), error) {
+func renderManifestsForApply(ctx context.Context, env []string, target AppPackage, workDir, release string, resolve SecretResolver) (string, func(), error) {
 	var docs string
 	if target.Type == "kustomize" {
 		out, err := runCmd(ctx, env, "kubectl", "kustomize", workDir)

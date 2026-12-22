@@ -83,18 +83,41 @@ func TestQuartermasterAPI(t *testing.T) {
 		t.Errorf("delete system = %d, want 403 (%s)", rec.Code, rec.Body.String())
 	}
 
-	// Referenced credentials cannot be deleted (409).
+	// Referenced credentials cannot be deleted (409): SSH refs, webhook
+	// secrets, plugin configs and persisted settings all count.
 	cfg := model.ClusterConfig{}
 	cfg.Provision.SSHConfig.SSHPasswordQuartermasterID = created.ID
-	refRec := model.ClusterRecord{ID: "cred-ref-cluster", Name: "cred-ref-cluster", Config: cfg}
+	cfg.WebhookAuth.Secret = "qm:" + created.ID
+	refRec := model.ClusterRecord{
+		ID: "cred-ref-cluster", Name: "cred-ref-cluster", Config: cfg,
+		PluginConn: model.PluginConfig{Conn: map[string]string{"password": "qm:" + created.ID}},
+	}
 	if err := srv.storeBackend.Clusters.Upsert(context.Background(), refRec); err != nil {
+		t.Fatal(err)
+	}
+	st, _, err := srv.settingsStore.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenRef := "qm:" + created.ID
+	st.Networks.ExternalDNSToken = &tokenRef
+	if err := srv.settingsStore.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	rec = doReq(handler, http.MethodDelete, "/api/quartermasters/"+created.ID, "", nil, root)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("delete referenced = %d, want 409 (%s)", rec.Code, rec.Body.String())
 	}
+	for _, want := range []string{"webhook secret", "drydock config", "ExternalDNS"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("409 body missing %q: %s", want, rec.Body.String())
+		}
+	}
 	if err := srv.storeBackend.Clusters.Delete(context.Background(), refRec.ID); err != nil {
+		t.Fatal(err)
+	}
+	st.Networks.ExternalDNSToken = nil
+	if err := srv.settingsStore.Save(st); err != nil {
 		t.Fatal(err)
 	}
 	rec = doReq(handler, http.MethodDelete, "/api/quartermasters/"+created.ID, "", nil, root)

@@ -1,5 +1,27 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, LogOut, Moon, Settings, Star, Sun, UserRound } from "lucide-react";
+import {
+  Activity,
+  Anchor,
+  BellRing,
+  BookOpen,
+  Boxes,
+  Check,
+  ChevronDown,
+  Globe2,
+  Info,
+  KeyRound,
+  ListChecks,
+  LogOut,
+  Moon,
+  Network,
+  Package,
+  Server,
+  Settings,
+  Star,
+  Sun,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { K8sWheel, Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -49,20 +71,20 @@ import { cn } from "@/lib/utils";
 // ids and the same i18n keys for labels. `perm` gates both the
 // header pill and direct URL access to the view (backend routes
 // enforce the same permissions; this is visibility only).
-const NAV: { view: string; key: string; perm?: string }[] = [
-  { view: "cluster", key: "ui.cluster.management", perm: PERMS.clustersRead },
-  { view: "blueprints", key: "ui.blueprints", perm: PERMS.blueprintsRead },
-  { view: "domains", key: "domains.title", perm: PERMS.domainsRead },
-  { view: "networks", key: "networks.title", perm: PERMS.networksRead },
-  { view: "drydocks", key: "common.drydocks", perm: PERMS.drydocksRead },
-  { view: "barrelmen", key: "barrelmen.title", perm: PERMS.barrelmenRead },
-  { view: "apps", key: "common.apps", perm: PERMS.appsRead },
-  { view: "jobs", key: "jobs.jobs", perm: PERMS.jobsRead },
-  { view: "monitoring", key: "monitoring.title", perm: PERMS.clustersRead },
-  { view: "quartermaster", key: "quartermaster.title", perm: PERMS.quartermasterRead },
-  { view: "settings", key: "settings.settings", perm: PERMS.settingsRead },
-  { view: "docs", key: "about.documentation" },
-  { view: "about", key: "common.about" },
+const NAV: { view: string; key: string; perm?: string; icon?: LucideIcon }[] = [
+  { view: "cluster", key: "ui.cluster.management", perm: PERMS.clustersRead, icon: Server },
+  { view: "blueprints", key: "ui.blueprints", perm: PERMS.blueprintsRead, icon: Boxes },
+  { view: "domains", key: "domains.title", perm: PERMS.domainsRead, icon: Globe2 },
+  { view: "networks", key: "networks.title", perm: PERMS.networksRead, icon: Network },
+  { view: "drydocks", key: "common.drydocks", perm: PERMS.drydocksRead, icon: Anchor },
+  { view: "barrelmen", key: "barrelmen.title", perm: PERMS.barrelmenRead, icon: BellRing },
+  { view: "apps", key: "common.apps", perm: PERMS.appsRead, icon: Package },
+  { view: "jobs", key: "jobs.jobs", perm: PERMS.jobsRead, icon: ListChecks },
+  { view: "monitoring", key: "monitoring.title", perm: PERMS.clustersRead, icon: Activity },
+  { view: "quartermaster", key: "quartermaster.title", perm: PERMS.quartermasterRead, icon: KeyRound },
+  { view: "settings", key: "settings.settings", perm: PERMS.settingsRead, icon: Settings },
+  { view: "docs", key: "about.documentation", icon: BookOpen },
+  { view: "about", key: "common.about", icon: Info },
 ];
 
 const VIEW_IDS = new Set(NAV.map((n) => n.view));
@@ -278,9 +300,10 @@ function Header() {
               variant="ghost"
               size="sm"
               data-tutorial={`nav-${item.view}`}
-              className={cn(view === item.view && "bg-accent text-accent-foreground")}
+              className={cn("gap-1.5", view === item.view && "bg-accent text-accent-foreground")}
               onClick={() => navigate(item.view)}
             >
+              {item.icon ? <item.icon className="h-4 w-4 shrink-0" /> : null}
               {t(item.key)}
             </Button>
           ))}

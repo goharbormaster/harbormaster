@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FieldHint } from "@/components/FieldHint";
+import { useQuartermasters } from "@/features/quartermaster/QuartermasterSelect";
 import { useT } from "@/i18n";
 import type { SchemaField as SchemaFieldDef } from "@/lib/deploy";
 
@@ -138,6 +139,67 @@ export function StringListField({
     </div>
   );
 }
+/**
+ * Credential input: a secret value (password-masked) or a Quartermaster
+ * reference picked from the vault ("qm:<credential-id>"). The reference is
+ * resolved server-side at operation time.
+ */
+function CredentialField({
+  labelText,
+  labelRow,
+  value,
+  onChange,
+  disabled,
+  placeholder,
+}: {
+  labelText: string;
+  labelRow: React.ReactNode;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  const { t } = useT();
+  const quartermasters = useQuartermasters();
+  const options = (quartermasters.data ?? []).filter((c) => !c.system);
+  const selected = value.startsWith("qm:") ? value.slice(3) : "";
+  return (
+    <div className="grid content-start gap-1.5">
+      {labelRow}
+      <div className="flex gap-1.5">
+        <Input
+          type="password"
+          autoComplete="new-password"
+          value={value}
+          disabled={disabled}
+          placeholder={placeholder ?? "qm:<credential-id> or secret"}
+          aria-label={labelText}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        {options.length > 0 ? (
+          <Select
+            value={selected}
+            items={options.map((c) => ({ value: c.id, label: c.name }))}
+            disabled={disabled}
+            onValueChange={(id) => id && onChange("qm:" + id)}
+          >
+            <SelectTrigger className="w-44" aria-label={t("quartermaster.pick")}>
+              <SelectValue placeholder={t("quartermaster.pick")} />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 export function SchemaField({
   field,
   kind = "additional",
@@ -230,6 +292,20 @@ export function SchemaField({
         onChange={onChange}
         disabled={disabled}
         hintLines={hintLines}
+      />
+    );
+  }
+
+  // Credential fields: a secret or a Quartermaster reference ("qm:<id>").
+  if (fieldType === "credential") {
+    return (
+      <CredentialField
+        labelText={labelText}
+        labelRow={labelRow}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+        placeholder={field.placeholder}
       />
     );
   }

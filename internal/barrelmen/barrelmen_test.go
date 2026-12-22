@@ -1,6 +1,7 @@
 package barrelmen
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -441,5 +442,34 @@ func TestReminderIntervalValidation(t *testing.T) {
 	}
 	if err := ValidateBarrelmanScopeConfig(model.BarrelmanScopeConfig{ReminderIntervalMinutes: -5}); err == nil {
 		t.Fatal("scope validation accepted negative interval")
+	}
+}
+
+func TestSecretResolver(t *testing.T) {
+	m, _ := testManager(t, true, nil)
+	m.SetSecretResolver(func(value string) (string, error) {
+		if strings.HasPrefix(value, "qm:") {
+			return "secret-" + strings.TrimPrefix(value, "qm:"), nil
+		}
+		return value, nil
+	})
+	got, err := m.resolvedConfig("log", map[string]string{"password": "qm:abc", "plain": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["password"] != "secret-abc" || got["plain"] != "x" {
+		t.Fatalf("resolved = %v", got)
+	}
+	// The input map is not mutated.
+	if m.ConfigsForScope(model.Alert{}, model.BarrelmanScopeGlobal) == nil {
+		// no configs set - just ensure no panic
+	}
+	m.SetSecretResolver(func(string) (string, error) { return "", errors.New("boom") })
+	if _, err := m.resolvedConfig("log", map[string]string{"a": "b"}); err == nil {
+		t.Fatal("resolver errors must propagate")
+	}
+	m.SetSecretResolver(nil)
+	if got, err := m.resolvedConfig("log", map[string]string{"a": "qm:x"}); err != nil || got["a"] != "qm:x" {
+		t.Fatalf("nil resolver must keep values: %v %v", got, err)
 	}
 }

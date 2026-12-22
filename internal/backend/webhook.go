@@ -58,7 +58,7 @@ func (s *Server) handleWebhookTokenReview(w http.ResponseWriter, r *http.Request
 		return
 	}
 	secret := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	cluster, found := s.h.FindClusterByWebhookSecret(secret)
+	cluster, found := s.h.FindClusterByWebhookSecret(r.Context(), secret)
 	if !found {
 		writeTokenReview(w, false, nil)
 		return

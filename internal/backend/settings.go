@@ -159,6 +159,14 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	req.ApplyNetworks(&candidate)
 	candidate.Normalize()
 
+	// Resolve Quartermaster references for the live config: the persisted
+	// settings keep the references, only the runtime copy gets the
+	// secrets (an invalid reference fails the save).
+	if err := resolveConfigSecrets(r.Context(), &candidate, s.quartermaster); err != nil {
+		writeAuthError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	// ExternalDNS webhook token: a Quartermaster reference must resolve
 	// before it is stored.
 	if tok := strings.TrimSpace(candidate.ExternalDNSToken); strings.HasPrefix(tok, "qm:") && s.quartermaster != nil {

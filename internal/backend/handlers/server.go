@@ -113,6 +113,9 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 	srv.scaleSamples = make(map[string][]scaleSample)
 	srv.loopsWG.Add(1)
 	go srv.nodeAutoscaleLoop()
+	srv.reminderDone = make(chan struct{})
+	srv.loopsWG.Add(1)
+	go srv.credentialReminderLoop()
 	return srv, nil
 }
 
@@ -150,9 +153,68 @@ func (s *Server) pluginSettingsFor(plugin string) map[string]string {
 
 // newDrydock loads a drydock plugin, injecting the operator's
 // per-plugin settings (PluginConfig.Settings) from live settings.
-func (s *Server) newDrydock(platform string, cfg model.PluginConfig) (*drydocks.Drydock, error) {
+// newDrydock loads a drydock plugin with its operator settings and any
+// Quartermaster references resolved: the plugin sees plaintext secrets,
+// never references.
+func (s *Server) newDrydock(ctx context.Context, platform string, cfg model.PluginConfig) (*drydocks.Drydock, error) {
 	cfg.Settings = s.pluginSettingsFor(platform)
-	return drydocks.NewDrydock(s.cfg.DrydocksDir, platform, cfg)
+	resolved, err := s.resolvePluginSecrets(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return drydocks.NewDrydock(s.cfg.DrydocksDir, platform, resolved)
+}
+
+// resolveClusterConfigSecrets resolves Quartermaster references in the
+// per-node network/disk config maps of a cluster config right before the
+// drydock creates the VMs.
+func (s *Server) resolveClusterConfigSecrets(ctx context.Context, cfg *model.ClusterConfig) error {
+	if s.quartermaster == nil || cfg == nil {
+		return nil
+	}
+	for _, pool := range []*model.CreateVMArgs{&cfg.ControlPlane.VMConfig, &cfg.Worker.VMConfig, &cfg.LB.VMConfig} {
+		for i := range pool.Networks {
+			resolved, err := s.quartermaster.ResolveMap(ctx, pool.Networks[i].NetworkConfig)
+			if err != nil {
+				return fmt.Errorf("network config: %w", err)
+			}
+			pool.Networks[i].NetworkConfig = resolved
+		}
+		for i := range pool.Disks {
+			resolved, err := s.quartermaster.ResolveMap(ctx, pool.Disks[i].DiskConfig)
+			if err != nil {
+				return fmt.Errorf("disk config: %w", err)
+			}
+			pool.Disks[i].DiskConfig = resolved
+		}
+	}
+	return nil
+}
+
+// resolvePluginSecrets resolves "qm:<id>" references in every plugin
+// config value (conn/additional/settings); plain values pass through.
+func (s *Server) resolvePluginSecrets(ctx context.Context, cfg model.PluginConfig) (model.PluginConfig, error) {
+	if s.quartermaster == nil {
+		return cfg, nil
+	}
+	resolve := func(section string, in map[string]string) (map[string]string, error) {
+		out, err := s.quartermaster.ResolveMap(ctx, in)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", section, err)
+		}
+		return out, nil
+	}
+	var err error
+	if cfg.Conn, err = resolve("conn", cfg.Conn); err != nil {
+		return cfg, err
+	}
+	if cfg.Additional, err = resolve("additional", cfg.Additional); err != nil {
+		return cfg, err
+	}
+	if cfg.Settings, err = resolve("settings", cfg.Settings); err != nil {
+		return cfg, err
+	}
+	return cfg, nil
 }
 
 const (
@@ -177,7 +239,7 @@ const (
 // error, so the next poll relaunches cleanly instead of serving
 // every call from a corpse. Background jobs keep dedicated
 // instances via newDrydock, unaffected by this cache.
-func (s *Server) withPowerDrydock(platform string, cfg model.PluginConfig, fn func(d *drydocks.Drydock) error) error {
+func (s *Server) withPowerDrydock(ctx context.Context, platform string, cfg model.PluginConfig, fn func(d *drydocks.Drydock) error) error {
 	s.powerMu.Lock()
 	defer s.powerMu.Unlock()
 
@@ -191,7 +253,12 @@ func (s *Server) withPowerDrydock(platform string, cfg model.PluginConfig, fn fu
 		return ent.lastErr
 	}
 	if ent == nil || ent.d == nil {
-		d, err := drydocks.NewDrydock(s.cfg.DrydocksDir, platform, cfg)
+		resolved, err := s.resolvePluginSecrets(ctx, cfg)
+		if err != nil {
+			s.powerCache[key] = &powerCacheEntry{lastErr: err, lastErrAt: time.Now()}
+			return err
+		}
+		d, err := drydocks.NewDrydock(s.cfg.DrydocksDir, platform, resolved)
 		if err != nil {
 			s.powerCache[key] = &powerCacheEntry{lastErr: err, lastErrAt: time.Now()}
 			return err
@@ -390,6 +457,11 @@ func (s *Server) Close() error {
 	s.scaleStopOnce.Do(func() {
 		if s.scaleDone != nil {
 			close(s.scaleDone)
+		}
+	})
+	s.reminderStopOnce.Do(func() {
+		if s.reminderDone != nil {
+			close(s.reminderDone)
 		}
 	})
 	// Drain in-flight ticks before closing stores underneath them

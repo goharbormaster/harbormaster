@@ -300,7 +300,7 @@ func (s *Server) HandleClusterPower(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	states, runningCount, stoppedCount, err := s.collectVMPowerStates(rec)
+	states, runningCount, stoppedCount, err := s.collectVMPowerStates(r.Context(), rec)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -431,7 +431,7 @@ func (s *Server) isClusterJobRunning(clusterKey string) bool {
 	return s.jobMgr.IsRunning(clusterKey)
 }
 
-func (s *Server) collectVMPowerStates(rec model.ClusterRecord) (map[string]string, int, int, error) {
+func (s *Server) collectVMPowerStates(ctx context.Context, rec model.ClusterRecord) (map[string]string, int, int, error) {
 	connCfg := s.resolvePluginConn(&rec)
 	states := make(map[string]string, len(rec.Nodes))
 	var runningCount, stoppedCount int
@@ -439,7 +439,7 @@ func (s *Server) collectVMPowerStates(rec model.ClusterRecord) (map[string]strin
 	// poll interval, and launching a plugin subprocess per poll
 	// spams start/exit logs. Background jobs keep dedicated
 	// instances and are unaffected.
-	err := s.withPowerDrydock(rec.Platform, connCfg, func(d *drydocks.Drydock) error {
+	err := s.withPowerDrydock(ctx, rec.Platform, connCfg, func(d *drydocks.Drydock) error {
 		failures := 0
 		for _, node := range rec.Nodes {
 			st, err := d.GetVMPowerState(model.VMArgs{ClusterName: rec.Name, Name: node.Name})

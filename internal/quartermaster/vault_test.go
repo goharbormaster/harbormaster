@@ -164,3 +164,35 @@ func TestExplicitKeyBeatsEnv(t *testing.T) {
 		t.Errorf("LoadKEK without configuration = %v, want ErrNoKey", err)
 	}
 }
+
+func TestResolveRef(t *testing.T) {
+	v, _ := testVault(t)
+	ctx := context.Background()
+	cred, err := v.Create(ctx, "integration-token", model.QuartermasterKindGenericSecret, "tok-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !IsReference("qm:"+cred.ID) || IsReference("plain") {
+		t.Errorf("IsReference mismatch")
+	}
+	if got := ReferenceID(" qm:" + cred.ID + " "); got != cred.ID {
+		t.Errorf("ReferenceID = %q", got)
+	}
+	// Plain values pass through untouched (legacy plaintext configs).
+	if got, err := v.ResolveRef(ctx, "plain-value"); err != nil || got != "plain-value" {
+		t.Errorf("plain ResolveRef = %q, %v", got, err)
+	}
+	// References resolve to the secret.
+	if got, err := v.ResolveRef(ctx, "qm:"+cred.ID); err != nil || got != "tok-123" {
+		t.Errorf("ResolveRef = %q, %v", got, err)
+	}
+	// Unknown references are an error, never a passthrough.
+	if _, err := v.ResolveRef(ctx, "qm:cred_missing"); err == nil {
+		t.Error("unknown reference must fail")
+	}
+	// A reference with no wired vault is an error too.
+	var none *Service
+	if _, err := none.ResolveRef(ctx, "qm:"+cred.ID); err == nil {
+		t.Error("nil vault reference must fail")
+	}
+}
