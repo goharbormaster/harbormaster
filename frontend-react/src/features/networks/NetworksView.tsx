@@ -282,7 +282,7 @@ function PoolCard({
           </Button>
           {canWrite ? (
             <Button size="sm" variant="outline" onClick={onEdit}>
-              <Pencil className="mr-1 h-3.5 w-3.5" />
+              <Pencil className="h-3.5 w-3.5" />
               {t("networks.pool.edit")}
             </Button>
           ) : null}
@@ -293,7 +293,7 @@ function PoolCard({
               className="ml-auto"
               onClick={onDelete}
             >
-              <Trash2 className="mr-1 h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" />
               {t("networks.pool.delete")}
             </Button>
           ) : null}
@@ -650,10 +650,10 @@ function DNSPanel({
                 </dl>
               </div>
               <div className="flex items-center justify-between gap-2 border-t pt-2.5">
-                <span className="text-xs text-muted-foreground" />
+        <span className="text-xs text-muted-foreground" />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button size="sm" onClick={() => onSelect(zone.domain)}>
-                    <Eye className="mr-1 h-3.5 w-3.5" />
+                    <Eye className="h-3.5 w-3.5" />
                     {t("networks.dns.open")}
                   </Button>
                   <Button
@@ -666,7 +666,7 @@ function DNSPanel({
                       ).catch((err) => toast.error(errText(err)))
                     }
                   >
-                    <Download className="mr-1 h-3.5 w-3.5" />
+                    <Download className="h-3.5 w-3.5" />
                     {t("networks.dns.export")}
                   </Button>
                   {canWrite && zone.stored !== false ? (
@@ -687,7 +687,7 @@ function DNSPanel({
                         })
                       }
                     >
-                      <Trash2 className="mr-1 h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" />
                       {t("networks.dns.zone.delete")}
                     </Button>
                   ) : null}

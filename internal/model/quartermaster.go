@@ -53,6 +53,11 @@ type QuartermasterEntry struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	UpdatedAt  time.Time  `json:"updatedAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// ExpiresAt is when the secret stops being valid (nil = no expiry).
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// RotateAfterDays reminds to rotate the credential N days after its
+	// last update (0 = no reminder).
+	RotateAfterDays int `json:"rotateAfterDays,omitempty"`
 }
 
 func cloneQuartermasterEntry(c QuartermasterEntry) QuartermasterEntry {

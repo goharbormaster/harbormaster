@@ -64,6 +64,10 @@ type Manager struct {
 	AppsDir string
 	jobMgr  *jobs.Manager
 
+	// secretResolver resolves Quartermaster templates in install
+	// payloads (nil disables templating; see secrets.go).
+	secretResolver SecretResolver
+
 	// Catalog cache: ListApps rescans disk (incl. base64 icons) and is
 	// called by findAppByID/GetCNIInstallScript/InstallApp on hot paths.
 	// Entries expire after catalogCacheTTL or on upload/delete.

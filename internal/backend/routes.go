@@ -171,6 +171,7 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/auth/me/avatar", handler: s.handleServeAvatar},
 		{pattern: "POST /api/auth/logout", handler: s.handleLogout},
 		{pattern: "POST /api/auth/tokens", handler: s.handleCreateToken},
+		{pattern: "POST /api/auth/exec-token", permission: auth.PermQuartermasterUse, handler: s.handleExecToken, body: explicitBody(objSchema(map[string]any{"issuer": strProp(), "clientId": strProp()}, "issuer"), true)},
 		{pattern: "GET /api/auth/tokens", handler: s.handleListTokens},
 		{pattern: "DELETE /api/auth/tokens/{id}", handler: s.handleRevokeToken},
 		// Managed directory (internal users/groups; users:read/write)
@@ -240,6 +241,8 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/quartermasters", permission: auth.PermQuartermasterWrite, handler: s.handleCreateQuartermaster},
 		{pattern: "GET /api/quartermasters/{id}", permission: auth.PermQuartermasterRead, handler: s.handleGetQuartermaster},
 		{pattern: "POST /api/quartermasters/{id}/rotate", permission: auth.PermQuartermasterWrite, handler: s.handleRotateQuartermaster},
+		{pattern: "PUT /api/quartermasters/{id}/metadata", permission: auth.PermQuartermasterWrite, handler: s.handleSetQuartermasterMetadata, body: explicitBody(objSchema(map[string]any{"expiresAt": strProp(), "rotateAfterDays": intProp()}), false)},
+		{pattern: "GET /api/quartermasters/{id}/references", permission: auth.PermQuartermasterRead, handler: s.handleGetQuartermasterReferences},
 		{pattern: "DELETE /api/quartermasters/{id}", permission: auth.PermQuartermasterWrite, handler: s.handleDeleteQuartermaster},
 		{pattern: "GET /api/jobs/{id}", permission: auth.PermJobsRead, handler: s.handleGetJob},
 		{pattern: "GET /api/status", permission: auth.PermClustersRead, handler: h.HandleStatus},

@@ -510,6 +510,9 @@ func (m *Manager) installWithDependencies(ctx context.Context, kubeconfigPath st
 
 // installOne installs exactly one resolved app (no dependency handling).
 func (m *Manager) installOne(ctx context.Context, env []string, target AppPackage, ns, release string, req InstallRequest, rec model.ClusterRecord, logFn func(string)) error {
+	if err := m.resolveInstallFieldSecrets(ctx, &req); err != nil {
+		return err
+	}
 	fieldValues, err := resolveAppFieldValues(target, req.Fields)
 	if err != nil {
 		return err
@@ -520,13 +523,19 @@ func (m *Manager) installOne(ctx context.Context, env []string, target AppPackag
 	if strings.TrimSpace(valuesYAML) == "" {
 		valuesYAML = target.DefaultValues
 	}
+	// Resolve Quartermaster templates after the default fallback, so the
+	// catalog's own values.yaml can reference credentials too.
+	valuesYAML, err = renderSecretRefs(ctx, valuesYAML, m.secretResolver)
+	if err != nil {
+		return fmt.Errorf("values: %w", err)
+	}
 	repoURL := m.resolvedHelmRepoURL(target)
 	_, imageMirror := m.repositorySettings()
 	if repoURL != "" && target.HelmRepoURL != "" {
 		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, rec, logFn, fieldValues)
 	}
 	if target.ArchivePath != "" {
-		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues)
+		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues, m.secretResolver)
 	}
 	return fmt.Errorf("app %q has no installable chart, repository, or manifests", target.Name)
 }

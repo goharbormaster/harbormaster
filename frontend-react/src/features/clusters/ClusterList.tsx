@@ -213,7 +213,7 @@ export function ClusterList({
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">{t("ui.cluster.management")}</h1>
+        <h1 className="text-lg font-semibold">{t("ui.cluster.list")}</h1>
         <StatusBadge status={jobStatus?.state} label={stateLabel} />
         {canCreate ? (
           <div className="ml-auto flex gap-2">

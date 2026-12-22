@@ -242,6 +242,58 @@ func (v *Service) EnsureSystemByName(ctx context.Context, name, kind, secretIfAb
 	return cred, secretIfAbsent, nil
 }
 
+// UpsertSystemByName creates or updates a system record's secret
+// (server-internal custody only - never exposed over the API). A user
+// credential with the same name is never hijacked.
+func (v *Service) UpsertSystemByName(ctx context.Context, name, kind, secret string) (model.QuartermasterEntry, error) {
+	if secret == "" {
+		return model.QuartermasterEntry{}, errors.New("system quartermaster entry secret is required")
+	}
+	cred, err := v.GetByName(ctx, name)
+	if errors.Is(err, storage.ErrQuartermasterEntryNotFound) {
+		return v.CreateSystem(ctx, name, kind, secret)
+	}
+	if err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	if !cred.System {
+		return model.QuartermasterEntry{}, fmt.Errorf("quartermaster entry %q exists and is not a system record", name)
+	}
+	ct, wrapped, err := v.encrypt([]byte(secret))
+	if err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	cred.Ciphertext = ct
+	cred.WrappedDEK = wrapped
+	cred.UpdatedAt = time.Now().UTC()
+	if err := v.store.Upsert(ctx, cred); err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	return cred, nil
+}
+
+// SetMetadata updates a user credential's expiry/rotation hints
+// (metadata only; the secret is untouched and UpdatedAt keeps marking
+// the last secret change).
+func (v *Service) SetMetadata(ctx context.Context, id string, expiresAt *time.Time, rotateAfterDays int) (model.QuartermasterEntry, error) {
+	if rotateAfterDays < 0 {
+		return model.QuartermasterEntry{}, errors.New("rotateAfterDays must be >= 0")
+	}
+	cred, err := v.store.GetByID(ctx, id)
+	if err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	if cred.System {
+		return model.QuartermasterEntry{}, ErrSystemEntry
+	}
+	cred.ExpiresAt = expiresAt
+	cred.RotateAfterDays = rotateAfterDays
+	if err := v.store.Upsert(ctx, cred); err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	return cred, nil
+}
+
 // Rotate replaces a user credential's secret (new DEK). System
 // records refuse rotation via this path (ErrSystemEntry).
 func (v *Service) Rotate(ctx context.Context, id, secret string) (model.QuartermasterEntry, error) {
@@ -320,6 +372,55 @@ func (v *Service) ValidateRef(ctx context.Context, id string, kinds ...string) e
 		}
 	}
 	return fmt.Errorf("%w: credential %q is kind %q", ErrKindMismatch, id, cred.Kind)
+}
+
+// ReferencePrefix marks a config value as a Quartermaster reference:
+// "qm:<credential-id>". Stored configs keep the reference; the secret is
+// resolved server-side only at use time.
+const ReferencePrefix = "qm:"
+
+// IsReference reports whether value is a Quartermaster reference.
+func IsReference(value string) bool {
+	return strings.HasPrefix(strings.TrimSpace(value), ReferencePrefix)
+}
+
+// ReferenceID returns the credential ID a reference points at.
+func ReferenceID(value string) string {
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), ReferencePrefix))
+}
+
+// ResolveRef resolves a "qm:<id>" reference to its secret; plain values
+// pass through unchanged so legacy plaintext configs keep working. A
+// reference with no wired vault is an error, never a silent passthrough.
+func (v *Service) ResolveRef(ctx context.Context, value string) (string, error) {
+	if !IsReference(value) {
+		return value, nil
+	}
+	if v == nil {
+		return "", fmt.Errorf("quartermaster is not available to resolve %q", value)
+	}
+	secret, err := v.Resolve(ctx, ReferenceID(value))
+	if err != nil {
+		return "", fmt.Errorf("resolve quartermaster reference %q: %w", ReferenceID(value), err)
+	}
+	return secret, nil
+}
+
+// ResolveMap resolves every value of a string map (references only;
+// plain values pass through unchanged).
+func (v *Service) ResolveMap(ctx context.Context, in map[string]string) (map[string]string, error) {
+	if len(in) == 0 {
+		return in, nil
+	}
+	out := make(map[string]string, len(in))
+	for key, value := range in {
+		resolved, err := v.ResolveRef(ctx, value)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
+		}
+		out[key] = resolved
+	}
+	return out, nil
 }
 
 func newCredentialID() (string, error) {

@@ -68,7 +68,14 @@ type Manager struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	wg          sync.WaitGroup
+	// secretResolver resolves references in channel configs at
+	// delivery time (nil keeps values unchanged).
+	secretResolver SecretResolver
 }
+
+// SecretResolver resolves one channel config value at delivery time
+// (e.g. "qm:<id>" to the Quartermaster secret). Nil keeps values as-is.
+type SecretResolver func(value string) (string, error)
 
 type deliveryKey struct {
 	scope  string
@@ -563,7 +570,39 @@ func (m *Manager) ScopeEnabledFor(alert model.Alert, scope string) bool {
 	}
 }
 
+// SetSecretResolver wires the resolver used for channel config values
+// (nil disables resolution).
+func (m *Manager) SetSecretResolver(fn SecretResolver) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.secretResolver = fn
+}
+
+// resolvedConfig returns conn with secret references resolved.
+func (m *Manager) resolvedConfig(target string, conn map[string]string) (map[string]string, error) {
+	m.mu.RLock()
+	resolver := m.secretResolver
+	m.mu.RUnlock()
+	if resolver == nil || len(conn) == 0 {
+		return conn, nil
+	}
+	out := make(map[string]string, len(conn))
+	for key, value := range conn {
+		resolved, err := resolver(value)
+		if err != nil {
+			return nil, fmt.Errorf("barrelman %s config %q: %w", target, key, err)
+		}
+		out[key] = resolved
+	}
+	return out, nil
+}
+
 func (m *Manager) deliver(target string, alert model.Alert, conn map[string]string) error {
+	resolved, err := m.resolvedConfig(target, conn)
+	if err != nil {
+		return err
+	}
+	conn = resolved
 	if tmpl := strings.TrimSpace(conn["template"]); tmpl != "" {
 		rendered, err := RenderBarrelmanTemplate(tmpl, alert)
 		if err != nil {

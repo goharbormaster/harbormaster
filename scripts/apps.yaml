@@ -1853,7 +1853,7 @@ apps:
         name: rfc2136
       extraArgs:
         - --provider=webhook
-        - --webhook-provider-url=http://harbormaster.example.com:8080/api/webhook/externaldns/CHANGE-ME
+        - --webhook-provider-url=http://harbormaster.example.com:8080/api/webhook/externaldns/{{ Quartermaster.external-dns-token }}
       policy: upsert-only
       registry: txt
       txtOwnerId: harbormaster
@@ -1867,7 +1867,7 @@ apps:
 
       ## Good to know
 
-      - HarborMaster's default values point ExternalDNS at **HarborMaster's own DNS** through its ExternalDNS webhook provider: enable the token (`harbormaster serve --external-dns-token <token>` or `HARBORMASTER_EXTERNAL_DNS_TOKEN`) and replace the host and `CHANGE-ME` token in `--webhook-provider-url`. Records land in the DNS zone that owns each hostname and are served by `--dns-addr` (the Networks page shows the zones).
+      - HarborMaster's default values point ExternalDNS at **HarborMaster's own DNS** through its ExternalDNS webhook provider. The token in `--webhook-provider-url` is a Quartermaster template, resolved at install time: create a **generic-secret** credential named `external-dns-token` holding the webhook token (or rename it in the values), and point Settings → Networks → *ExternalDNS webhook token* at the same credential (`qm:<credential-id>`). Replace the `harbormaster.example.com:8080` host with your server. Records land in the DNS zone that owns each hostname and are served by `--dns-addr` (the Networks page shows the zones).
       - The chart deploys a webhook sidecar whenever `provider.name` is `webhook`; the values work around that by keeping the name `rfc2136` and passing `--provider=webhook` in `extraArgs` (the last `--provider` wins).
       - Using another DNS provider instead: drop the `extraArgs` override, set `provider.name` to your provider, and supply its credentials (secret via External Secrets is a good fit).
       - Annotate Ingresses with `external-dns.alpha.kubernetes.io/hostname` when the host should differ from the Ingress rule host.

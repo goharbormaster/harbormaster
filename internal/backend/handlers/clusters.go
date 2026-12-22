@@ -18,6 +18,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/quartermaster"
 )
 
 const (
@@ -330,7 +331,6 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)
-	ensureWebhookSecret(&req.Cluster)
 	if err := req.Cluster.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -345,6 +345,7 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to register cluster: "+err.Error())
 		return
 	}
+	s.ensureWebhookSecret(r.Context(), &req.Cluster, id)
 
 	if req.Cluster.Provision.KubeconfigOut == "" {
 		req.Cluster.Provision.KubeconfigOut = name + "-" + model.ShortClusterID(id) + ".yaml"
@@ -501,25 +502,57 @@ func subtleConstantTimeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// ensureWebhookSecret generates the per-cluster webhook shared
-// secret when webhook auth is enabled and none is set yet.
-func ensureWebhookSecret(cfg *model.ClusterConfig) {
-	if cfg.WebhookAuth.Enabled && strings.TrimSpace(cfg.WebhookAuth.Secret) == "" {
-		if id, err := model.GenerateClusterID(); err == nil {
-			cfg.WebhookAuth.Secret = id
-		}
+// ensureWebhookSecret makes sure an enabled webhook has a shared secret:
+// it is custodied in the Quartermaster as a system record and the cluster
+// config keeps only the "qm:<id>" reference (legacy plaintext values
+// migrate here on first use). Without a vault it falls back to a
+// plaintext secret.
+func (s *Server) ensureWebhookSecret(ctx context.Context, cfg *model.ClusterConfig, owner string) {
+	if cfg == nil || !cfg.WebhookAuth.Enabled {
+		return
 	}
+	current := strings.TrimSpace(cfg.WebhookAuth.Secret)
+	if quartermaster.IsReference(current) {
+		return
+	}
+	if s.quartermaster == nil || strings.TrimSpace(owner) == "" {
+		if current == "" {
+			if id, err := model.GenerateClusterID(); err == nil {
+				cfg.WebhookAuth.Secret = id
+			}
+		}
+		return
+	}
+	secret := current
+	if secret == "" {
+		id, err := model.GenerateClusterID()
+		if err != nil {
+			return
+		}
+		secret = id
+	}
+	entry, _, err := s.quartermaster.EnsureSystemByName(ctx,
+		"system/cluster/"+owner+"/webhook-secret", model.QuartermasterKindWebhookSecret, secret)
+	if err != nil {
+		slog.Warn("webhook secret custody failed", "cluster", owner, "error", err)
+		if current == "" {
+			cfg.WebhookAuth.Secret = secret
+		}
+		return
+	}
+	cfg.WebhookAuth.Secret = quartermaster.ReferencePrefix + entry.ID
 }
 
 // FindClusterByWebhookSecret returns the cluster whose enabled
 // webhook-auth shared secret matches (constant-time comparison),
-// for the TokenReview webhook endpoint.
-func (s *Server) FindClusterByWebhookSecret(secret string) (model.ClusterRecord, bool) {
+// for the TokenReview webhook endpoint. Custodied secrets are resolved
+// from the Quartermaster before comparing.
+func (s *Server) FindClusterByWebhookSecret(ctx context.Context, secret string) (model.ClusterRecord, bool) {
 	secret = strings.TrimSpace(secret)
 	if secret == "" || s.store == nil {
 		return model.ClusterRecord{}, false
 	}
-	clusters, err := s.store.List(context.Background())
+	clusters, err := s.store.List(ctx)
 	if err != nil {
 		return model.ClusterRecord{}, false
 	}
@@ -527,7 +560,15 @@ func (s *Server) FindClusterByWebhookSecret(secret string) (model.ClusterRecord,
 		if !rec.Config.WebhookAuth.Enabled {
 			continue
 		}
-		if subtleConstantTimeEqual(rec.Config.WebhookAuth.Secret, secret) {
+		stored := strings.TrimSpace(rec.Config.WebhookAuth.Secret)
+		if s.quartermaster != nil {
+			resolved, err := s.quartermaster.ResolveRef(ctx, stored)
+			if err != nil {
+				continue
+			}
+			stored = resolved
+		}
+		if subtleConstantTimeEqual(stored, secret) {
 			return rec, true
 		}
 	}
@@ -544,15 +585,19 @@ func (s *Server) ClusterRecordByRef(ctx context.Context, ref string) (model.Clus
 	return rec, true
 }
 
-// EnsureClusterWebhookSecret generates and persists the webhook
-// shared secret for a cluster that has webhook auth enabled but
-// no secret yet (e.g. records created before secret generation),
-// returning the updated record.
+// EnsureClusterWebhookSecret custodies the webhook shared secret for a
+// cluster that has webhook auth enabled (generating one when missing,
+// migrating plaintext values into the Quartermaster), returning the
+// updated record.
 func (s *Server) EnsureClusterWebhookSecret(ctx context.Context, rec model.ClusterRecord) (model.ClusterRecord, error) {
-	if !rec.Config.WebhookAuth.Enabled || strings.TrimSpace(rec.Config.WebhookAuth.Secret) != "" {
+	if !rec.Config.WebhookAuth.Enabled {
 		return rec, nil
 	}
-	ensureWebhookSecret(&rec.Config)
+	before := rec.Config.WebhookAuth.Secret
+	s.ensureWebhookSecret(ctx, &rec.Config, rec.ID)
+	if rec.Config.WebhookAuth.Secret == before {
+		return rec, nil
+	}
 	if err := s.store.Upsert(ctx, rec); err != nil {
 		return rec, err
 	}
@@ -575,7 +620,6 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)
-	ensureWebhookSecret(&req.Cluster)
 	if strings.TrimSpace(req.Cluster.Provision.KubeVIPImage) == "" && strings.TrimSpace(s.cfg.DefaultKubeVIPImage) != "" {
 		req.Cluster.Provision.KubeVIPImage = s.cfg.DefaultKubeVIPImage
 	}
@@ -588,6 +632,7 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 		writeClusterResolveError(w, err)
 		return
 	}
+	s.ensureWebhookSecret(r.Context(), &req.Cluster, req.ClusterID)
 	if len(req.ExistingNodes) > 0 {
 		nodes, verr := validateExistingNodes(req.ExistingNodes)
 		if verr != nil {
@@ -859,6 +904,7 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 	wasAutoscalerEnabled := rec.Config.NodeAutoscaler.Enabled
 	oldZoneDomain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
 	applyClusterSettingsPatch(&rec, req)
+	s.ensureWebhookSecret(r.Context(), &rec.Config, rec.ID)
 
 	// Validate the patched config as a whole (version/CIDR/VIP/…):
 	// per-field patching must not be able to store values the
@@ -1077,7 +1123,6 @@ func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettin
 		if s := strings.TrimSpace(rec.Config.WebhookAuth.Secret); s == "" || s == bareMetalSecretSentinel {
 			rec.Config.WebhookAuth.Secret = preservedSecret
 		}
-		ensureWebhookSecret(&rec.Config)
 	}
 	if req.Template != nil {
 		tmpl := strings.TrimSpace(*req.Template)

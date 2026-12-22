@@ -12,6 +12,8 @@ export interface QuartermasterEntry {
   createdAt: string;
   updatedAt: string;
   lastUsedAt?: string;
+  expiresAt?: string;
+  rotateAfterDays?: number;
 }
 
 export type SSHQuartermasterKind = "ssh-password" | "ssh-private-key";

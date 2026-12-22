@@ -29,7 +29,7 @@ func (s *Server) runPowerJob(ctx context.Context, cancel context.CancelFunc, job
 	}
 
 	connCfg := s.resolvePluginConn(&rec)
-	d, err := s.newDrydock(rec.Platform, connCfg)
+	d, err := s.newDrydock(ctx, rec.Platform, connCfg)
 	if err != nil {
 		job.Fail(fmt.Sprintf("Failed to initialize drydock: %v", err))
 		return
@@ -221,7 +221,7 @@ func (s *Server) runWorkflow(ctx context.Context, cancel context.CancelFunc, job
 		return
 	}
 
-	d, err := s.newDrydock(req.Platform, req.PluginConn)
+	d, err := s.newDrydock(ctx, req.Platform, req.PluginConn)
 	if err != nil {
 		job.Fail(fmt.Sprintf("Plugin initialization failed: %v", err))
 		return
@@ -466,6 +466,10 @@ func (s *Server) executeFullDeployWorkflow(ctx context.Context, job *jobs.Job, d
 
 	job.SetStage(25, "Creating virtual machines...")
 	job.Log("Provisioning virtual machines...")
+	if err := s.resolveClusterConfigSecrets(ctx, &req.Cluster); err != nil {
+		job.Fail(fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
+		return
+	}
 	if err := d.CreateCluster(ctx, req.Cluster, req.Force); err != nil {
 		s.markClusterFailed(ctx, job, record, nil, fmt.Sprintf("VM creation failed: %v", err))
 		return
