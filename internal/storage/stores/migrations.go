@@ -51,6 +51,44 @@ var migrations = []migration{
 	{version: 1, name: "baseline", apply: applyBaseline},
 	{version: 2, name: "blueprints", apply: applyBlueprints},
 	{version: 3, name: "network-management", apply: applyNetworkManagement},
+	{version: 4, name: "metric-history", apply: applyMetricHistory},
+}
+
+// applyMetricHistory adds the downsampled cluster metric samples table
+// behind the Monitoring charts.
+func applyMetricHistory(ctx context.Context, ex execer, driver string) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS metric_samples (
+			cluster_id TEXT NOT NULL,
+			ts BIGINT NOT NULL,
+			cpu_percent DOUBLE PRECISION NOT NULL,
+			mem_percent DOUBLE PRECISION NOT NULL,
+			pods INTEGER NOT NULL DEFAULT 0,
+			cpu_total DOUBLE PRECISION NOT NULL DEFAULT 0,
+			mem_total BIGINT NOT NULL DEFAULT 0,
+			PRIMARY KEY (cluster_id, ts)
+		)`,
+	}
+	if isMySQLDriver(driver) {
+		stmts = []string{
+			`CREATE TABLE IF NOT EXISTS metric_samples (
+				cluster_id VARCHAR(255) NOT NULL,
+				ts BIGINT NOT NULL,
+				cpu_percent DOUBLE NOT NULL,
+				mem_percent DOUBLE NOT NULL,
+				pods INT NOT NULL DEFAULT 0,
+				cpu_total DOUBLE NOT NULL DEFAULT 0,
+				mem_total BIGINT NOT NULL DEFAULT 0,
+				PRIMARY KEY (cluster_id, ts)
+			)`,
+		}
+	}
+	for _, stmt := range stmts {
+		if _, err := ex.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply metric history DDL: %w", err)
+		}
+	}
+	return nil
 }
 
 // applyNetworkManagement adds the network inventory and DNS tables

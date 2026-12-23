@@ -211,6 +211,10 @@ func (s *Server) runAddNodeJob(ctx context.Context, cancel context.CancelFunc, j
 		Template: req.Template,
 		Force:    req.Force,
 	}
+	if err := s.resolveNodeConfigSecrets(ctx, args.Networks, args.Disks); err != nil {
+		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
+		return
+	}
 	if err := d.CreateVM(args); err != nil {
 		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("VM creation failed for %s: %v", nodeName, err))
 		return

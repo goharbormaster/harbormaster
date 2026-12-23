@@ -170,7 +170,7 @@ separate repositories — clone any you want into
 the Go binary; skipping this yields a binary whose Web UI returns 503:
 
 ```bash
-cd frontend-react && npm ci && npm run build && cd ..
+cd frontend && npm ci && npm run build && cd ..
 go build -trimpath -o harbormaster ./cmd/harbormaster
 go run ./cmd/tools/buildplugins        # -> plugins/drydocks/<os>/<arch>/*.hdp
 make apps                              # generate the apps/ catalog tree
@@ -291,7 +291,7 @@ repositories — clone any you want into `src/plugins/drydocks/<name>/`
 without it the UI returns 503:
 
 ```bash
-cd frontend-react && npm ci && npm run build && cd ..   # embedded UI
+cd frontend && npm ci && npm run build && cd ..   # embedded UI
 make apps                                               # generate apps/builtin catalog
 ./scripts/build_plugins.sh   # or scripts\build_plugins.ps1 on Windows
 HARBORMASTER_TOKEN=dev-token \
@@ -370,7 +370,7 @@ files once and renames them to `*.migrated`.
 - **Refuses to start on `:8080`/LAN IP** — no credentials configured.
   Set a token and/or login, or bind loopback.
 - **Web UI 503 ("React frontend not built")** — binary built without
-  the frontend. Run `npm run build` in `frontend-react/` *before*
+  the frontend. Run `npm run build` in `frontend/` *before*
   `go build` (UI is embedded at build time).
 - **App catalog empty** — check `<data-dir>/apps/builtin/` exists. On a
   fresh checkout, `apps/` is generated and gitignored: run `make apps`

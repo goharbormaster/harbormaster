@@ -32,6 +32,10 @@ const (
 	// 0 means unlimited.
 	DefaultJobsRetentionDays = 30
 
+	// DefaultMetricsHistoryRetentionDays bounds the Monitoring metric
+	// history (one sample per cluster and minute; 0 disables it).
+	DefaultMetricsHistoryRetentionDays = 7
+
 	// DefaultUpdateCheckIntervalMinutes is the default GitHub release
 	// check cadence for the update badge; 0 disables checking.
 	DefaultUpdateCheckIntervalMinutes = 30
@@ -144,6 +148,11 @@ type Config struct {
 	// PrometheusEnabled gates the /metrics exporter (Settings → Metrics;
 	// HARBORMASTER_PROMETHEUS_ENABLED). Default off.
 	PrometheusEnabled bool
+
+	// MetricsHistoryRetentionDays bounds the server-side Monitoring
+	// metric history (one sample per cluster and minute). 0 disables the
+	// history. HARBORMASTER_METRICS_HISTORY_DAYS.
+	MetricsHistoryRetentionDays int
 
 	// Version is the running HarborMaster version (stamped by the cmd
 	// layer from its ldflags-overridable Version var; "dev" for local
@@ -277,17 +286,18 @@ type Config struct {
 // matching historical behaviour when DataDir is ".").
 func Default() Config {
 	return Config{
-		Addr:                       DefaultAddr,
-		StoreDSN:                   DefaultStoreDSN,
-		DataDir:                    ".",
-		LogLevel:                   DefaultLogLevel,
-		JobsRetentionDays:          DefaultJobsRetentionDays,
-		UpdateCheckIntervalMinutes: DefaultUpdateCheckIntervalMinutes,
-		PlutoAllowDownload:         true,
-		TrivyAllowDownload:         true,
-		SessionTTL:                 DefaultSessionTTL,
-		RedisKeyPrefix:             DefaultRedisKeyPrefix,
-		RedisPingTimeout:           DefaultRedisPingTimeout,
+		Addr:                        DefaultAddr,
+		StoreDSN:                    DefaultStoreDSN,
+		DataDir:                     ".",
+		LogLevel:                    DefaultLogLevel,
+		JobsRetentionDays:           DefaultJobsRetentionDays,
+		UpdateCheckIntervalMinutes:  DefaultUpdateCheckIntervalMinutes,
+		PlutoAllowDownload:          true,
+		TrivyAllowDownload:          true,
+		SessionTTL:                  DefaultSessionTTL,
+		RedisKeyPrefix:              DefaultRedisKeyPrefix,
+		RedisPingTimeout:            DefaultRedisPingTimeout,
+		MetricsHistoryRetentionDays: DefaultMetricsHistoryRetentionDays,
 	}
 }
 
@@ -482,6 +492,11 @@ func FromEnv() Config {
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_PROMETHEUS_ENABLED")); v != "" {
 		if parsed, err := strconv.ParseBool(v); err == nil {
 			cfg.PrometheusEnabled = parsed
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_METRICS_HISTORY_DAYS")); v != "" {
+		if parsed, err := strconv.Atoi(v); err == nil && parsed >= 0 {
+			cfg.MetricsHistoryRetentionDays = parsed
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_BARRELMEN_ENABLED")); v != "" {

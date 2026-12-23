@@ -10,13 +10,13 @@
 ARG GO_VERSION=1.27.5
 ARG NODE_VERSION=22.14.0
 
-# React frontend (frontend-react/) — built artifacts land in /src/dist
+# React frontend (frontend/) — built artifacts land in /src/dist
 # and are copied into the Go embed tree below.
 FROM node:${NODE_VERSION}-alpine AS frontend-builder
 WORKDIR /src
-COPY frontend-react/package.json frontend-react/package-lock.json ./
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY frontend-react/ ./
+COPY frontend/ ./
 RUN npm run build
 
 FROM golang:${GO_VERSION}-alpine AS builder
@@ -41,7 +41,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
-COPY --from=frontend-builder /src/dist ./frontend-react/dist
+COPY --from=frontend-builder /src/dist ./frontend/dist
 # Builtin app catalog is generated from scripts/apps.yaml (the apps/
 # tree is gitignored, not tracked). Online generation downloads the
 # real app icons; download failures fall back to generated icons.

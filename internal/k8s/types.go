@@ -86,6 +86,9 @@ type ClusterMetrics struct {
 	MemPercent    float64 `json:"memPercent"`
 	RunningPods   int     `json:"runningPods"`
 	TotalPods     int     `json:"totalPods"`
+	// PodCapacity is the summed kubelet maxPods of every node (the
+	// schedulable pod capacity).
+	PodCapacity int `json:"podCapacity"`
 }
 
 type kubeletNodeStats struct {

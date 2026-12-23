@@ -55,7 +55,7 @@ The current version lives in three places and must stay in sync
 |---|---|
 | `internal/cmd/config.go` | `Version` |
 | `deploy/helm/harbormaster/Chart.yaml` | `version` + `appVersion` |
-| `frontend-react/package.json` | `version` |
+| `frontend/package.json` | `version` |
 
 Release builds stamp `Version` from the git tag via `-X` ldflags
 (`.github/workflows/release.yml`), tag verbatim including the
@@ -135,7 +135,7 @@ website, rulesets) use the SHA-256 Git object format
    docker build -f deploy/docker/Dockerfile -t harbormaster:rc .  # required — packaging regressions
    # (e.g. apt package names) only surface here; smoke-test the result
    go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-   npm --prefix frontend-react audit --audit-level=high
+   npm --prefix frontend audit --audit-level=high
    ```
 4. **Publish the repositories, then tag** `vX.Y.Z` and push.
    Push every repository (core, drydocks, barrelmen, templates,

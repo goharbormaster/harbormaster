@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { useT } from "@/i18n";
+import { api } from "@/lib/api";
+import type { MetricSample } from "@/lib/monitoring";
+import { METRIC_RANGES } from "@/lib/monitoring";
+import { MetricRangeSelect } from "@/components/MetricRangeSelect";
+import { TrendChart } from "@/components/charts";
+import type { InspectData } from "@/lib/inspect";
+import { Tile } from "@/components/Tile";
+
+interface MetricPoint {
+  label: string;
+  ts: number;
+  cpuPct: number;
+  memPct: number;
+}
+
+const MAX_METRIC_POINTS = 360;
+
+/**
+ * Overview & Health tab (legacy inspector-overview.html parity):
+ * readyz/version/kinds tiles, namespace + CRD pills, CPU/memory
+ * metric cards with trend history and a time-range selector.
+ */
+export function OverviewTab({
+  data,
+  refLabel,
+  onOpenNamespace,
+}: {
+  data: InspectData | undefined;
+  refLabel?: string;
+  onOpenNamespace?: (namespace: string) => void;
+}) {
+  const { t } = useT();
+  const historyRef = useRef<MetricPoint[]>([]);
+  const [, setTick] = useState(0);
+  const [trendRange, setTrendRange] = useState("15m");
+
+  useEffect(() => {
+    const m = data?.metrics;
+    if (!m) return;
+    const cpuPct = Math.min(100, Math.max(0, Number(m.cpuPercent || 0)));
+    const memPct = Math.min(100, Math.max(0, Number(m.memPercent || 0)));
+    const label = new Date().toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    const hist = historyRef.current;
+    hist.push({ label, ts: Date.now(), cpuPct, memPct });
+    if (hist.length > MAX_METRIC_POINTS) hist.shift();
+    setTick((n) => n + 1);
+  }, [data?.metrics?.cpuPercent, data?.metrics?.memPercent]);
+
+  const crds = (data?.resources || []).filter((r) => r.isCustom);
+  const m = data?.metrics;
+  const points = historyRef.current;
+  // Trend range: short windows read the kept live samples, long ones the
+  // stored server history (survives page refresh, shared across replicas).
+  const activeRange = METRIC_RANGES.find((r) => r.id === trendRange) ?? METRIC_RANGES[1];
+  const historyQuery = useQuery<MetricSample[]>({
+    queryKey: ["metric-history", refLabel, trendRange],
+    queryFn: () =>
+      api.get<MetricSample[]>(
+        `/api/clusters/${encodeURIComponent(refLabel ?? "")}/metrics/history?range=${encodeURIComponent(trendRange)}`,
+      ),
+    enabled: !!refLabel,
+  });
+  const serverPoints: MetricPoint[] = (historyQuery.data ?? []).map((sm) => ({
+    label: new Date(sm.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    ts: new Date(sm.timestamp).getTime(),
+    cpuPct: Math.round(sm.cpuPercent * 10) / 10,
+    memPct: Math.round(sm.memPercent * 10) / 10,
+  }));
+  // The stored history is the base for every range (survives reloads);
+  // local samples newer than the last stored one are appended.
+  const lastStored = serverPoints.length > 0 ? serverPoints[serverPoints.length - 1].ts : 0;
+  const windowStart = Date.now() - activeRange.minutes * 60_000;
+  const liveTail = points.filter((p) => p.ts > lastStored && p.ts >= windowStart);
+  const visiblePoints: MetricPoint[] = [...serverPoints, ...liveTail];
+  const pointLabels = visiblePoints.map((p) => p.label);
+  const cpuPct = Math.min(100, Math.max(0, Number(m?.cpuPercent || 0)));
+  const memPct = Math.min(100, Math.max(0, Number(m?.memPercent || 0)));
+
+  return (
+    <div>
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <Tile label="API Server / Readyz">
+          <span
+            className={
+              data?.readyzStatus && String(data.readyzStatus).toLowerCase().includes("ok")
+                ? "text-[var(--success)]"
+                : undefined
+            }
+          >
+            {data?.readyzStatus || t("nodes.unknown")}
+          </span>
+        </Tile>
+        <Tile label={t("cluster.kubernetes.version")}>
+          {data?.serverVersion || "—"}
+        </Tile>
+        <Tile label={t("inspector.discovered.kinds.core.crds")}>
+          {t("nodes.total.crds.count.crds", {
+            count: (data?.resources || []).length,
+            crds: crds.length,
+          })}
+        </Tile>
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded-lg border bg-card p-3">
+          <div className="text-sm text-muted-foreground">{t("inspector.namespaces")}</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(data?.namespaces || []).map((ns) => (
+              <button
+                key={ns}
+                type="button"
+                className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
+                title={ns}
+                onClick={() => onOpenNamespace?.(ns)}
+              >
+                {ns}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="rounded-lg border bg-card p-3">
+          <div className="text-sm text-muted-foreground">
+            {t("inspector.custom.resource.definitions.crds")}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {crds.length > 0 ? (
+              crds.map((c) => (
+                <span
+                  key={`${c.group}/${c.version}/${c.kind}`}
+                  className="rounded-full border border-[color-mix(in_oklch,var(--accent-blue)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent-blue)_12%,transparent)] px-2 py-0.5 text-xs"
+                  title={`${c.group}/${c.version}`}
+                >
+                  {c.kind}
+                </span>
+              ))
+            ) : (
+              <span className="text-sm text-muted-foreground">No custom resources installed</span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-4 flex justify-end">
+        <MetricRangeSelect value={trendRange} onChange={setTrendRange} />
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
+        <Card>
+          <CardContent className="pt-4">
+            <div className="mb-2 flex items-baseline justify-between">
+              <div>
+                <strong>{t("inspector.cluster.cpu.usage")}</strong>{" "}
+                <span className="text-xs text-muted-foreground">
+                  {m
+                    ? `${Number(m.cpuUsedCores || 0).toFixed(2)} / ${Number(m.cpuTotalCores || 0).toFixed(0)} cores (${m.source || "live"})`
+                    : "—"}
+                </span>
+              </div>
+              <strong className="text-[var(--accent-blue)]">{cpuPct.toFixed(1)}%</strong>
+            </div>
+            <TrendChart
+              height={220}
+              yMax={100}
+              labels={pointLabels}
+              series={[
+                {
+                  label: t("inspector.cluster.cpu.usage"),
+                  color: "var(--accent-blue)",
+                  values: visiblePoints.map((pt) => pt.cpuPct),
+                },
+              ]}
+              emptyText="—"
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="mb-2 flex items-baseline justify-between">
+              <div>
+                <strong>{t("inspector.cluster.memory.usage")}</strong>{" "}
+                <span className="text-xs text-muted-foreground">
+                  {m
+                    ? `${(Number(m.memUsedBytes || 0) / 1e9).toFixed(2)} / ${Math.round(Number(m.memTotalBytes || 0) / 1e9)} GB (${m.source || "live"})`
+                    : "—"}
+                </span>
+              </div>
+              <strong className="text-[var(--success)]">{memPct.toFixed(1)}%</strong>
+            </div>
+            <TrendChart
+              height={220}
+              yMax={100}
+              labels={pointLabels}
+              series={[
+                {
+                  label: t("inspector.cluster.memory.usage"),
+                  color: "var(--success)",
+                  values: visiblePoints.map((pt) => pt.memPct),
+                },
+              ]}
+              emptyText="—"
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

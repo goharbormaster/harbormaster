@@ -58,6 +58,13 @@ type Server struct {
 	dnsRuntime dnsRuntime
 	// ingressRuntime owns the optional app ingress relay.
 	ingressRuntime ingressRuntime
+	// metricSamples is the shared Monitoring metric history (injected by
+	// the backend server; nil in tests) and metricsHistoryDays its live
+	// retention.
+	metricSamples          storage.MetricSampleStore
+	metricsHistoryDays     atomic.Int64
+	metricsHistoryDone     chan struct{}
+	metricsHistoryStopOnce sync.Once
 	// autoZonesDisabled/ptrRecords mirror the network settings toggles
 	// (applied live on settings saves; see SetNetworkSettings).
 	autoZonesDisabled atomic.Bool

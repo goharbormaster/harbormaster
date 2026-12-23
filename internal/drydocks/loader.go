@@ -16,6 +16,7 @@ import (
 
 	"github.com/goharbormaster/harbormaster/internal/logger"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 )
 
 // PluginBinaryPath resolves and validates the platform-specific path for a
@@ -49,10 +50,12 @@ func dispensePlugin(baseDir, name string) (model.PluginProvider, func(), error) 
 		return nil, nil, fmt.Errorf("plugin path %s is a directory, expected executable binary", pluginPath)
 	}
 
+	pluginCmd := exec.Command(pluginPath)
+	proc.Hide(pluginCmd)
 	pClient := plugin.NewClient(&plugin.ClientConfig{
 		HandshakeConfig: model.Handshake,
 		Plugins:         model.PluginMap,
-		Cmd:             exec.Command(pluginPath),
+		Cmd:             pluginCmd,
 		AllowedProtocols: []plugin.Protocol{
 			plugin.ProtocolNetRPC,
 		},

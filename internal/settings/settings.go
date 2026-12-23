@@ -160,6 +160,9 @@ type NodeAutoscalerSettings struct {
 // exposition (authenticated like the rest of the API).
 type MetricsSettings struct {
 	Enabled bool `json:"enabled"`
+	// HistoryRetentionDays bounds the server-side Monitoring history
+	// (one sample per cluster and minute); nil = default, 0 = off.
+	HistoryRetentionDays *int `json:"historyRetentionDays,omitempty"`
 }
 
 // BarrelmenSettings holds the alerting configuration: the exporter
@@ -416,6 +419,8 @@ func FromConfig(cfg config.Config) Settings {
 		st.NodeAutoscaler.ScaleDownUtilizationPercent = cfg.NodeAutoscalerScaleDownUtilizationPercent
 	}
 	st.Metrics.Enabled = cfg.PrometheusEnabled
+	metricsRetention := cfg.MetricsHistoryRetentionDays
+	st.Metrics.HistoryRetentionDays = &metricsRetention
 	st.Barrelmen.Enabled = cfg.BarrelmenEnabled
 	st.Barrelmen.Configs = clonePluginSettings(cfg.BarrelmenInstances)
 	st.Barrelmen.Rules = append([]model.BarrelmanRule(nil), cfg.BarrelmanRules...)
@@ -922,6 +927,9 @@ var appRepoBranchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 // when a Settings object is applied wholesale, like ApplyPluto).
 func (s Settings) ApplyMetrics(cfg *config.Config) {
 	cfg.PrometheusEnabled = s.Metrics.Enabled
+	if s.Metrics.HistoryRetentionDays != nil {
+		cfg.MetricsHistoryRetentionDays = *s.Metrics.HistoryRetentionDays
+	}
 }
 
 // ValidateBarrelmen checks per-barrelman message templates parse.

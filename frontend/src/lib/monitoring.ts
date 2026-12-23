@@ -1,0 +1,143 @@
+/** Types mirroring GET /api/monitoring/overview and the quick
+ *  cluster summary's live metrics (internal/k8s ClusterMetrics). */
+
+export interface MonitoringCluster {
+  id: string;
+  name: string;
+  platform: string;
+  status: string;
+  domain: string;
+  nodes: number;
+  nodesByRole: Record<string, number>;
+  nodesByOrigin: Record<string, number>;
+  cpu: number;
+  memoryMB: number;
+  /** Apiserver node capacity when the cluster was reachable. */
+  liveCpu?: number;
+  liveMemoryMB?: number;
+  autoscalerEnabled: boolean;
+  createdAt?: string;
+}
+
+export interface MonitoringJobActionCount {
+  action: string;
+  state: string;
+  count: number;
+}
+
+export interface MonitoringOverview {
+  generatedAt: string;
+  clusters: MonitoringCluster[];
+  byStatus: Record<string, number>;
+  byPlatform: Record<string, number>;
+  byDomain: Record<string, number>;
+  totalNodes: number;
+  runningJobs: number;
+  runningByAction: Record<string, number>;
+  /** Stored metric-history retention in days (0 = off). */
+  metricHistoryDays?: number;
+  jobsByStatus: Record<string, number>;
+  jobsByAction: MonitoringJobActionCount[];
+  totalJobsScanned: number;
+  domainsTotal: number;
+  managedDomains: number;
+  drydocks: { name: string; os: string; arch: string; builtin: boolean }[];
+  barrelmen: { name: string; os: string; arch: string; builtin: boolean }[];
+}
+
+export interface ClusterLiveMetrics {
+  source?: string;
+  cpuUsedCores?: number;
+  cpuTotalCores?: number;
+  cpuPercent?: number;
+  memUsedBytes?: number;
+  memTotalBytes?: number;
+  memPercent?: number;
+  runningPods?: number;
+  totalPods?: number;
+  podCapacity?: number;
+}
+
+export interface LiveNodeStat {
+  name: string;
+  status?: string;
+  roles?: string;
+  internalIP?: string;
+  unschedulable?: boolean;
+  kubeletVersion?: string;
+  cpuCapacity?: string;
+  memoryCapacity?: string;
+  age?: string;
+}
+
+export interface QuickClusterSummary {
+  id: string;
+  name: string;
+  domain?: string;
+  platform?: string;
+  status?: string;
+  healthy?: boolean;
+  totalCPUs?: number;
+  totalRAMMB?: number;
+  k8sVersion?: string;
+  metrics?: ClusterLiveMetrics;
+  liveNodeStats?: LiveNodeStat[];
+}
+
+/** One stored Monitoring history sample (GET /api/clusters/{id}/metrics/history). */
+export interface MetricSample {
+  clusterId: string;
+  timestamp: string;
+  cpuPercent: number;
+  memPercent: number;
+  pods?: number;
+}
+
+/** Trend range: short ones read the in-browser live buffer, long ones the server history. */
+export interface MetricRange {
+  id: string;
+  label: string;
+  minutes: number;
+  server?: boolean;
+}
+
+/** Live ranges always offered (in-browser buffer). */
+const BASE_RANGES: MetricRange[] = [
+  { id: "5m", label: "5m", minutes: 5 },
+  { id: "15m", label: "15m", minutes: 15 },
+  { id: "30m", label: "30m", minutes: 30 },
+  { id: "1h", label: "1h", minutes: 60 },
+  { id: "2h", label: "2h", minutes: 120 },
+  { id: "6h", label: "6h", minutes: 360, server: true },
+  { id: "24h", label: "24h", minutes: 1440, server: true },
+];
+
+/** Day ranges appended when the store keeps that much history. */
+const DAY_RANGES = [7, 14, 30, 60, 90];
+
+/**
+ * Trend ranges for the store's retention (days; undefined = the 7-day
+ * default): the live ranges plus every day range the history can hold.
+ */
+export function metricRanges(retentionDays?: number): MetricRange[] {
+  const max = retentionDays && retentionDays > 0 ? retentionDays : 7;
+  return [
+    ...BASE_RANGES,
+    ...DAY_RANGES.filter((days) => days <= max).map((days) => ({
+      id: `${days}d`,
+      label: `${days}d`,
+      minutes: days * 1440,
+      server: true,
+    })),
+  ];
+}
+
+/** Default range list (7-day retention). */
+export const METRIC_RANGES: MetricRange[] = metricRanges();
+
+/** Aggregated capacity point (GET /api/monitoring/history). */
+export interface MonitoringHistoryPoint {
+  timestamp: string;
+  cpu: number;
+  memMB: number;
+}

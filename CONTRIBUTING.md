@@ -31,7 +31,7 @@ cd harbormaster
 # clone it into src/plugins/drydocks/<name>/ (gitignored here).
 
 make apps            # generate apps/builtin from scripts/apps.yaml (required on a fresh checkout; tests read it from disk)
-make frontend        # npm ci + npm run build in frontend-react/
+make frontend        # npm ci + npm run build in frontend/
 make plugins         # build drydock plugin binaries into plugins/
 make build           # frontend + plugins + Go binary (./harbormaster)
 make run             # build everything, then serve on 127.0.0.1:8080
@@ -56,7 +56,7 @@ Run these before opening a PR (CI runs the same):
 make apps            # once on a fresh checkout (see above)
 make vet             # go vet ./...
 make test            # go test ./... (race in CI)
-make typecheck       # tsc --noEmit in frontend-react/
+make typecheck       # tsc --noEmit in frontend/
 make frontend        # production frontend build must succeed
 gofmt -l .           # must print nothing
 ```
@@ -75,7 +75,7 @@ PostgreSQL/MySQL (see the Tests section in the README).
    `internal/backend/` (auth/settings) or
    `internal/backend/handlers/` (clusters/apps/jobs); keep the
    `{error: "..."}` JSON error shape.
-4. **Frontend** (`frontend-react/`): React 19 + TypeScript strict +
+4. **Frontend** (`frontend/`): React 19 + TypeScript strict +
    Tailwind v4 + shadcn/ReUI components (`components.json` style
    `base-nova`, Base UI — not Radix). Add components with the
    shadcn CLI (`npx shadcn@latest add <component>`, ReUI registry
@@ -84,16 +84,16 @@ PostgreSQL/MySQL (see the Tests section in the README).
    DTOs — when the backend shape changes, update `src/lib/` types
    in the same PR.
 5. **i18n**: UI strings are key-based. Add the key to the English
-   pack (`frontend-react/packs/en/index.js` **and** the bundled
-   static copy `frontend-react/src/i18n/en.ts`); community packs are
-   folders under `frontend-react/packs/<lang>/` (see
+   pack (`frontend/packs/en/index.js` **and** the bundled
+   static copy `frontend/src/i18n/en.ts`); community packs are
+   folders under `frontend/packs/<lang>/` (see
    [docs/translations.md](docs/translations.md)). Kubernetes API
    status values stay English-only by design. Note the React `t()`
    strips leading emoji pictographs — use Lucide icons in
    components, not emoji prefixes in pack values.
 6. **Themes**: built-in palettes are token blocks in
-   `frontend-react/src/index.css` plus metadata in
-   `frontend-react/themes/<family>/theme.json`; runtime themes are
+   `frontend/src/index.css` plus metadata in
+   `frontend/themes/<family>/theme.json`; runtime themes are
    CSS-variable overrides (see [docs/themes.md](docs/themes.md)).
 7. **Commit messages**: Conventional-Commits style —
    `type(scope): summary` with an explanatory body (why, not what).

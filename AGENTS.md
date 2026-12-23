@@ -34,9 +34,9 @@ names allowed; name resolution 409s when ambiguous).
 | `internal/barrelmen/` | Alert manager: routing rules, scoped (global/domain/cluster) delivery, templates |
 | `internal/storage/` (+ `stores/`) | Unified entity store backend (`storage.OpenBackend`): JSON files or one SQL pool for every entity |
 | `internal/settings/` | Persisted settings store (`settings.json` file or `hm_settings` SQL table) |
-| `frontend-react/` | React 19 + TS + Vite + Tailwind v4 + shadcn/ReUI (base-nova); TanStack Query |
-| `frontend-react/packs/<lang>/` | Pluggable i18n packs (`lang.json` + `index.js`); only `en` ships in-tree |
-| `frontend-react/themes/<family>/` | Built-in theme metadata; runtime themes via `<data-dir>/themes/` |
+| `frontend/` | React 19 + TS + Vite + Tailwind v4 + shadcn/ReUI (base-nova); TanStack Query |
+| `frontend/packs/<lang>/` | Pluggable i18n packs (`lang.json` + `index.js`); only `en` ships in-tree |
+| `frontend/themes/<family>/` | Built-in theme metadata; runtime themes via `<data-dir>/themes/` |
 | `scripts/apps.yaml` | **Catalog source of truth** (the `apps/` tree is generated, gitignored) |
 | `scripts/app_template.yaml` | Commented starting point for new catalog entries |
 | `src/plugins/drydocks/<name>/` | Drydock plugin sources - **each its own repo, gitignored here** (local checkouts only) |
@@ -51,13 +51,13 @@ The Go binary **embeds the frontend** — build the UI first or the
 server serves a "not built" page:
 
 ```bash
-cd frontend-react && npm ci && npm run build && cd ..   # Node 22
+cd frontend && npm ci && npm run build && cd ..   # Node 22
 go build -trimpath -o harbormaster ./cmd/harbormaster      # from repo root!
 go run ./cmd/tools/buildplugins                          # drydock plugins (once)
 make apps                                                # generate apps/ catalog (fresh checkout!)
 ```
 
-- `go build` **must run from the repo root** (fails from `frontend-react/`).
+- `go build` **must run from the repo root** (fails from `frontend/`).
 - `make` targets: `build`, `run`, `test`, `vet`, `typecheck`, `frontend`, `frontend-dev`, `apps`, `plugins`, `lint` (= vet + fmt-check + typecheck), `fmt-check`, `docker`, `helm-lint`, `helm-template`, `helm-package`, `clean`.
 - Dev server pattern:
   `harbormaster serve --addr 127.0.0.1:18081 --data-dir <tmp> --store cluster.json --auth-username admin --auth-password <invented-test-password>`
@@ -71,7 +71,7 @@ make apps                                                # generate apps/ catalo
 ```bash
 go test ./...                # unit tests (generate catalog first: make apps)
 go vet ./... && gofmt -l .   # statics; race needs gcc/CGO
-cd frontend-react && npm run typecheck
+cd frontend && npm run typecheck
 ```
 
 `TestBuiltinCatalogValidity` reads the generated `apps/builtin` tree
@@ -109,7 +109,7 @@ README).
   the shot is a theme variant; sync copies into the website repo's
   `assets/screenshots/`.
 - i18n: English-only bundled UI. **Add new keys to both**
-  `frontend-react/packs/en/index.js` and `frontend-react/src/i18n/en.ts`.
+  `frontend/packs/en/index.js` and `frontend/src/i18n/en.ts`.
   `t()` strips leading emoji pictographs; K8s API status strings stay
   English in every language, HarborMaster's own enums localize.
 - Themes: legacy palette vars (`--bg`, `--card`, `--success`, …) are
@@ -201,7 +201,7 @@ README).
   `changelogs/<current-version>.md` in the **same commit** as the
   code. Keep the three version locations in sync when bumping:
   `internal/cmd/config.go` (`Version`), `deploy/helm/harbormaster/Chart.yaml`
-  (`version`+`appVersion`), `frontend-react/package.json` (`version`).
+  (`version`+`appVersion`), `frontend/package.json` (`version`).
   Root `CHANGELOG.md` routes to the current file.
 - Commit style: Conventional Commits (`feat(scope):`, `fix(scope):`,
   `docs:`, `chore:`) with a body explaining *why*, split by concern

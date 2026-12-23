@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -207,6 +208,7 @@ func ScanImage(ctx context.Context, bin, cacheDir, imageRef string) ([]Vulnerabi
 		imageRef,
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
+	proc.Hide(cmd)
 	if cacheDir != "" {
 		cmd.Env = append(os.Environ(), "TRIVY_CACHE_DIR="+filepath.Join(cacheDir, "cache"))
 	}

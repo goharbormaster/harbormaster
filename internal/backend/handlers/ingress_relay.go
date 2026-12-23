@@ -45,52 +45,110 @@ type ingressForward struct {
 	done   chan struct{} // closed when the tunnel ends
 }
 
-type ingressRuntime struct {
-	mu       sync.Mutex
-	srv      *http.Server
-	ln       net.Listener
-	addr     string
-	forwards map[string]*ingressForward // cluster ID -> forward
-	sf       singleflight.Group
+// ingressListener is one bound relay listener (HTTP or HTTPS).
+type ingressListener struct {
+	srv  *http.Server
+	ln   net.Listener
+	addr string
+	tls  bool
 }
 
-// StartIngressRelay starts the relay on addr ("" = off, already running
-// = no-op). TLS is used when a certificate pair is given or the port is
-// 443; without a pair a self-signed certificate is generated.
+type ingressRuntime struct {
+	mu        sync.Mutex
+	listeners []ingressListener
+	forwards  map[string]*ingressForward // cluster ID -> forward
+	sf        singleflight.Group
+}
+
+// splitAddrList splits a comma-separated listen-address list.
+func splitAddrList(addr string) []string {
+	var out []string
+	for _, part := range strings.Split(addr, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// StartIngressRelay starts the relay on one or more comma-separated
+// addresses ("" = off, already running = no-op), e.g. ":80,:443". TLS is
+// used on port 443 (or when a certificate pair is configured) - without a
+// pair a self-signed certificate is generated. Plain listeners redirect to
+// HTTPS when a TLS listener runs alongside them.
 func (s *Server) StartIngressRelay(addr, certFile, keyFile string) error {
-	addr = strings.TrimSpace(addr)
+	addrs := splitAddrList(addr)
 	certFile, keyFile = strings.TrimSpace(certFile), strings.TrimSpace(keyFile)
 	rt := &s.ingressRuntime
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	if addr == "" || rt.srv != nil {
+	if len(addrs) == 0 || len(rt.listeners) > 0 {
 		return nil
 	}
-	useTLS := certFile != "" || keyFile != "" || portOf(addr) == "443"
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		return fmt.Errorf("ingress relay listen on %s: %w", addr, err)
+	// TLS is per listener: an explicitly configured pair turns it on for
+	// all, otherwise only the 443 listener speaks TLS (80 stays plain and
+	// redirects).
+	explicitTLS := certFile != "" || keyFile != ""
+	useTLS := func(a string) bool {
+		return explicitTLS || portOf(a) == "443"
 	}
-	if useTLS && (certFile == "" || keyFile == "") {
+	anyTLS := false
+	for _, a := range addrs {
+		if useTLS(a) {
+			anyTLS = true
+		}
+	}
+	if anyTLS && (certFile == "" || keyFile == "") {
+		var err error
 		certFile, keyFile, err = s.ingressSelfSignedCert()
 		if err != nil {
-			_ = ln.Close()
 			return err
 		}
 	}
-	srv := &http.Server{
-		Handler:           http.HandlerFunc(s.serveIngress),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	rt.srv, rt.ln, rt.addr = srv, ln, ln.Addr().String()
-	go func() {
-		if useTLS {
-			_ = srv.ServeTLS(ln, certFile, keyFile)
-		} else {
-			_ = srv.Serve(ln)
+
+	// Bind everything first: a failed bind leaves the running relay alone.
+	var opened []ingressListener
+	fail := func(err error) error {
+		for _, l := range opened {
+			_ = l.srv.Close()
 		}
-	}()
+		return err
+	}
+	for _, a := range addrs {
+		ln, err := net.Listen("tcp", a)
+		if err != nil {
+			return fail(fmt.Errorf("ingress relay listen on %s: %w", a, err))
+		}
+		withTLS := useTLS(a)
+		var handler http.Handler = http.HandlerFunc(s.serveIngress)
+		if !withTLS && anyTLS {
+			handler = http.HandlerFunc(redirectToHTTPS)
+		}
+		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		opened = append(opened, ingressListener{srv: srv, ln: ln, addr: ln.Addr().String(), tls: withTLS})
+	}
+	s.stopIngressLocked()
+	rt.listeners = opened
+	for _, l := range opened {
+		l := l
+		go func() {
+			if l.tls {
+				_ = l.srv.ServeTLS(l.ln, certFile, keyFile)
+			} else {
+				_ = l.srv.Serve(l.ln)
+			}
+		}()
+	}
 	return nil
+}
+
+// redirectToHTTPS sends a plain-HTTP request to the HTTPS listener.
+func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
 }
 
 // portOf returns the port of a listen address ("" when it has none).
@@ -170,21 +228,25 @@ func (s *Server) StopIngressRelay() {
 
 func (s *Server) stopIngressLocked() {
 	rt := &s.ingressRuntime
-	if rt.srv != nil {
-		_ = rt.srv.Close()
+	for _, l := range rt.listeners {
+		_ = l.srv.Close()
 	}
 	for _, fw := range rt.forwards {
 		close(fw.stop)
 	}
-	rt.srv, rt.ln, rt.addr, rt.forwards = nil, nil, "", nil
+	rt.listeners, rt.forwards = nil, nil
 }
 
-// IngressStatus reports the relay's bound address and whether it runs.
+// IngressStatus reports the relay's bound addresses and whether it runs.
 func (s *Server) IngressStatus() (string, bool) {
 	rt := &s.ingressRuntime
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	return rt.addr, rt.srv != nil
+	addrs := make([]string, 0, len(rt.listeners))
+	for _, l := range rt.listeners {
+		addrs = append(addrs, l.addr)
+	}
+	return strings.Join(addrs, ", "), len(rt.listeners) > 0
 }
 
 // serveIngress is the relay's HTTP handler.

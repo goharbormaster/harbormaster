@@ -20,7 +20,7 @@ on:
   # workflows.
   pull_request:
     paths:
-      - "frontend-react/**"
+      - "frontend/**"
 
 jobs:
   frontend:
@@ -45,24 +45,24 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend-react/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       # setup-node caches npm's tarballs; this caches the extracted tree
       # so a warm run skips `npm ci` entirely. Keyed on the lock file.
       - name: restore node_modules
         id: npm-modules
         uses: actions/cache@v6
         with:
-          path: frontend-react/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend-react/package-lock.json') }}
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: |
             node-modules-${{ runner.os }}-
       - name: install
         if: steps.npm-modules.outputs.cache-hit != 'true'
-        working-directory: frontend-react
+        working-directory: frontend
         run: npm ci --no-audit --no-fund
       - name: typecheck
-        working-directory: frontend-react
+        working-directory: frontend
         run: npm run typecheck
       - name: build
-        working-directory: frontend-react
+        working-directory: frontend
         run: npm run build

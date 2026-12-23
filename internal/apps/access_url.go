@@ -147,19 +147,31 @@ func ingressAccessURL(ing unstructured.Unstructured, release string) string {
 		httpBlock, _ := rule["http"].(map[string]any)
 		if httpBlock != nil {
 			if paths, ok := httpBlock["paths"].([]any); ok {
+				// A root path wins: multi-path ingresses (Harbor exposes /
+				// plus /api, /service, ...) must link to the UI, not an API
+				// prefix. Sub-path-only apps (e.g. Grafana at /grafana)
+				// keep their path.
+				first := ""
+				hasRoot := false
 				for _, p := range paths {
 					pm, ok := p.(map[string]any)
 					if !ok {
 						continue
 					}
 					pv, _ := pm["path"].(string)
-					if pv != "" && pv != "/" {
-						path = pv
-						if !strings.HasPrefix(path, "/") {
-							path = "/" + path
-						}
+					if pv == "/" {
+						hasRoot = true
 						break
 					}
+					if pv != "" && first == "" {
+						first = pv
+						if !strings.HasPrefix(first, "/") {
+							first = "/" + first
+						}
+					}
+				}
+				if !hasRoot {
+					path = first
 				}
 			}
 		}
@@ -219,6 +231,35 @@ func serviceAccessURL(svc unstructured.Unstructured, nodeIP, wantType string) st
 type nsAccess struct {
 	ingresses []unstructured.Unstructured
 	services  []unstructured.Unstructured
+	workloads []workloadReadiness
+}
+
+// workloadReadiness is one controller's replica state, attributed to its
+// Helm release.
+type workloadReadiness struct {
+	release string
+	ready   int32
+	desired int32
+}
+
+// releaseOwner resolves the Helm release that owns a workload.
+func releaseOwner(labels, annotations map[string]string) string {
+	if v := labels["app.kubernetes.io/instance"]; v != "" {
+		return v
+	}
+	return annotations["meta.helm.sh/release-name"]
+}
+
+// workloadNotReady reports whether a release's workloads are still short
+// of their desired replicas: Helm reports "deployed" as soon as the objects
+// apply, not when pods actually run.
+func workloadNotReady(workloads []workloadReadiness, release string) bool {
+	for _, wl := range workloads {
+		if wl.release == release && wl.ready < wl.desired {
+			return true
+		}
+	}
+	return false
 }
 
 // fetchNSAccess lists Ingresses and Services in a namespace via the
@@ -234,6 +275,38 @@ func fetchNSAccess(ctx context.Context, client *k8s.Client, ns string) nsAccess 
 	}
 	if list, err := client.DynamicClient.Resource(serviceGVR).Namespace(ns).List(ctx, metav1.ListOptions{}); err == nil {
 		acc.services = list.Items
+	}
+	// Workload readiness powers the release status (pending until ready).
+	if client.ClusterClient != nil {
+		if list, err := client.ClusterClient.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, d := range list.Items {
+				desired := int32(1)
+				if d.Spec.Replicas != nil {
+					desired = *d.Spec.Replicas
+				}
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(d.Labels, d.Annotations), ready: d.Status.ReadyReplicas, desired: desired,
+				})
+			}
+		}
+		if list, err := client.ClusterClient.AppsV1().StatefulSets(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, st := range list.Items {
+				desired := int32(1)
+				if st.Spec.Replicas != nil {
+					desired = *st.Spec.Replicas
+				}
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(st.Labels, st.Annotations), ready: st.Status.ReadyReplicas, desired: desired,
+				})
+			}
+		}
+		if list, err := client.ClusterClient.AppsV1().DaemonSets(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, ds := range list.Items {
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(ds.Labels, ds.Annotations), ready: ds.Status.NumberReady, desired: ds.Status.DesiredNumberScheduled,
+				})
+			}
+		}
 	}
 	return acc
 }

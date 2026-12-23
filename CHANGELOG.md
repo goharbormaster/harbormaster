@@ -36,6 +36,6 @@ commits need no entry unless behavior is visible to users.
 2. Add the version above and point **Current version** at it.
 3. Bump the version in `internal/cmd/config.go` (`Version`),
    `deploy/helm/harbormaster/Chart.yaml` (`version`/`appVersion`),
-   and `frontend-react/package.json` (`version`). Release builds
+   and `frontend/package.json` (`version`). Release builds
    also stamp the git tag over the compiled-in default via `-X`
    ldflags (`.github/workflows/release.yml`).

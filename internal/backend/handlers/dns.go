@@ -515,6 +515,8 @@ func (s *Server) HandleCreateDNSZone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save DNS zone: "+err.Error())
 		return
 	}
+	s.dispatchEvent("dns.zone-created", "info", fmt.Sprintf("DNS zone %q created", zone.Domain), "", "create", nil,
+		map[string]string{"domain": zone.Domain})
 	writeJSON(w, http.StatusCreated, zone)
 }
 
@@ -626,6 +628,8 @@ func (s *Server) HandleDeleteDNSZone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.deleteDNSZoneData(r.Context(), domain)
+	s.dispatchEvent("dns.zone-deleted", "warning", fmt.Sprintf("DNS zone %q deleted", domain), "", "delete", nil,
+		map[string]string{"domain": domain})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 
@@ -665,7 +669,8 @@ func (s *Server) HandleExportDNSZone(w http.ResponseWriter, r *http.Request) {
 // HandleSyncDNSAppHosts serves POST /api/dns/zones/{domain}/sync-app-hosts:
 // it inspects the zone's clusters for ingress/service hosts and stores the
 // missing ones as A records, so the live DNS server answers them (the zone
-// view alone only displays inspected hosts).
+// view alone only displays inspected hosts). App installs run the same sync
+// automatically; the endpoint remains for on-demand refreshes.
 func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 	if _, _, ok := s.dnsStoresOrError(w); !ok {
 		return
@@ -675,20 +680,30 @@ func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "domain is required")
 		return
 	}
-	zone, err := s.ensureDNSZone(r.Context(), domain)
+	hosts, created, err := s.syncDNSAppHosts(r.Context(), domain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to ensure DNS zone: "+err.Error())
+		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	clusters, err := s.store.List(r.Context())
+	writeJSON(w, http.StatusOK, map[string]int{"hosts": hosts, "created": created})
+}
+
+// syncDNSAppHosts materializes the inspected ingress hosts of a zone's
+// clusters as stored A records (attributed app:<cluster>), skipping names
+// other records already claim. Returns the inspected host count and how
+// many records were created.
+func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, error) {
+	zone, err := s.ensureDNSZone(ctx, domain)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to list clusters: "+err.Error())
-		return
+		return 0, 0, fmt.Errorf("ensure DNS zone: %w", err)
 	}
-	records, err := s.manualRecordsFor(r.Context(), domain)
+	clusters, err := s.store.List(ctx)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to list DNS records: "+err.Error())
-		return
+		return 0, 0, fmt.Errorf("list clusters: %w", err)
+	}
+	records, err := s.manualRecordsFor(ctx, domain)
+	if err != nil {
+		return 0, 0, fmt.Errorf("list DNS records: %w", err)
 	}
 	existing := map[string]bool{}
 	names := map[string]string{} // owner name -> type of an existing A/AAAA/CNAME
@@ -698,7 +713,7 @@ func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 			names[strings.ToLower(rec.Name)] = rec.Type
 		}
 	}
-	hosts := s.appHostsForZone(r.Context(), domain, clusters)
+	hosts := s.appHostsForZone(ctx, domain, clusters)
 	created := 0
 	now := time.Now().UTC()
 	for _, h := range hosts {
@@ -726,8 +741,7 @@ func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		id, err := model.GenerateClusterID()
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "Failed to create DNS record: "+err.Error())
-			return
+			return len(hosts), created, fmt.Errorf("create DNS record: %w", err)
 		}
 		rec := model.DNSRecord{
 			ID: id, Domain: zone.Domain, Name: name, Type: "A", Value: h.Address,
@@ -737,20 +751,39 @@ func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("dns: skip app host", "host", h.Host, "address", h.Address, "error", err)
 			continue
 		}
-		if err := s.dnsRecords.Upsert(r.Context(), rec); err != nil {
-			writeError(w, http.StatusInternalServerError, "Failed to save DNS record: "+err.Error())
-			return
+		if err := s.dnsRecords.Upsert(ctx, rec); err != nil {
+			return len(hosts), created, fmt.Errorf("save DNS record: %w", err)
 		}
 		existing[key] = true
 		names[strings.ToLower(name)] = "A"
 		created++
 	}
 	if created > 0 {
-		if err := s.bumpDNSZoneSerial(r.Context(), zone.Domain); err != nil {
+		if err := s.bumpDNSZoneSerial(ctx, zone.Domain); err != nil {
 			slog.Warn("dns: bump zone serial failed", "domain", zone.Domain, "error", err)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"hosts": len(hosts), "created": created})
+	return len(hosts), created, nil
+}
+
+// onAppChanged re-syncs a cluster's app ingress hosts into its DNS zone
+// after an app install/update, so the live DNS server answers them without
+// a manual sync.
+func (s *Server) onAppChanged(rec model.ClusterRecord) {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		domain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
+		if domain == "" || domain == "external" || domain == "default" || s.dnsZones == nil {
+			return
+		}
+		if _, err := s.dnsZones.Get(ctx, domain); err != nil {
+			return // no zone for this cluster domain
+		}
+		if _, _, err := s.syncDNSAppHosts(ctx, domain); err != nil {
+			slog.Warn("dns: app host sync failed", "domain", domain, "error", err)
+		}
+	}()
 }
 
 // --- record handlers ---
@@ -872,6 +905,8 @@ func (s *Server) HandleCreateDNSRecord(w http.ResponseWriter, r *http.Request) {
 	if err := s.bumpDNSZoneSerial(r.Context(), rec.Domain); err != nil {
 		slog.Warn("dns: bump zone serial failed", "domain", rec.Domain, "error", err)
 	}
+	s.dispatchEvent("dns.record-created", "info", fmt.Sprintf("DNS record %s %s created", rec.Type, rec.Name), rec.Domain, "create", nil,
+		map[string]string{"domain": rec.Domain, "record": rec.ID, "type": rec.Type})
 	writeJSON(w, http.StatusCreated, rec)
 }
 
@@ -964,6 +999,8 @@ func (s *Server) HandleDeleteDNSRecord(w http.ResponseWriter, r *http.Request) {
 	if err := s.bumpDNSZoneSerial(r.Context(), rec.Domain); err != nil {
 		slog.Warn("dns: bump zone serial failed", "domain", rec.Domain, "error", err)
 	}
+	s.dispatchEvent("dns.record-deleted", "info", fmt.Sprintf("DNS record %s %s deleted", rec.Type, rec.Name), rec.Domain, "delete", nil,
+		map[string]string{"domain": rec.Domain, "record": rec.ID, "type": rec.Type})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 

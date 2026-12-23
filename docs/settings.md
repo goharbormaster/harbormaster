@@ -135,7 +135,7 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
 | `pluto` | `binPath`, `allowDownload` (Pluto binary for Update-tab scans; see [updates.md](updates.md)) | live |
 | `trivy` | `binPath`, `allowDownload` (Trivy binary for vulnerability scans; see [vulnerabilities.md](vulnerabilities.md)) | live |
 | `nodeAutoscaler` | Global autoscaler defaults: `enabled`, `scaleDownEnabled`, `pendingThresholdMinutes`, `cooldownMinutes`, `scaleUpUtilizationPercent`, `scaleDownUtilizationPercent` (min/max workers are per-cluster only; see [node-autoscaling.md](node-autoscaling.md)) | live |
-| `metrics` | Prometheus exporter toggle (`enabled`) for `GET /metrics` (env `HARBORMASTER_PROMETHEUS_ENABLED`) | live |
+| `metrics` | Prometheus exporter toggle (`enabled`) for `GET /metrics` (env `HARBORMASTER_PROMETHEUS_ENABLED`) and the Monitoring history retention (`historyRetentionDays`, env `HARBORMASTER_METRICS_HISTORY_DAYS`) | live |
 | `barrelmen` | Alert routing: `enabled`, per-barrelman `configs` (secret-looking values write-only), `rules` (see [barrelmen.md](barrelmen.md)) | live |
 | `repositories` | Helm repo overrides, image registry mirror, default kube-vip image | live |
 | `appRepositories` | External app catalog sources (git/local) synced into the catalog (see [app-repositories.md](app-repositories.md)) | live (sync via Settings → Apps) |
@@ -149,6 +149,9 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
   the sentinel or an empty value keeps the stored secret): OIDC
   client secret, LDAP bind password, plugin settings whose key looks
   credential-like (`password`/`secret`/`token` in the key name).
+- **Quartermaster references**: secret fields accept `qm:<credential-id>`
+  (vault reference, resolved in memory at startup and on save - the file
+  keeps the reference). See [quartermaster.md](quartermaster.md).
 - **Env-only, never in the file**: local username/password and the
   bearer token. Changing the local password means changing env and
   restarting. The settings file must never become a credential store
@@ -331,9 +334,9 @@ the dark variant), injects its stylesheet, and it immediately appears
 in the theme combobox. A folder named like a built-in family
 (`default`, `phosphor`, `neongrid`) overrides that family's
 stylesheet. Built-in family palettes live in
-`frontend-react/src/index.css` (legacy-variable blocks per
+`frontend/src/index.css` (legacy-variable blocks per
 `data-theme` variant; shadcn tokens derive from them), with
-metadata in `frontend-react/themes/<family>/theme.json`. Full creation guide — variable contract, mode detection,
+metadata in `frontend/themes/<family>/theme.json`. Full creation guide — variable contract, mode detection,
 built-in family anatomy, troubleshooting: [themes.md](themes.md).
 
 ![Runtime-pluggable Neon theme](../assets/screenshots/theme-neon-dark.png)

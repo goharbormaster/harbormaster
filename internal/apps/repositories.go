@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 )
 
 const (
@@ -269,6 +270,7 @@ func runGit(ctx context.Context, gitPath, dir string, args ...string) error {
 	// via a crafted repository URL), regardless of caller checks.
 	args = append([]string{"-c", "protocol.ext.allow=never"}, args...)
 	cmd := exec.CommandContext(ctx, gitPath, args...)
+	proc.Hide(cmd)
 	if dir != "" {
 		cmd.Dir = dir
 	}

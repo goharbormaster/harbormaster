@@ -14,6 +14,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/drydocks"
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"github.com/goharbormaster/harbormaster/internal/provisioner"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 )
@@ -573,6 +574,7 @@ func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec mode
 		// part of the runtime image). Only builtin apps may execute here;
 		// repository-supplied apps are untrusted code.
 		cmd := exec.CommandContext(ctx, "sh", "-c", app.InstallScript)
+		proc.Hide(cmd)
 		cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
 		out, runErr := cmd.CombinedOutput()
 		if trimmed := strings.TrimSpace(string(out)); trimmed != "" {

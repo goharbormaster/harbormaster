@@ -346,9 +346,10 @@ const blueprintStoreFileName = "blueprints.json"
 
 // Network management entity files (JSON backend).
 const (
-	networkPoolStoreFileName = "networks.json"
-	dnsRecordStoreFileName   = "dns-records.json"
-	dnsZoneStoreFileName     = "dns-zones.json"
+	networkPoolStoreFileName  = "networks.json"
+	dnsRecordStoreFileName    = "dns-records.json"
+	dnsZoneStoreFileName      = "dns-zones.json"
+	metricSampleStoreFileName = "metric-samples.json"
 )
 
 // NewNetworkPoolStore creates the underlay address-pool store on the same
@@ -383,6 +384,17 @@ func NewDNSZoneStore(clusterDSN, dataDir string) (DNSZoneStore, error) {
 		return stores.NewSQLDNSZoneStore(driver, driverDSN)
 	}
 	return stores.NewJSONDNSZoneStore(jsonPathForDSN(trimmed, dataDir, dnsZoneStoreFileName))
+}
+
+// NewMetricSampleStore creates the Monitoring metric-history store.
+func NewMetricSampleStore(clusterDSN, dataDir string) (MetricSampleStore, error) {
+	trimmed := strings.TrimSpace(clusterDSN)
+	if driver, driverDSN, isSQL, err := sqlBackendForDSN(trimmed); err != nil {
+		return nil, err
+	} else if isSQL {
+		return stores.NewSQLMetricSampleStore(driver, driverDSN)
+	}
+	return stores.NewJSONMetricSampleStore(jsonPathForDSN(trimmed, dataDir, metricSampleStoreFileName))
 }
 
 // NewBlueprintStore creates the saved-cluster-blueprint store on the same
@@ -420,6 +432,7 @@ type Backend struct {
 	NetworkPools   NetworkPoolStore
 	DNSRecords     DNSRecordStore
 	DNSZones       DNSZoneStore
+	MetricSamples  MetricSampleStore
 
 	db        *sql.DB
 	closeOnce sync.Once
@@ -504,6 +517,9 @@ func openSQLBackend(driver, driverDSN, dataDir string) (*Backend, error) {
 	if b.DNSZones, err = stores.NewSQLDNSZoneStoreWithDB(db, driver, tuning); err != nil {
 		return fail(err)
 	}
+	if b.MetricSamples, err = stores.NewSQLMetricSampleStoreWithDB(db, driver, tuning); err != nil {
+		return fail(err)
+	}
 	return b, nil
 }
 
@@ -558,6 +574,10 @@ func openJSONBackend(trimmed, dataDir string) (*Backend, error) {
 		return nil, err
 	}
 	if b.DNSZones, err = NewDNSZoneStore(trimmed, dataDir); err != nil {
+		_ = b.Close()
+		return nil, err
+	}
+	if b.MetricSamples, err = NewMetricSampleStore(trimmed, dataDir); err != nil {
 		_ = b.Close()
 		return nil, err
 	}
@@ -646,6 +666,12 @@ func (b *Backend) Close() error {
 			{"dnsZones", func() error {
 				if b.DNSZones != nil {
 					return b.DNSZones.Close()
+				}
+				return nil
+			}},
+			{"metricSamples", func() error {
+				if b.MetricSamples != nil {
+					return b.MetricSamples.Close()
 				}
 				return nil
 			}},

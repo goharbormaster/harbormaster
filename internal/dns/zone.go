@@ -152,13 +152,17 @@ func BuildZone(zone model.DNSZone, clusters []model.ClusterRecord, appHosts []Ap
 			continue
 		}
 		manualSeen[key] = true
+		source := "manual"
+		if strings.HasPrefix(rec.ClusterID, "app:") {
+			source = "app"
+		}
 		// A manual record shadows derived entries with the same
 		// name and type (e.g. an operator override of api.<zone>).
 		entries = slices.DeleteFunc(entries, func(e Entry) bool {
 			return e.Source != "manual" && e.Name == name && e.Type == kind
 		})
 		entries = append(entries, Entry{
-			Name: name, Type: kind, Value: rec.Value, TTL: ttl, Source: "manual",
+			Name: name, Type: kind, Value: rec.Value, TTL: ttl, Source: source,
 			Cluster:  rec.ClusterID,
 			Priority: rec.Priority, Weight: rec.Weight, Port: rec.Port,
 			Flags: rec.Flags, Tag: rec.Tag,

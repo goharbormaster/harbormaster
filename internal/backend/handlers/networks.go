@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -87,6 +88,8 @@ func (s *Server) HandleCreateNetworkPool(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "Failed to save network pool: "+err.Error())
 		return
 	}
+	s.dispatchEvent("network.pool-created", "info", fmt.Sprintf("Network pool %q created", pool.Name), pool.CIDR, "create", nil,
+		map[string]string{"pool": pool.ID, "cidr": pool.CIDR})
 	writeJSON(w, http.StatusCreated, pool)
 }
 
@@ -161,6 +164,8 @@ func (s *Server) HandleDeleteNetworkPool(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "Failed to delete network pool: "+err.Error())
 		return
 	}
+	s.dispatchEvent("network.pool-deleted", "warning", fmt.Sprintf("Network pool %q deleted", pool.Name), pool.CIDR, "delete", nil,
+		map[string]string{"pool": pool.ID, "cidr": pool.CIDR})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 

@@ -62,6 +62,9 @@ which lists plugins and their schemas but installs nothing).
 | `cluster.recovered` | info | a degraded cluster's nodes are all Ready again |
 | `app.uninstalled` | info | an app is uninstalled (Helm release or manifest app) |
 | `node.cordon` / `node.uncordon` / `node.drain` / `node.remove` | info | the corresponding node action succeeds |
+| `dns.zone-created` / `dns.zone-deleted` | info / warning | a DNS zone is created (or deleted together with its records) |
+| `dns.record-created` / `dns.record-deleted` | info | a manual DNS record is created or deleted |
+| `network.pool-created` / `network.pool-deleted` | info / warning | an address pool is created or deleted |
 | `pluto.scan-completed` | info (warning when findings > 0) | a Pluto deprecation scan finishes; body counts deprecated resources for the target version |
 | `plugin.installed` | info | a drydock or barrelman plugin binary is installed (`kind` label: `drydock` \| `barrelman`) |
 | `plugin.removed` | warning | a drydock or barrelman plugin binary is removed |
@@ -83,7 +86,7 @@ which lists plugins and their schemas but installs nothing).
 | `token.revoked` | warning | a personal API token is revoked (own or by an admin) |
 | `user.created` / `user.updated` / `user.deleted` | info / info / warning | a managed user changes |
 | `group.created` / `group.updated` / `group.deleted` | info / info / warning | a group (permissions, members) changes |
-| `quartermaster.credential-created` / `-rotated` / `-deleted` | info / info / warning | the credential vault changes (kind label, never secret material) |
+| `quartermaster.credential-created` / `-rotated` / `-deleted` / `-due` | info / info / warning / warning | the credential vault changes (kind label, never secret material); `-due` fires when a credential is expired, expiring within 14 days or due for rotation |
 | `settings.updated` | info | global settings are saved |
 | `oidc.mapping-updated` | info | the directory group mapping changes |
 | `barrelman.delivery-failed` | warning | a barrelman delivery failed (one alert per dispatch; never re-dispatched) |

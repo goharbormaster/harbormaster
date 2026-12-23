@@ -48,6 +48,21 @@ func TestIngressAccessURL(t *testing.T) {
 	if got := accessURLForRelease("argocd", []unstructured.Unstructured{noHost}, nil, ""); got != "" {
 		t.Errorf("hostless ingress = %q, want empty", got)
 	}
+
+	// Multi-path ingress (Harbor): the root path wins over /api/.
+	multiPath := mustObj(t, `{
+		"metadata": {"name": "harbor", "labels": {"app.kubernetes.io/instance": "harbor"}},
+		"spec": {
+			"tls": [{"hosts": ["harbor.example.com"]}],
+			"rules": [{"host": "harbor.example.com", "http": {"paths": [
+				{"path": "/api/", "pathType": "Prefix"},
+				{"path": "/service/", "pathType": "Prefix"},
+				{"path": "/", "pathType": "Prefix"}
+			]}}]
+		}}`)
+	if got := accessURLForRelease("harbor", []unstructured.Unstructured{multiPath}, nil, ""); got != "https://harbor.example.com" {
+		t.Errorf("multi-path ingress = %q, want the root URL", got)
+	}
 }
 
 func TestServiceAccessURL(t *testing.T) {
@@ -145,5 +160,30 @@ func TestFirstNodeIPPrefersControlPlane(t *testing.T) {
 	}
 	if got := firstNodeIP(model.ClusterRecord{}); got != "" {
 		t.Errorf("firstNodeIP empty record = %q, want empty", got)
+	}
+}
+
+func TestWorkloadNotReady(t *testing.T) {
+	workloads := []workloadReadiness{
+		{release: "vault", ready: 0, desired: 1},
+		{release: "ok", ready: 2, desired: 2},
+	}
+	if !workloadNotReady(workloads, "vault") {
+		t.Error("a release with unready workloads must be pending")
+	}
+	if workloadNotReady(workloads, "ok") {
+		t.Error("a ready release must stay deployed")
+	}
+	if workloadNotReady(workloads, "other") {
+		t.Error("unknown releases keep the Helm status")
+	}
+}
+
+func TestReleaseOwner(t *testing.T) {
+	if got := releaseOwner(map[string]string{"app.kubernetes.io/instance": "a"}, nil); got != "a" {
+		t.Errorf("label owner = %q", got)
+	}
+	if got := releaseOwner(nil, map[string]string{"meta.helm.sh/release-name": "b"}); got != "b" {
+		t.Errorf("annotation owner = %q", got)
 	}
 }

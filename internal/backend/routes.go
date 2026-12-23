@@ -83,12 +83,15 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/apps/repositories/sync", permission: auth.PermAppsCatalog, handler: h.HandleSyncAppRepositories},
 		{pattern: "POST /api/apps/upload", permission: auth.PermAppsCatalog, handler: h.HandleUploadApp, body: multipartBody(objSchema(map[string]any{"file": binaryProp(), "name": strProp(), "readme": binaryProp(), "icon": binaryProp()}, "file"))},
 		{pattern: "POST /api/apps/install", permission: auth.PermAppsInstall, handler: h.HandleInstallApp, body: jsonBodyOf(apps.InstallRequest{})},
+		{pattern: "POST /api/apps/preview", permission: auth.PermAppsRead, handler: h.HandlePreviewApp, body: jsonBodyOf(apps.InstallRequest{})},
 		{pattern: "DELETE /api/apps/{id}", permission: auth.PermAppsCatalog, handler: h.HandleDeleteApp},
 		// Per-cluster apps / Helm releases
 		{pattern: "GET /api/clusters/{id}/apps", permission: auth.PermAppsRead, handler: h.HandleListClusterApps},
 		{pattern: "GET /api/clusters/{id}/apps/status", permission: auth.PermAppsRead, handler: h.HandleClusterAppStatus},
 		{pattern: "POST /api/clusters/{id}/apps/cancel", permission: auth.PermJobsCancel, handler: h.HandleCancelClusterAppJob},
 		{pattern: "DELETE /api/clusters/{id}/apps/{namespace}/{release}", permission: auth.PermAppsUninstall, handler: h.HandleUninstallClusterApp},
+		{pattern: "GET /api/clusters/{id}/apps/{namespace}/{release}/values", permission: auth.PermAppsRead, handler: h.HandleGetClusterAppValues},
+		{pattern: "POST /api/clusters/{id}/apps/{namespace}/{release}/values", permission: auth.PermAppsInstall, handler: h.HandleUpdateClusterAppValues, body: explicitBody(objSchema(map[string]any{"appId": strProp(), "valuesYaml": strProp()}, "appId"), true)},
 		{pattern: "GET /api/clusters/{id}/apps/manifests", permission: auth.PermAppsRead, handler: h.HandleListManifestApps},
 		{pattern: "GET /api/clusters/{id}/apps/{namespace}/{release}/tree", permission: auth.PermResourcesRead, handler: h.HandleGetClusterAppTree}, {pattern: "GET /api/clusters/{id}/apps/links", permission: auth.PermAppsRead, handler: h.HandleListClusterAppLinks},
 		{pattern: "POST /api/clusters/{id}/apps/uninstall", permission: auth.PermAppsUninstall, handler: h.HandleUninstallApp, body: jsonBodyOf(apps.UninstallRequest{})},
@@ -122,6 +125,7 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/clusters/{id}/clean", permission: auth.PermClustersDeploy, handler: h.HandleCleanCluster},
 		{pattern: "POST /api/clusters/{id}/deploy", permission: auth.PermClustersDeploy, handler: h.HandleDeployByName, body: explicitBody(objSchema(map[string]any{"force": boolProp()}), false)},
 		{pattern: "GET /api/clusters/{id}/quick", permission: auth.PermClustersRead, handler: h.HandleQuickInspect},
+		{pattern: "GET /api/clusters/{id}/metrics/history", permission: auth.PermClustersRead, handler: h.HandleMetricHistory, query: []querySpec{{"range", "string", false}}},
 		{pattern: "POST /api/clusters/{id}/nodes", permission: auth.PermNodesManage, handler: h.HandleAddNode, body: jsonBodyOf(handlers.AddNodeRequest{})},
 		{pattern: "DELETE /api/clusters/{id}/nodes/{node}", permission: auth.PermNodesManage, handler: h.HandleDeleteNode},
 		{pattern: "POST /api/clusters/{id}/nodes/bulk-delete", permission: auth.PermNodesManage, handler: h.HandleBulkDeleteNodes, body: explicitBody(objSchema(map[string]any{"nodes": map[string]any{"type": "array", "items": strProp()}}, "nodes"), true)},
@@ -259,6 +263,7 @@ func (s *Server) routes() []route {
 		// Monitoring view aggregate snapshot (same cached data as
 		// the exporter; clusters:read — see handlers/metrics.go)
 		{pattern: "GET /api/monitoring/overview", permission: auth.PermClustersRead, handler: h.HandleMonitoringOverview},
+		{pattern: "GET /api/monitoring/history", permission: auth.PermClustersRead, handler: h.HandleMonitoringHistory, query: []querySpec{{"range", "string", false}, {"domain", "string", false}}},
 		// UI console: run harbormaster CLI subcommands server-side with
 		// the caller's credentials forwarded (see console.go)
 		{pattern: "POST /api/console/exec", handler: s.handleConsoleExec},

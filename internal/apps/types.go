@@ -67,6 +67,9 @@ type Manager struct {
 	// secretResolver resolves Quartermaster templates in install
 	// payloads (nil disables templating; see secrets.go).
 	secretResolver SecretResolver
+	// onAppChanged runs after a successful app install/update job
+	// (e.g. to re-sync the cluster DNS app hosts).
+	onAppChanged func(model.ClusterRecord)
 
 	// Catalog cache: ListApps rescans disk (incl. base64 icons) and is
 	// called by findAppByID/GetCNIInstallScript/InstallApp on hot paths.

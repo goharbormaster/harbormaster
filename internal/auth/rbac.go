@@ -136,9 +136,11 @@ func knownPermission(p Permission) bool {
 type Role string
 
 const (
-	RoleAdmin    Role = "admin"
-	RoleOperator Role = "operator"
-	RoleViewer   Role = "viewer"
+	RoleAdmin        Role = "admin"
+	RoleOperator     Role = "operator"
+	RoleViewer       Role = "viewer"
+	RoleNetworkAdmin Role = "network-admin"
+	RoleDeveloper    Role = "developer"
 )
 
 // builtinRolePermissions returns the preset roles:
@@ -149,6 +151,10 @@ const (
 //     but not kubeconfig download, catalog upload, plugin
 //     management, global settings, or server shutdown
 //   - viewer: read-only (incl. domains and job history)
+//   - network-admin: address pools, DNS zones and domain records,
+//     with vault use for credentials referenced by them
+//   - developer: app installs/updates and cluster inspection, without
+//     lifecycle or settings changes
 func builtinRolePermissions() map[Role][]Permission {
 	return map[Role][]Permission{
 		RoleAdmin: {PermWildcard},
@@ -178,6 +184,23 @@ func builtinRolePermissions() map[Role][]Permission {
 			PermBarrelmenClusterRead, PermBarrelmenDomainRead,
 			PermJobsRead,
 			PermNetworksRead,
+		},
+		RoleNetworkAdmin: {
+			PermClustersRead,
+			PermDomainsRead, PermDomainsWrite,
+			PermNetworksRead, PermNetworksWrite,
+			PermResourcesRead,
+			PermJobsRead,
+			PermQuartermasterRead, PermQuartermasterUse,
+		},
+		RoleDeveloper: {
+			PermClustersRead,
+			PermDomainsRead,
+			PermAppsRead, PermAppsInstall, PermAppsUninstall,
+			PermResourcesRead,
+			PermJobsRead,
+			PermNetworksRead,
+			PermQuartermasterRead, PermQuartermasterUse,
 		},
 	}
 }

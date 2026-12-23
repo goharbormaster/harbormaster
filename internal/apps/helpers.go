@@ -19,6 +19,7 @@ import (
 	"text/template"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"go.yaml.in/yaml/v2"
 	sigsyaml "sigs.k8s.io/yaml"
 )
@@ -570,6 +571,7 @@ func (b *tailBuffer) String() string {
 
 func runCmd(ctx context.Context, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	proc.Hide(cmd)
 	cmd.Env = env
 	// CombinedOutput equivalent with a tail-capped buffer: stdout and
 	// stderr both go to the same capped writer, preserving the
@@ -583,6 +585,7 @@ func runCmd(ctx context.Context, env []string, name string, args ...string) (str
 
 func runCmdStream(ctx context.Context, env []string, logFn func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	proc.Hide(cmd)
 	cmd.Env = env
 
 	stdout, err := cmd.StdoutPipe()

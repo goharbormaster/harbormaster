@@ -21,7 +21,7 @@ const (
 // 2. Kubelet /stats/summary proxy across nodes (in parallel)
 // 3. Static pod resource requests
 func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node) ClusterMetrics {
-	totalCores, totalMemBytes := calculateClusterCapacity(nodes)
+	totalCores, totalMemBytes, totalPodCapacity := calculateClusterCapacity(nodes)
 	totalPods, runningPods, reqCores, reqMemBytes := c.collectPodSummaryAndRequests(ctx)
 
 	metrics := ClusterMetrics{
@@ -32,6 +32,7 @@ func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node)
 		MemUsedBytes:  reqMemBytes,
 		TotalPods:     totalPods,
 		RunningPods:   runningPods,
+		PodCapacity:   totalPodCapacity,
 	}
 
 	if usedCores, usedMem, ok := c.queryMetricsServer(ctx); ok {
@@ -54,8 +55,8 @@ func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node)
 	return metrics
 }
 
-func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMemBytes int64) {
-	var totalCPU, totalMem resource.Quantity
+func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMemBytes int64, totalPodCapacity int) {
+	var totalCPU, totalMem, totalPods resource.Quantity
 	for _, n := range nodes {
 		if cpu, ok := n.Status.Capacity[corev1.ResourceCPU]; ok {
 			totalCPU.Add(cpu)
@@ -63,8 +64,13 @@ func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMem
 		if mem, ok := n.Status.Capacity[corev1.ResourceMemory]; ok {
 			totalMem.Add(mem)
 		}
+		// Kubelet's maxPods per node (110 by default) - the real
+		// schedulable pod capacity, not a hardcoded guess.
+		if pods, ok := n.Status.Capacity[corev1.ResourcePods]; ok {
+			totalPods.Add(pods)
+		}
 	}
-	return float64(totalCPU.MilliValue()) / 1000.0, totalMem.Value()
+	return float64(totalCPU.MilliValue()) / 1000.0, totalMem.Value(), int(totalPods.Value())
 }
 
 func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, runningPods int, reqCores float64, reqMemBytes int64) {

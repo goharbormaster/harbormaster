@@ -103,6 +103,25 @@ func (s *Server) HandleDeleteApp(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) HandlePreviewApp(w http.ResponseWriter, r *http.Request) {
+	var req apps.InstallRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	rec, err := s.resolveCluster(r.Context(), req.Cluster)
+	if err != nil {
+		writeClusterResolveError(w, err)
+		return
+	}
+	objects, err := s.appsMgr.PreviewApp(r.Context(), req, rec)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"objects": objects})
+}
+
 func (s *Server) processAppUpload(r *http.Request, appName, filename string, data []byte) (apps.AppPackage, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	if ext == ".yaml" || ext == ".yml" {

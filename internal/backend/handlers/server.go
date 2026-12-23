@@ -75,6 +75,7 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 		networkPools:   b.NetworkPools,
 		dnsRecords:     b.DNSRecords,
 		dnsZones:       b.DNSZones,
+		metricSamples:  b.MetricSamples,
 		dnsRuntime:     dnsRuntime{desired: strings.TrimSpace(cfg.DNSAddr), token: strings.TrimSpace(cfg.ExternalDNSToken)},
 	}
 	srv.SetPluginSettings(cfg.PluginSettings)
@@ -116,6 +117,11 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 	srv.reminderDone = make(chan struct{})
 	srv.loopsWG.Add(1)
 	go srv.credentialReminderLoop()
+	srv.SetMetricsHistoryDays(cfg.MetricsHistoryRetentionDays)
+	appsMgr.SetOnAppChanged(srv.onAppChanged)
+	srv.metricsHistoryDone = make(chan struct{})
+	srv.loopsWG.Add(1)
+	go srv.metricHistoryLoop()
 	return srv, nil
 }
 
@@ -169,24 +175,36 @@ func (s *Server) newDrydock(ctx context.Context, platform string, cfg model.Plug
 // per-node network/disk config maps of a cluster config right before the
 // drydock creates the VMs.
 func (s *Server) resolveClusterConfigSecrets(ctx context.Context, cfg *model.ClusterConfig) error {
-	if s.quartermaster == nil || cfg == nil {
+	if cfg == nil {
 		return nil
 	}
 	for _, pool := range []*model.CreateVMArgs{&cfg.ControlPlane.VMConfig, &cfg.Worker.VMConfig, &cfg.LB.VMConfig} {
-		for i := range pool.Networks {
-			resolved, err := s.quartermaster.ResolveMap(ctx, pool.Networks[i].NetworkConfig)
-			if err != nil {
-				return fmt.Errorf("network config: %w", err)
-			}
-			pool.Networks[i].NetworkConfig = resolved
+		if err := s.resolveNodeConfigSecrets(ctx, pool.Networks, pool.Disks); err != nil {
+			return err
 		}
-		for i := range pool.Disks {
-			resolved, err := s.quartermaster.ResolveMap(ctx, pool.Disks[i].DiskConfig)
-			if err != nil {
-				return fmt.Errorf("disk config: %w", err)
-			}
-			pool.Disks[i].DiskConfig = resolved
+	}
+	return nil
+}
+
+// resolveNodeConfigSecrets resolves Quartermaster references in per-node
+// network/disk config maps (deploy and add-node paths alike).
+func (s *Server) resolveNodeConfigSecrets(ctx context.Context, networks []model.Network, disks []model.Disk) error {
+	if s.quartermaster == nil {
+		return nil
+	}
+	for i := range networks {
+		resolved, err := s.quartermaster.ResolveMap(ctx, networks[i].NetworkConfig)
+		if err != nil {
+			return fmt.Errorf("network config: %w", err)
 		}
+		networks[i].NetworkConfig = resolved
+	}
+	for i := range disks {
+		resolved, err := s.quartermaster.ResolveMap(ctx, disks[i].DiskConfig)
+		if err != nil {
+			return fmt.Errorf("disk config: %w", err)
+		}
+		disks[i].DiskConfig = resolved
 	}
 	return nil
 }
@@ -462,6 +480,11 @@ func (s *Server) Close() error {
 	s.reminderStopOnce.Do(func() {
 		if s.reminderDone != nil {
 			close(s.reminderDone)
+		}
+	})
+	s.metricsHistoryStopOnce.Do(func() {
+		if s.metricsHistoryDone != nil {
+			close(s.metricsHistoryDone)
 		}
 	})
 	// Drain in-flight ticks before closing stores underneath them

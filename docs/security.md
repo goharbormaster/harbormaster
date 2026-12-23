@@ -186,7 +186,7 @@ lives in `internal/auth/rbac.go` (`AllPermissions`); `GET /api/permissions`
 **Groups are the unit of authorization**: a principal's local groups
 (from managed-group membership or external group mapping) each
 contribute their permission grants, expanded at authentication time.
-The builtin groups ship with preset permission bundles.
+The builtin groups ship with preset permission bundles: `admin` (`*`), `operator` (day-2 operations), `user` (read-only), `network-admin` (address pools, DNS and domain records) and `developer` (app installs and cluster inspection).
 
 Current permissions:
 

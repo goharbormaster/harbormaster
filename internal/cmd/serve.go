@@ -29,7 +29,7 @@ func RunServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.StringVar(&cfg.Addr, "addr", cfg.Addr, "Listen address (default :8080, or :8443 when TLS is configured)")
 	fs.StringVar(&cfg.DNSAddr, "dns-addr", cfg.DNSAddr, "Listen address of the embedded DNS server (e.g. 127.0.0.1:53; env HARBORMASTER_DNS_ADDR). Unset = DNS server off (zones/records are still managed)")
-	fs.StringVar(&cfg.IngressAddr, "ingress-addr", cfg.IngressAddr, "Listen address of the app ingress relay (e.g. 127.0.0.1:8081; env HARBORMASTER_INGRESS_ADDR). Unset = relay off")
+	fs.StringVar(&cfg.IngressAddr, "ingress-addr", cfg.IngressAddr, "Listen address(es) of the app ingress relay, comma-separated (e.g. :80,:443; env HARBORMASTER_INGRESS_ADDR). Port 443 serves TLS; unset = relay off")
 	fs.StringVar(&cfg.IngressTLSCertFile, "ingress-tls-cert", cfg.IngressTLSCertFile, "TLS certificate for the ingress relay (PEM; a self-signed one is generated when the relay port is 443; env HARBORMASTER_INGRESS_TLS_CERT_FILE)")
 	fs.StringVar(&cfg.IngressTLSKeyFile, "ingress-tls-key", cfg.IngressTLSKeyFile, "TLS private key for the ingress relay (PEM, paired with --ingress-tls-cert; env HARBORMASTER_INGRESS_TLS_KEY_FILE)")
 	fs.StringVar(&dnsUpstreamFlag, "dns-upstream", dnsUpstreamFlag, "Upstream resolvers for non-authoritative DNS queries, comma-separated (env HARBORMASTER_DNS_UPSTREAM; default: the host resolvers)")

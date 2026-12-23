@@ -113,7 +113,7 @@ type ConnFieldSchema struct {
     Key         string // Map key passed into PluginConfig.Conn[Key]
     Label       string // Human-readable field label in the UI
     Labels      map[string]string // Optional localized labels by language code; falls back to Label
-    Type        string // "text", "password", "number", or "stringlist" (conn fields are never rendered as select)
+    Type        string // "text", "password", "number", "stringlist" or "credential" (conn fields are never rendered as select)
     Placeholder string // Optional input placeholder
     Default     string // Optional default value
     Hint        string // Optional how-to-fill help shown in the UI's press-to-show field hint
@@ -136,7 +136,7 @@ type PerNodeFieldSchema = AdditionalFieldSchema
 type SettingsFieldSchema struct {
     Key         string   // Map key passed into PluginConfig.Settings[Key]
     Label       string   // Human-readable field label in the UI
-    Type        string   // "text", "password", "number", "select", "checkbox", or "stringlist"
+    Type        string   // "text", "password", "number", "select", "checkbox", "stringlist" or "credential"
     Placeholder string   // Optional input placeholder
     Default     string   // Optional default value (also the fallback when unset)
     Required    bool     // Marks the field as required in the UI

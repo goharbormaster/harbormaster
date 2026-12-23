@@ -14,6 +14,7 @@ import (
 
 	"github.com/goharbormaster/harbormaster/internal/logger"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 )
 
 // PluginBinaryPath resolves the platform-specific path for a barrelman
@@ -41,10 +42,12 @@ func dispenseBarrelmanPath(pluginPath string) (model.Alerter, func(), error) {
 		return nil, nil, fmt.Errorf("barrelman path %s is a directory, expected executable binary", pluginPath)
 	}
 
+	pluginCmd := exec.Command(pluginPath)
+	proc.Hide(pluginCmd)
 	pClient := plugin.NewClient(&plugin.ClientConfig{
 		HandshakeConfig:  model.Handshake,
 		Plugins:          model.AlerterPluginMap,
-		Cmd:              exec.Command(pluginPath),
+		Cmd:              pluginCmd,
 		AllowedProtocols: []plugin.Protocol{plugin.ProtocolNetRPC},
 		Logger:           logger.NewHCLogAdapter(slog.Default()),
 	})

@@ -33,9 +33,18 @@ protocol version is unchanged.
 
 **Types:** `Alert`, `Alerter`, `AlerterPlugin`, `AlerterRPCServer`, `AlerterRPCClient`, `InitArgs`, `VMArgs`, `CreateVMArgs`, `Disk`, `Network`, `DeleteVMArgs`, `PluginProvider`, `Plugin`, `PluginConfig`, `DrydockPlugin`, `RPCServer`, `RPCClient`, `PowerState`, `ConnFieldSchema`, `AdditionalFieldSchema`, `PerNodeFieldSchema`, `SettingsFieldSchema`
 
-**Constants and variables:** `AlerterPluginName`, `AlerterPluginMap`, `DiskLayoutDefault`, `DiskLayoutCustom`, `DiskManagerLVM`, `DiskManagerParted`, `DrydockBinaryExt`, `BarrelmanBinaryExt`, `DrydockPluginName`, `Handshake`, `PluginMap`, `PowerStateOn`, `PowerStateOff`, `PowerStateUnknown`, `PerNodeTargetNetwork`, `PerNodeTargetDisk`
+**Constants and variables:** `AlerterPluginName`, `AlerterPluginMap`, `DiskLayoutDefault`, `DiskLayoutCustom`, `DiskManagerLVM`, `DiskManagerParted`, `DrydockBinaryExt`, `BarrelmanBinaryExt`, `DrydockPluginName`, `Handshake`, `PluginMap`, `PowerStateOn`, `PowerStateOff`, `PowerStateUnknown`, `PerNodeTargetNetwork`, `PerNodeTargetDisk`, `FieldTypeText`, `FieldTypePassword`, `FieldTypeNumber`, `FieldTypeStringList`, `FieldTypeCredential`, `FieldTypeSelect`, `FieldTypeCheckbox`
 
 **Methods:** `Server`, `Client`, `GetSchema`, `Init`, `Notify`, `EffectiveMounts`, `EffectiveLayout`, `EffectiveManager`, `MarshalJSON`, `UnmarshalJSON`, `CreateVM`, `DeleteVM`, `GetVMIP`, `GetConnectionSchema`, `GetAdditionalSchema`, `GetSettingsSchema`, `GetPerNodeSchema`, `StartVM`, `StopVM`, `GetVMPowerState`
+
+## Credential fields
+
+Declare secret inputs with `Type: FieldTypeCredential` (drydock
+connection/additional/per-node/settings fields and barrelman channel
+fields alike). The host UI renders a masked input with a Quartermaster
+picker and stores `qm:<credential-id>`; the reference is resolved
+server-side before `Init`/`Notify`, so the plugin always receives the
+plaintext secret. Never log config values.
 
 ## Notes
 

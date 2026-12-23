@@ -339,8 +339,8 @@ node_storage -->|"reads and writes"| node_store
 node_monitoring -->|"collects metrics"| node_cluster
 node_server -->|"serves monitoring routes"| node_monitoring
 
-click node_web "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/App.tsx"
-click node_authui "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/auth/AuthProvider.tsx"
+click node_web "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/App.tsx"
+click node_authui "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/auth/AuthProvider.tsx"
 click node_cli "https://github.com/goharbormaster/harbormaster/blob/main/internal/cmd/root.go"
 click node_api "https://github.com/goharbormaster/harbormaster/blob/main/internal/backend/routes.go"
 click node_server "https://github.com/goharbormaster/harbormaster/blob/main/internal/backend/server.go"
@@ -351,7 +351,7 @@ click node_provision "https://github.com/goharbormaster/harbormaster/blob/main/i
 click node_drydock "https://github.com/goharbormaster/harbormaster/blob/main/internal/drydocks/main.go"
 click node_ssh "https://github.com/goharbormaster/harbormaster/blob/main/internal/ssh/ssh.go"
 click node_autoscale "https://github.com/goharbormaster/harbormaster/blob/main/internal/k8s/node_placeholder.go"
-click node_appsui "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/features/apps/AppsCatalogView.tsx"
+click node_appsui "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/features/apps/AppsCatalogView.tsx"
 click node_apps "https://github.com/goharbormaster/harbormaster/blob/main/internal/apps/manager.go"
 click node_jobs "https://github.com/goharbormaster/harbormaster/blob/main/internal/jobs/jobs.go"
 click node_scans "https://github.com/goharbormaster/harbormaster/blob/main/internal/trivy/scan.go"

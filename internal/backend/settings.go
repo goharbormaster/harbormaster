@@ -283,6 +283,7 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	s.h.SetBarrelmenConfig(candidate.BarrelmenEnabled, candidate.BarrelmenInstances, candidate.BarrelmanRules, candidate.BarrelmenReminderIntervalMinutes)
 	s.h.SetPluginSettings(candidate.PluginSettings)
 	s.h.SetNetworkSettings(!candidate.DNSAutoZoneDisabled, candidate.DNSPTRRecords)
+	s.h.SetMetricsHistoryDays(candidate.MetricsHistoryRetentionDays)
 	s.h.SetExternalDNSToken(candidate.ExternalDNSToken)
 	if oldCfg.DNSAddr != candidate.DNSAddr {
 		if err := s.h.StartDNS(candidate.DNSAddr, candidate.DNSUpstream, candidate.DNSAllow, candidate.DNSTSIG); err != nil {

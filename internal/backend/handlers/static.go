@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	frontendreact "github.com/goharbormaster/harbormaster/frontend-react"
+	frontend "github.com/goharbormaster/harbormaster/frontend"
 )
 
 // Favicon variants (mirroring the website's link pattern): the
@@ -15,26 +15,26 @@ import (
 // the legacy /favicon.ico and /favicon.png paths, which browsers
 // probe by default — and both SVGs serve their color schemes.
 var cachedFaviconData = sync.OnceValue(func() []byte {
-	data, _ := fs.ReadFile(frontendreact.FS, "dist/favicon-dark.png")
+	data, _ := fs.ReadFile(frontend.FS, "dist/favicon-dark.png")
 	return data
 })
 
 var cachedFaviconSVGData = sync.OnceValue(func() []byte {
-	data, _ := fs.ReadFile(frontendreact.FS, "dist/favicon.svg")
+	data, _ := fs.ReadFile(frontend.FS, "dist/favicon.svg")
 	return data
 })
 
 var cachedFaviconDarkSVGData = sync.OnceValue(func() []byte {
-	data, _ := fs.ReadFile(frontendreact.FS, "dist/favicon-dark.svg")
+	data, _ := fs.ReadFile(frontend.FS, "dist/favicon-dark.svg")
 	return data
 })
 
 var cachedLogo128DarkData = sync.OnceValue(func() []byte {
-	data, _ := fs.ReadFile(frontendreact.FS, "dist/logo-128-dark.png")
+	data, _ := fs.ReadFile(frontend.FS, "dist/logo-128-dark.png")
 	return data
 })
 
-// HandleIndex serves the React SPA entry (frontend-react/dist/index.html)
+// HandleIndex serves the React SPA entry (frontend/dist/index.html)
 // for /, /cluster, /login and the legacy /v2 aliases. Routing inside
 // the SPA (view param, cluster ref, auth gate) is the app's job.
 // "GET /" is a subtree pattern in net/http, so non-SPA paths that
@@ -53,9 +53,9 @@ func (s *Server) HandleNotFound(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) serveReactIndex(w http.ResponseWriter, r *http.Request, status int) {
-	content, err := fs.ReadFile(frontendreact.FS, "dist/index.html")
+	content, err := fs.ReadFile(frontend.FS, "dist/index.html")
 	if err != nil {
-		http.Error(w, "React frontend not built (run npm run build in frontend-react/)", http.StatusServiceUnavailable)
+		http.Error(w, "React frontend not built (run npm run build in frontend/)", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -67,7 +67,7 @@ func (s *Server) serveReactIndex(w http.ResponseWriter, r *http.Request, status 
 // HandleReactAssets serves the React build's hashed assets under
 // /assets/ (and the pre-cutover /v2/assets/ alias for stale tabs).
 func (s *Server) HandleReactAssets(w http.ResponseWriter, r *http.Request) {
-	base, err := fs.Sub(frontendreact.FS, "dist/assets")
+	base, err := fs.Sub(frontend.FS, "dist/assets")
 	if err != nil {
 		http.Error(w, "React frontend not built", http.StatusServiceUnavailable)
 		return
@@ -81,10 +81,10 @@ func (s *Server) HandleReactAssets(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleI18nPacks serves the pluggable language packs
-// (frontend-react/packs/<dir>/index.js + lang.json) under /js/i18n/,
+// (frontend/packs/<dir>/index.js + lang.json) under /js/i18n/,
 // the stable URL the React i18n loader imports pack modules from.
 func (s *Server) HandleI18nPacks(w http.ResponseWriter, r *http.Request) {
-	base, err := fs.Sub(frontendreact.FS, "packs")
+	base, err := fs.Sub(frontend.FS, "packs")
 	if err != nil {
 		http.Error(w, "language packs unavailable", http.StatusInternalServerError)
 		return

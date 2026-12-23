@@ -1,5 +1,19 @@
 package plugins
 
+// Schema field types shared by the host UI and plugins. A
+// FieldTypeCredential value is a secret or a Quartermaster reference
+// ("qm:<credential-id>"): the host resolves references right before
+// Init/delivery, so plugins always receive the plaintext secret.
+const (
+	FieldTypeText       = "text"
+	FieldTypePassword   = "password"
+	FieldTypeNumber     = "number"
+	FieldTypeStringList = "stringlist"
+	FieldTypeCredential = "credential"
+	FieldTypeSelect     = "select"
+	FieldTypeCheckbox   = "checkbox"
+)
+
 // PowerState is a VM power state reported by drydock plugins.
 type PowerState string
 

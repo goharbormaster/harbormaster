@@ -610,10 +610,27 @@ func (m *Manager) ListInstalledHelmReleases(ctx context.Context, rec model.Clust
 				cache[releases[i].Namespace] = acc
 			}
 			releases[i].URL = accessURLForRelease(releases[i].Name, acc.ingresses, acc.services, nodeIP)
+			// Helm's "deployed" only means the objects applied: show the
+			// release as pending while its workloads are not ready yet.
+			if releases[i].Status == "deployed" && workloadNotReady(acc.workloads, releases[i].Name) {
+				releases[i].Status = "pending"
+			}
 		}
 	}
 
 	return releases, nil
+}
+
+// GetReleaseValues returns the user-supplied values of an installed Helm
+// release as YAML (helm get values).
+func (m *Manager) GetReleaseValues(ctx context.Context, kubeconfigPath, namespace, releaseName string) (string, error) {
+	env := append(os.Environ(), "KUBECONFIG="+kubeconfigPath)
+	ns := firstNonEmpty(strings.TrimSpace(namespace), "default")
+	out, err := runCmd(ctx, env, "helm", "get", "values", releaseName, "--namespace", ns, "--output", "yaml")
+	if err != nil {
+		return "", fmt.Errorf("helm get values %s/%s: %w", ns, releaseName, err)
+	}
+	return out, nil
 }
 
 func (m *Manager) UninstallRelease(ctx context.Context, rec model.ClusterRecord, kubeconfigPath, namespace, releaseName string) (string, error) {
@@ -691,6 +708,12 @@ func (m *Manager) startAsyncAppJob(ctx context.Context, kubeconfigPath string, r
 	return nil
 }
 
+// SetOnAppChanged registers a callback run after an app install or
+// update job finishes (nil clears it).
+func (m *Manager) SetOnAppChanged(fn func(model.ClusterRecord)) {
+	m.onAppChanged = fn
+}
+
 func (m *Manager) CancelClusterJob(cluster string) bool {
 	_, _, ok := m.jobMgr.Cancel(cluster)
 	return ok
@@ -719,6 +742,9 @@ func (m *Manager) runAsyncAppJob(ctx context.Context, cancel context.CancelFunc,
 		appendLog(fmt.Sprintf("%s installed successfully.", displayName))
 	}
 	job.Complete(nil, "")
+	if m.onAppChanged != nil {
+		m.onAppChanged(rec)
+	}
 }
 
 // FindAppByID is the exported catalog lookup used by handlers.
