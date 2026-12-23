@@ -44,16 +44,25 @@ version, app version, status and actions:
   (Deployments/StatefulSets/DaemonSets) are not ready yet shows `pending`
   instead of `deployed`, so an app is not "ready" while its pods are still
   starting.
-- **URL** - the access link resolved from the release's Ingress (root path
-  preferred over API sub-paths), then LoadBalancer, then NodePort.
+- **URL** - every access link resolved from the release's Ingress hosts
+  (root path only, never `/api`-style prefixes; one link per host), then
+  LoadBalancer, then NodePort. App hosts are registered in the cluster DNS
+  zone for all of them.
 - **Edit values** - loads the release's user-supplied values
   (`helm get values`) into the YAML editor and saves them through the
   update job (`helm upgrade --install` with the new values).
 - **Uninstall** - removes the release (and its objects).
 
+Both tables have sortable headers and a multi-select column: selecting
+rows enables bulk actions (uninstall releases / delete manifest groups),
+which run one app at a time.
+
 Manifest/kustomize apps are listed separately, grouped by app instance;
 their objects are tracked by the `harbormaster.io/app` label and can be
 deleted by label.
+
+Curated sets of apps with a resolved order are **bundles** - see
+[bundles.md](bundles.md) for the install wizard.
 
 ## App hosts and DNS
 
@@ -64,6 +73,8 @@ server answers them - see [networks.md](networks.md). Records created that
 way show source `app`; the zone view's manual sync remains available for
 on-demand refreshes. ExternalDNS can register hosts itself through the
 webhook instead.
+
+Curated sets of apps with a resolved install order are **bundles** - see [bundles.md](bundles.md).
 
 ## App repositories
 

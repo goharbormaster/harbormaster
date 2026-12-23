@@ -1,111 +1,34 @@
 import { useEffect, useState } from "react";
-import { Plus, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { NumberInput } from "@/components/ui/number-input";
 import { useAuth } from "@/auth/AuthProvider";
-import { Field } from "@/components/Field";
 import { useT } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
 import type { CatalogApp } from "@/lib/apps";
 import {
   DEFAULT_NODE_AUTOSCALER,
   type DrydockInfo,
-  type NodeAutoscalerSpec,
 } from "@/lib/deploy";
-import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
-import { StringListField } from "@/components/SchemaField";
-import { BarrelmanScopeEditor } from "@/features/barrelmen/BarrelmanScopeEditor";
 import { useQuartermasters } from "@/components/QuartermasterSelect";
+import type { BarrelmanInfo, SettingsShape } from "./types";
+import { NetworksTab } from "./NetworksTab";
+import { UpdatesTab } from "./UpdatesTab";
+import { SessionsTab } from "./SessionsTab";
+import { AutoscalerTab } from "./AutoscalerTab";
+import { BarrelmenTab } from "./BarrelmenTab";
+import { BinaryTab } from "./BinaryTab";
+import { RepositoriesTab } from "./RepositoriesTab";
+import { ServerTab } from "./ServerTab";
+import { LdapTab } from "./LdapTab";
+import { AuthTab } from "./AuthTab";
+import { OIDCTab } from "./OIDCTab";
+import { AppsTab } from "./AppsTab";
+import { DrydocksTab } from "./DrydocksTab";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { PERMS, hasPermission, usePermission } from "@/lib/perms";
 import { UsersPanel } from "./UsersPanel";
-import { TLSSettingsCard } from "./TLSSettingsCard";
-import { splitList } from "@/lib/utils";
 
-interface SettingsShape {
-  server?: { addr?: string; logLevel?: string };
-  storage?: { storeDSN?: string; jobsRetentionDays?: number | null };
-  sessions?: {
-    ttlMinutes?: number;
-    redisURL?: string;
-    redisKeyPrefix?: string;
-    redisPingTimeoutSeconds?: number;
-  };
-  auth?: {
-    tokenGroup?: string;
-    defaultGroup?: string;
-    groupMappings?: { external?: string; local?: string }[];
-  };
-  oidc?: {
-    issuerURL?: string;
-    clientID?: string;
-    clientSecret?: string;
-    redirectURL?: string;
-    scopes?: string[];
-    groupsClaim?: string;
-    prompt?: string;
-    usernameClaim?: string;
-    requireMappedRole?: boolean;
-  };
-  ldap?: {
-    url?: string;
-    bindDN?: string;
-    bindPassword?: string;
-    baseDN?: string;
-    userFilter?: string;
-    usernameAttr?: string;
-    emailAttr?: string;
-    groupAttr?: string;
-    groupBaseDN?: string;
-    groupFilter?: string;
-    groupNameAttr?: string;
-    useStartTLS?: boolean;
-    insecureSkipVerify?: boolean;
-    requireMappedRole?: boolean;
-  };
-  repositories?: {
-    helmRepositories?: { name: string; url: string }[];
-    imageRegistryMirror?: string;
-    defaultKubeVIPImage?: string;
-  };
-  updates?: { checkIntervalMinutes?: number };
-  pluto?: { binPath?: string; allowDownload?: boolean };
-  trivy?: { binPath?: string; allowDownload?: boolean };
-  appRepositories?: { name?: string; source?: string; path?: string; branch?: string }[];
-  nodeAutoscaler?: {
-    enabled?: boolean;
-    scaleDownEnabled?: boolean;
-    pendingThresholdMinutes?: number;
-    cooldownMinutes?: number;
-    scaleUpUtilizationPercent?: number;
-    scaleDownUtilizationPercent?: number;
-  };
-  metrics?: { enabled?: boolean; historyRetentionDays?: number };
-  networks?: {
-    autoCreateZones?: boolean;
-    ptrRecords?: boolean;
-    dnsAddr?: string;
-    externalDnsToken?: string;
-  };
-  barrelmen?: {
-    enabled?: boolean;
-    configs?: Record<string, Record<string, string>>;
-    rules?: BarrelmanRuleShape[];
-    reminderIntervalMinutes?: number;
-  };
-  plugins?: Record<string, Record<string, string>>;
-  localUser?: Record<string, unknown>;
-}
 
 interface SettingsResponse {
   settings?: SettingsShape;
@@ -115,33 +38,10 @@ interface SettingsResponse {
 }
 
 /** Live byte counters of a running Pluto/Trivy binary download. */
-interface BarrelmanRuleShape {
-  name?: string;
-  events?: string[];
-  actions?: string[];
-  minSeverity?: string;
-  clusters?: string[];
-  domains?: string[];
-  targets?: string[];
-}
 
-interface BarrelmanInfo {
-  name: string;
-  os?: string;
-  arch?: string;
-  path?: string;
-  sizeBytes?: number;
-  description?: string;
-  schema?: { key: string; label?: string; labels?: Record<string, string>; type?: string; required?: boolean; placeholder?: string; default?: string | number | boolean; options?: (string | { value?: string; label?: string })[] }[];
-  builtin?: boolean;
-}
 
-import { BinaryPanel } from "@/features/settings/BinaryPanel";
-import { AppsPanel } from "@/features/settings/AppsPanel";
-import { PluginsPanel } from "@/features/settings/PluginsPanel";
-import { GroupSelect, ToggleRow, joinList } from "@/features/settings/fields";
 import { useRefLoaded, collectPluginValues } from "@/features/settings/helpers";
-import { OIDC_PRESETS, TABS, isExperimentalTab, presetLabel, type TabId } from "@/features/settings/presets";
+import { TABS, isExperimentalTab, type TabId } from "@/features/settings/presets";
 import type { BinaryStatus, DownloadProgress } from "@/features/settings/types";
 
 export function SettingsView({ onNavigate }: { onNavigate: (view: string) => void }) {
@@ -153,12 +53,8 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
   const [helmRepos, setHelmRepos] = useState<{ name: string; url: string }[]>([{ name: "", url: "" }]);
   const [pluginValues, setPluginValues] = useState<Record<string, Record<string, string>>>({});
   const [localUser, setLocalUser] = useState<Record<string, unknown>>({});
-  const [preset, setPreset] = useState("custom");
   // Raw comma-list text for group/scope fields (split only on save,
   // so spaces and commas remain typeable while editing).
-  const [listTexts, setListTexts] = useState({
-    scopes: "",
-  });
   const [plutoStatus, setPlutoStatus] = useState<BinaryStatus | null>(null);
   const [trivyStatus, setTrivyStatus] = useState<BinaryStatus | null>(null);
   const [downloading, setDownloading] = useState<"pluto" | "trivy" | null>(null);
@@ -236,9 +132,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       appRepositories: st.appRepositories,
     });
     setLocalUser(st.localUser || {});
-    setListTexts({
-      scopes: joinList(st.oidc?.scopes),
-    });
     setPluginValues(st.plugins || {});
     const repos = st.repositories?.helmRepositories || [];
     setHelmRepos(repos.length ? repos.map((r) => ({ name: r.name || "", url: r.url || "" })) : [{ name: "", url: "" }]);
@@ -319,7 +212,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         clientID: (form.oidc?.clientID || "").trim(),
         clientSecret: form.oidc?.clientSecret || "",
         redirectURL: (form.oidc?.redirectURL || "").trim(),
-        scopes: splitList(listTexts.scopes),
+        scopes: form.oidc?.scopes ?? [],
         groupsClaim: (form.oidc?.groupsClaim || "").trim(),
         prompt: (form.oidc?.prompt || "").trim(),
         usernameClaim: (form.oidc?.usernameClaim || "").trim(),
@@ -463,20 +356,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       setDownloading(null);
     }
   };
-
-  const applyPreset = (name: string) => {
-    setPreset(name);
-    const p = OIDC_PRESETS[name] || OIDC_PRESETS.custom;
-    setListTexts((prev) => ({ ...prev, scopes: p.scopes }));
-    setForm((prev) => ({
-      ...prev,
-      oidc: {
-        ...(prev.oidc || {}),
-        groupsClaim: p.groupsClaim,
-      },
-    }));
-  };
-
   const requiresRestart = settingsQuery.data?.requiresRestart || [];
   const notice = !canWrite
     ? t("settings.your.role.cannot.change.settings.settings")
@@ -489,7 +368,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
   const visibleTabs = TABS.filter((tb) => tb.id !== "users" || canReadUsers).sort(
     (a, b) => Number(isExperimentalTab(a)) - Number(isExperimentalTab(b)),
   );
-  const resolvedPreset = OIDC_PRESETS[preset] || OIDC_PRESETS.custom;
 
   return (
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
@@ -539,677 +417,67 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
 
         <fieldset key={tab} disabled={!canWrite} className="hm-view-enter grid gap-4">
           {tab === "server" ? (
-            <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Listen address" badge hint={t("settings.non.loopback.binds.need.authentication.configured")}>
-                <Input
-                  value={form.server?.addr || ""}
-                  placeholder="127.0.0.1:8080 or :8080"
-                  aria-label="Listen address"
-                  onChange={(e) => setSection("server", { ...form.server, addr: e.target.value })}
-                />
-              </Field>
-              <Field label={t("settings.log.level")} hint={t("settings.applies.immediately")}>
-                <Select
-                  value={form.server?.logLevel || "info"}
-                  items={["debug", "info", "warn", "error"].map((v) => ({ value: v, label: v }))}
-                  onValueChange={(v) => v && setSection("server", { ...form.server, logLevel: v })}
-                >
-                  <SelectTrigger className="w-full" aria-label={t("settings.log.level")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {["debug", "info", "warn", "error"].map((v) => (
-                      <SelectItem key={v} value={v}>
-                        {v}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="Cluster store DSN" badge hint={t("settings.file.path.or.database.url")}>
-                <Input
-                  value={form.storage?.storeDSN || ""}
-                  placeholder="harbormaster.db, postgres://…, mysql://…"
-                  aria-label="Cluster store DSN"
-                  onChange={(e) => setSection("storage", { ...form.storage, storeDSN: e.target.value })}
-                />
-              </Field>
-              <Field label={t("settings.job.history.retention.days")} hint={t("settings.how.long.finished.job.records.are")}>
-                <NumberInput
-                  min={0}
-                  step={1}
-                  value={form.storage?.jobsRetentionDays ?? ""}
-                  placeholder="30"
-                  aria-label={t("settings.job.history.retention.days")}
-                  onChange={(v) =>
-                    setSection("storage", { ...form.storage, jobsRetentionDays: v })
-                  }
-                />
-              </Field>
-            </div>
-            <div className="rounded-lg border p-3">
-              <div className="mb-1 text-sm font-semibold">
-                {t("settings.cli.connection.title")}
-              </div>
-              <p className="text-sm text-muted-foreground">
-                {t("settings.cli.connection.body")}
-              </p>
-              <pre className="mt-2 overflow-x-auto rounded-lg bg-[var(--surface-code)] p-3 font-mono text-xs leading-relaxed text-foreground/90">{`harbormaster config set-context home --server ${window.location.origin} --token <your-api-token> --current\nharbormaster config use-context home\nharbormaster cluster list\nharbormaster export -o harbor.yaml\nharbormaster plan -f harbor.yaml`}</pre>
-            </div>
-            <div className="rounded-lg border p-3">
-              <div className="mb-1 text-sm font-semibold">{t("settings.metrics")}</div>
-              <ToggleRow
-                checked={Boolean(form.metrics?.enabled)}
-                title={t("settings.metrics.enableExporter")}
-                sub={t("settings.metrics.hint")}
-                onCheckedChange={(v) => setSection("metrics", { enabled: v })}
-              />
-              <div className="mt-4 max-w-sm">
-                <Field label={t("settings.metrics.endpoint")}>
-                  <Input value="/metrics" readOnly />
-                </Field>
-              </div>
-              <div className="mt-4 max-w-sm">
-                <Field
-                  label={t("settings.metrics.historyDays")}
-                  hint={t("settings.metrics.historyDays.hint")}
-                >
-                  <NumberInput
-                    value={form.metrics?.historyRetentionDays ?? 7}
-                    min={0}
-                    max={90}
-                    aria-label={t("settings.metrics.historyDays")}
-                    onChange={(v) =>
-                      setSection("metrics", { ...form.metrics, historyRetentionDays: v })
-                    }
-                  />
-                </Field>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                {t("settings.metrics.scrapeHint")}
-              </p>
-            </div>
-            <TLSSettingsCard />
-            </>
+            <ServerTab
+              server={form.server}
+              storage={form.storage}
+              metrics={form.metrics}
+              onServerChange={(next) => setSection("server", next)}
+              onStorageChange={(next) => setSection("storage", next)}
+              onMetricsChange={(next) => setSection("metrics", next)}
+            />
           ) : null}
 
           {tab === "auth" ? (
-            <div className="grid gap-4">
-              <div className="rounded-lg border p-3">
-                <div className="mb-1 text-sm font-semibold">
-                  {t("settings.auth.roles.summary.title")}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {t("settings.auth.roles.summary.body")}
-                </p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.bearer.token.group")} hint={t("settings.role.granted.to.the.static.api")}>
-                  <GroupSelect
-                    value={form.auth?.tokenGroup || ""}
-                    onChange={(v) => setSection("auth", { ...form.auth, tokenGroup: v })}
-                    groups={localGroupNames}
-                    placeholder="admin"
-                    ariaLabel={t("settings.bearer.token.group")}
-                  />
-                </Field>
-                <Field label={t("settings.default.group.unmapped.users")} hint={t("settings.applies.to.oidc.ldap.users.whose")}>
-                  <GroupSelect
-                    value={form.auth?.defaultGroup || ""}
-                    onChange={(v) => setSection("auth", { ...form.auth, defaultGroup: v })}
-                    groups={localGroupNames}
-                    placeholder="user"
-                    ariaLabel={t("settings.default.group.unmapped.users")}
-                  />
-                </Field>
-              </div>
-              <div className="grid gap-2 rounded-lg border p-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-sm font-semibold">{t("settings.group.mapping")}</div>
-                    <p className="text-xs text-muted-foreground">{t("settings.group.mapping.hint")}</p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={!canWrite}
-                    onClick={() =>
-                      setSection("auth", {
-                        ...form.auth,
-                        groupMappings: [...(form.auth?.groupMappings || []), { external: "", local: "" }],
-                      })
-                    }
-                  >
-                    <Plus className="mr-1 h-4 w-4" />
-                    {t("settings.group.mapping.add")}
-                  </Button>
-                </div>
-                {(form.auth?.groupMappings || []).length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("settings.group.mapping.empty")}</p>
-                ) : (
-                  (form.auth?.groupMappings || []).map((row, i) => {
-                    const rows = form.auth?.groupMappings || [];
-                    const update = (patch: { external?: string; local?: string }) => {
-                      const next = [...rows];
-                      next[i] = { ...next[i], ...patch };
-                      setSection("auth", { ...form.auth, groupMappings: next });
-                    };
-                    return (
-                      <div key={i} className="flex items-center gap-2">
-                        <Input
-                          className="flex-1"
-                          value={row.external || ""}
-                          placeholder="keycloak-admins"
-                          aria-label={t("settings.group.mapping.external")}
-                          onChange={(e) => update({ external: e.target.value })}
-                        />
-                        <span className="text-muted-foreground" aria-hidden="true">→</span>
-                        <div className="flex-1">
-                          <Select value={row.local || ""} onValueChange={(v) => update({ local: v ?? "" })}>
-                            <SelectTrigger className="w-full" aria-label={t("settings.group.mapping.local")}>
-                              <SelectValue placeholder={t("settings.group.mapping.pick")} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {localGroupNames.map((name) => (
-                                <SelectItem key={name} value={name}>{name}</SelectItem>
-                              ))}
-                              {row.local && !localGroupNames.includes(row.local) ? (
-                                <SelectItem value={row.local}>{row.local}</SelectItem>
-                              ) : null}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={t("settings.group.mapping.remove")}
-                          onClick={() =>
-                            setSection("auth", { ...form.auth, groupMappings: rows.filter((_, j) => j !== i) })
-                          }
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-            </div>
+            <AuthTab
+              value={form.auth}
+              groups={localGroupNames}
+              canWrite={canWrite}
+              onChange={(next) => setSection("auth", next)}
+            />
           ) : null}
 
           {tab === "sessions" ? (
-            <div className="grid gap-4">
-              <div className="rounded-lg border p-3">
-                <div className="mb-1 text-sm font-semibold">
-                  {t("settings.sessions.title")}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {t("settings.sessions.body")}
-                </p>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.sessions.ttl")} hint={t("settings.sessions.ttl.hint")}>
-                  <NumberInput
-                    min={1}
-                    step={1}
-                    value={form.sessions?.ttlMinutes ?? ""}
-                    placeholder="720"
-                    aria-label={t("settings.sessions.ttl")}
-                    onChange={(v) => setSection("sessions", { ...form.sessions, ttlMinutes: v })}
-                  />
-                </Field>
-                <Field label={t("settings.sessions.redis.ping")} badge hint={t("settings.sessions.redis.ping.hint")}>
-                  <NumberInput
-                    min={0}
-                    step={1}
-                    value={form.sessions?.redisPingTimeoutSeconds ?? ""}
-                    placeholder="5"
-                    aria-label={t("settings.sessions.redis.ping")}
-                    onChange={(v) =>
-                      setSection("sessions", { ...form.sessions, redisPingTimeoutSeconds: v })
-                    }
-                  />
-                </Field>
-                <Field label={t("settings.sessions.redis.url")} badge hint={t("settings.sessions.redis.url.hint")}>
-                  <Input
-                    type="password"
-                    value={form.sessions?.redisURL || ""}
-                    placeholder="redis://127.0.0.1:6379/0"
-                    aria-label={t("settings.sessions.redis.url")}
-                    onChange={(e) => setSection("sessions", { ...form.sessions, redisURL: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.sessions.redis.prefix")} badge hint={t("settings.sessions.redis.prefix.hint")}>
-                  <Input
-                    value={form.sessions?.redisKeyPrefix || ""}
-                    placeholder="hm:session:"
-                    aria-label={t("settings.sessions.redis.prefix")}
-                    onChange={(e) =>
-                      setSection("sessions", { ...form.sessions, redisKeyPrefix: e.target.value })
-                    }
-                  />
-                </Field>
-              </div>
-            </div>
+            <SessionsTab
+              value={form.sessions}
+              onChange={(next) => setSection("sessions", next)}
+            />
           ) : null}
 
           {tab === "oidc" ? (
-            <div>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
-                <Field label={t("settings.provider.preset")} hint={resolvedPreset.hint}>
-                  <Select
-                    value={preset}
-                    items={Object.keys(OIDC_PRESETS).map((k) => ({
-                      value: k,
-                      label: presetLabel(k, t),
-                    }))}
-                    onValueChange={(v) => v && applyPreset(v)}
-                  >
-                    <SelectTrigger className="w-full" aria-label={t("settings.provider.preset")}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.keys(OIDC_PRESETS).map((k) => (
-                        <SelectItem key={k} value={k}>
-                          {presetLabel(k, t)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label={t("settings.issuer.url")} hint={t("settings.discovery.well.known.openid.configuration.is")}>
-                  <Input
-                    value={form.oidc?.issuerURL || ""}
-                    placeholder={resolvedPreset.issuerPlaceholder}
-                    aria-label={t("settings.issuer.url")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, issuerURL: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.client.id")} hint={t("settings.client.id.hint")}>
-                  <Input
-                    value={form.oidc?.clientID || ""}
-                    placeholder="harbormaster"
-                    aria-label={t("settings.client.id")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, clientID: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.client.secret.write.only")} hint={t("settings.stored.in.settings.json.0600.never")}>
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={form.oidc?.clientSecret || ""}
-                    placeholder={t("common.leave.redacted.value.to.keep.existing")}
-                    aria-label={t("settings.client.secret.write.only")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, clientSecret: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.redirect.url.optional")} hint={t("settings.register.this.exact.uri.with.the")}>
-                  <Input
-                    value={form.oidc?.redirectURL || ""}
-                    placeholder={t("common.derived.scheme.host.auth.callback")}
-                    aria-label={t("settings.redirect.url.optional")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, redirectURL: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.groups.claim.name")} hint={t("settings.id.token.userinfo.claim.carrying.group")}>
-                  <Input
-                    value={form.oidc?.groupsClaim || ""}
-                    placeholder="groups"
-                    aria-label={t("settings.groups.claim.name")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, groupsClaim: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.username.claim")} hint={t("settings.falls.back.to.email.then.name")}>
-                  <Input
-                    value={form.oidc?.usernameClaim || ""}
-                    placeholder="preferred_username"
-                    aria-label={t("settings.username.claim")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, usernameClaim: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.prompt.parameter")} hint={t("settings.e.g.select.account.login.consent")}>
-                  <Input
-                    value={form.oidc?.prompt || ""}
-                    placeholder="(provider default)"
-                    aria-label={t("settings.prompt.parameter")}
-                    onChange={(e) => setSection("oidc", { ...form.oidc, prompt: e.target.value })}
-                  />
-                </Field>
-              </div>
-              <div className="mt-3">
-                <StringListField
-                  field={{
-                    key: "scopes",
-                    label: t("settings.scopes.comma.separated"),
-                    type: "stringlist",
-                    placeholder: "openid",
-                  }}
-                  labelText={t("settings.scopes.comma.separated")}
-                  value={listTexts.scopes}
-                  onChange={(v) => setListTexts((p) => ({ ...p, scopes: v }))}
-                />
-              </div>
-              <ToggleRow
-                checked={Boolean(form.oidc?.requireMappedRole)}
-                title={t("settings.require.a.mapped.role")}
-                sub={t("settings.deny.oidc.logins.whose.groups.map")}
-                onCheckedChange={(v) => setSection("oidc", { ...form.oidc, requireMappedRole: v })}
-              />
-            </div>
+            <OIDCTab value={form.oidc} onChange={(next) => setSection("oidc", next)} />
           ) : null}
 
           {tab === "ldap" ? (
-            <div>
-              <div className="grid items-start gap-3 sm:grid-cols-2">
-                <Field label={t("settings.server.url.s")} hint={t("settings.ldap.or.ldaps.comma.separate.multiples")}>
-                  <Input
-                    value={form.ldap?.url || ""}
-                    placeholder="ldaps://ldap.example.com:636"
-                    aria-label={t("settings.server.url.s")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, url: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.base.dn.user.search")} hint={t("settings.base.dn.hint")}>
-                  <Input
-                    value={form.ldap?.baseDN || ""}
-                    placeholder="dc=example,dc=com"
-                    aria-label={t("settings.base.dn.user.search")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, baseDN: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.bind.dn.optional")} hint={t("settings.service.account.for.searches.empty.anonymous")}>
-                  <Input
-                    value={form.ldap?.bindDN || ""}
-                    placeholder="cn=readonly,dc=example,dc=com"
-                    aria-label={t("settings.bind.dn.optional")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, bindDN: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.bind.password.write.only")} hint={t("settings.stored.in.settings.json.0600.never")}>
-                  <Input
-                    type="password"
-                    autoComplete="new-password"
-                    value={form.ldap?.bindPassword || ""}
-                    placeholder={t("common.leave.redacted.value.to.keep.existing")}
-                    aria-label={t("settings.bind.password.write.only")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, bindPassword: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.user.filter")} hint={t("settings.s.is.replaced.with.the.escaped")}>
-                  <Input
-                    value={form.ldap?.userFilter || ""}
-                    placeholder="(|(uid=%s)(mail=%s)(sAMAccountName=%s))"
-                    aria-label={t("settings.user.filter")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, userFilter: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.username.attribute")} hint={t("settings.username.attribute.hint")}>
-                  <Input
-                    value={form.ldap?.usernameAttr || ""}
-                    placeholder="uid"
-                    aria-label={t("settings.username.attribute")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, usernameAttr: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.email.attribute")} hint={t("settings.email.attribute.hint")}>
-                  <Input
-                    value={form.ldap?.emailAttr || ""}
-                    placeholder="mail"
-                    aria-label={t("settings.email.attribute")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, emailAttr: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.group.attribute.on.user")} hint={t("settings.group.dns.or.names.both.the")}>
-                  <Input
-                    value={form.ldap?.groupAttr || ""}
-                    placeholder="memberOf"
-                    aria-label={t("settings.group.attribute.on.user")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, groupAttr: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.group.search.base.dn.optional")} hint={t("settings.set.to.also.discover.groups.by")}>
-                  <Input
-                    value={form.ldap?.groupBaseDN || ""}
-                    placeholder="ou=groups,dc=example,dc=com"
-                    aria-label={t("settings.group.search.base.dn.optional")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, groupBaseDN: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.group.filter")} hint={t("settings.s.is.replaced.with.the.escaped.2")}>
-                  <Input
-                    value={form.ldap?.groupFilter || ""}
-                    placeholder="(member=%s)"
-                    aria-label={t("settings.group.filter")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, groupFilter: e.target.value })}
-                  />
-                </Field>
-                <Field label={t("settings.group.name.attribute")} hint={t("settings.group.name.attribute.hint")}>
-                  <Input
-                    value={form.ldap?.groupNameAttr || ""}
-                    placeholder="cn"
-                    aria-label={t("settings.group.name.attribute")}
-                    onChange={(e) => setSection("ldap", { ...form.ldap, groupNameAttr: e.target.value })}
-                  />
-                </Field>
-              </div>
-              <div className="grid items-start gap-3 sm:grid-cols-3">
-                <ToggleRow
-                  checked={Boolean(form.ldap?.useStartTLS)}
-                  title={t("settings.use.starttls")}
-                  sub={t("settings.upgrade.ldap.connections.to.tls.not")}
-                  onCheckedChange={(v) => setSection("ldap", { ...form.ldap, useStartTLS: v })}
-                />
-                <ToggleRow
-                  checked={Boolean(form.ldap?.insecureSkipVerify)}
-                  title={t("settings.skip.tls.certificate.verification")}
-                  sub={t("settings.lab.only.prefer.a.directory.certificate")}
-                  onCheckedChange={(v) => setSection("ldap", { ...form.ldap, insecureSkipVerify: v })}
-                />
-                <ToggleRow
-                  checked={Boolean(form.ldap?.requireMappedRole)}
-                  title={t("settings.require.a.mapped.role")}
-                  sub={t("settings.deny.ldap.logins.whose.groups.map")}
-                  onCheckedChange={(v) => setSection("ldap", { ...form.ldap, requireMappedRole: v })}
-                />
-              </div>
-            </div>
+            <LdapTab value={form.ldap} onChange={(next) => setSection("ldap", next)} />
           ) : null}
 
           {tab === "repositories" ? (
-            <div>
-              <Field label={t("settings.helm.repository.overrides")} hint={t("settings.by.repo.name.wins.over.the")}>
-                <div className="grid gap-2">
-                  {helmRepos.map((repo, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <Input
-                        value={repo.name}
-                        placeholder="argo"
-                        aria-label="Repository name"
-                        className="max-w-44"
-                        onChange={(e) =>
-                          setHelmRepos((rows) => rows.map((r, idx) => (idx === i ? { ...r, name: e.target.value } : r)))
-                        }
-                      />
-                      <Input
-                        value={repo.url}
-                        placeholder="https://example.com/charts"
-                        aria-label="Repository URL"
-                        className="flex-1"
-                        onChange={(e) =>
-                          setHelmRepos((rows) => rows.map((r, idx) => (idx === i ? { ...r, url: e.target.value } : r)))
-                        }
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 shrink-0"
-                        title="Remove repository"
-                        aria-label="Remove repository"
-                        onClick={() => setHelmRepos((rows) => rows.filter((_, idx) => idx !== i))}
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-2 w-fit"
-                  onClick={() => setHelmRepos((rows) => [...rows, { name: "", url: "" }])}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" />
-                  {t("settings.add.repository")}
-                </Button>
-              </Field>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field label={t("settings.container.image.registry.mirror")} hint={`Injected as global.imageRegistry on Helm installs.`}>
-                  <Input
-                    value={form.repositories?.imageRegistryMirror || ""}
-                    placeholder="harbor.local/proxy (empty = off)"
-                    aria-label={t("settings.container.image.registry.mirror")}
-                    onChange={(e) =>
-                      setSection("repositories", { ...form.repositories, imageRegistryMirror: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label={t("settings.default.kube.vip.image")} hint={t("settings.applied.to.new.deploys.when.the")}>
-                  <Input
-                    value={form.repositories?.defaultKubeVIPImage || ""}
-                    placeholder="ghcr.io/kube-vip/kube-vip:v0.8.7"
-                    aria-label={t("settings.default.kube.vip.image")}
-                    onChange={(e) =>
-                      setSection("repositories", { ...form.repositories, defaultKubeVIPImage: e.target.value })
-                    }
-                  />
-                </Field>
-              </div>
-            </div>
+            <RepositoriesTab
+              value={form.repositories}
+              helmRepos={helmRepos}
+              onHelmReposChange={setHelmRepos}
+              onChange={(next) => setSection("repositories", next)}
+            />
           ) : null}
-
           {tab === "networks" ? (
-            <section className="rounded-lg border p-4">
-              <div className="mb-1 text-sm font-semibold">{t("networks.title")}</div>
-              <ToggleRow
-                checked={form.networks?.autoCreateZones !== false}
-                title={t("networks.settings.autoZones")}
-                sub={t("networks.settings.autoZones.hint")}
-                onCheckedChange={(v) =>
-                  setSection("networks", { ...form.networks, autoCreateZones: v })
-                }
-              />
-              <ToggleRow
-                checked={Boolean(form.networks?.ptrRecords)}
-                title={t("networks.settings.ptr")}
-                sub={t("networks.settings.ptr.hint")}
-                onCheckedChange={(v) =>
-                  setSection("networks", { ...form.networks, ptrRecords: v })
-                }
-              />
-              <ToggleRow
-                checked={form.networks?.dnsAddr !== undefined && form.networks?.dnsAddr !== ""}
-                title={t("networks.settings.dns")}
-                sub={t("networks.settings.dns.hint")}
-                onCheckedChange={(v) =>
-                  setSection("networks", {
-                    ...form.networks,
-                    dnsAddr: v ? form.networks?.dnsAddr || "127.0.0.1:53" : "",
-                  })
-                }
-              />
-              <div className="mt-2 max-w-sm">
-                <Field label={t("networks.settings.dns.addr")}>
-                  <Input
-                    value={form.networks?.dnsAddr ?? ""}
-                    placeholder="127.0.0.1:53"
-                    onChange={(e) =>
-                      setSection("networks", { ...form.networks, dnsAddr: e.target.value })
-                    }
-                  />
-                </Field>
-              </div>
-              <div className="mt-4 grid max-w-xl gap-2">
-                <Field
-                  label={t("networks.settings.externalDnsToken")}
-                  hint={t("networks.settings.externalDnsToken.hint")}
-                >
-                  <Input
-                    type="password"
-                    autoComplete="off"
-                    value={form.networks?.externalDnsToken ?? ""}
-                    placeholder={t("networks.settings.externalDnsToken.placeholder")}
-                    onChange={(e) =>
-                      setSection("networks", { ...form.networks, externalDnsToken: e.target.value })
-                    }
-                  />
-                </Field>
-                {canReadQuartermaster && quartermasters.some((q) => q.kind === "generic-secret") ? (
-                  <Field label={t("networks.settings.externalDnsToken.pick")}>
-                    <Select
-                      value=""
-                      onValueChange={(v) =>
-                        v &&
-                        setSection("networks", { ...form.networks, externalDnsToken: "qm:" + v })
-                      }
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={t("networks.settings.externalDnsToken.pick")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {quartermasters
-                          .filter((q) => q.kind === "generic-secret")
-                          .map((q) => (
-                            <SelectItem key={q.id} value={q.id}>
-                              {q.name} ({q.kind})
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                ) : null}
-              </div>
-            </section>
+            <NetworksTab
+              value={form.networks}
+              quartermasters={quartermasters}
+              canReadQuartermaster={canReadQuartermaster}
+              onChange={(next) => setSection("networks", next)}
+            />
           ) : null}
-
           {tab === "updates" ? (
-            <div className="grid max-w-md gap-3">
-              <Field label={t("settings.update.check.interval")} hint={t("settings.checks.github.releases.for.a.newer")}>
-                <Select
-                  value={String(form.updates?.checkIntervalMinutes ?? 30)}
-                  items={[
-                    { value: "0", label: t("settings.off") },
-                    { value: "30", label: t("settings.30.minutes") },
-                    { value: "60", label: t("settings.1.hour") },
-                  ]}
-                  onValueChange={(v) =>
-                    v !== null && setSection("updates", { checkIntervalMinutes: Number(v) || 0 })
-                  }
-                >
-                  <SelectTrigger className="w-full" aria-label={t("settings.update.check.interval")}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">{t("settings.off")}</SelectItem>
-                    <SelectItem value="30">{t("settings.30.minutes")}</SelectItem>
-                    <SelectItem value="60">{t("settings.1.hour")}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
+            <UpdatesTab value={form.updates} onChange={(next) => setSection("updates", next)} />
           ) : null}
 
           {tab === "pluto" ? (
-            <BinaryPanel
+            <BinaryTab
               kind="pluto"
               pathValue={form.pluto?.binPath || ""}
-              onPathChange={(v) => setSection("pluto", { ...form.pluto, binPath: v })}
+              onPathChange={(binPath) => setSection("pluto", { ...form.pluto, binPath })}
               allowDownload={form.pluto?.allowDownload !== false}
-              onAllowChange={(v) => setSection("pluto", { ...form.pluto, allowDownload: v })}
+              onAllowChange={(allowDownload) => setSection("pluto", { ...form.pluto, allowDownload })}
               status={plutoStatus}
               downloading={downloading === "pluto"}
               progress={downloadProgress.pluto}
@@ -1218,12 +486,12 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
           ) : null}
 
           {tab === "trivy" ? (
-            <BinaryPanel
+            <BinaryTab
               kind="trivy"
               pathValue={form.trivy?.binPath || ""}
-              onPathChange={(v) => setSection("trivy", { ...form.trivy, binPath: v })}
+              onPathChange={(binPath) => setSection("trivy", { ...form.trivy, binPath })}
               allowDownload={form.trivy?.allowDownload !== false}
-              onAllowChange={(v) => setSection("trivy", { ...form.trivy, allowDownload: v })}
+              onAllowChange={(allowDownload) => setSection("trivy", { ...form.trivy, allowDownload })}
               status={trivyStatus}
               downloading={downloading === "trivy"}
               progress={downloadProgress.trivy}
@@ -1232,56 +500,30 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
           ) : null}
 
           {tab === "autoscaler" ? (
-            <section className="rounded-lg border p-4">
-              <NodeAutoscalerFields
-                disabled={!canWrite}
-                enabledLabelKey="autoscaler.enabled.default"
-                hideWorkerBounds
-                value={{
-                  enabled: Boolean(form.nodeAutoscaler?.enabled),
-                  minWorkers: DEFAULT_NODE_AUTOSCALER.minWorkers,
-                  maxWorkers: DEFAULT_NODE_AUTOSCALER.maxWorkers,
-                  scaleDownEnabled: Boolean(form.nodeAutoscaler?.scaleDownEnabled),
-                  pendingThresholdMinutes: form.nodeAutoscaler?.pendingThresholdMinutes ?? DEFAULT_NODE_AUTOSCALER.pendingThresholdMinutes,
-                  cooldownMinutes: form.nodeAutoscaler?.cooldownMinutes ?? DEFAULT_NODE_AUTOSCALER.cooldownMinutes,
-                  scaleUpUtilizationPercent: form.nodeAutoscaler?.scaleUpUtilizationPercent ?? DEFAULT_NODE_AUTOSCALER.scaleUpUtilizationPercent,
-                  scaleDownUtilizationPercent: form.nodeAutoscaler?.scaleDownUtilizationPercent ?? DEFAULT_NODE_AUTOSCALER.scaleDownUtilizationPercent,
-                }}
-                onChange={(patch: Partial<NodeAutoscalerSpec>) =>
-                  setSection("nodeAutoscaler", {
-                    ...form.nodeAutoscaler,
-                    ...patch,
-                  })
-                }
-              />
-              <p className="mt-3 text-xs text-muted-foreground">
-                {t("autoscaler.global.hint")}
-              </p>
-            </section>
+            <AutoscalerTab
+              value={form.nodeAutoscaler}
+              canWrite={canWrite}
+              onChange={(next) => setSection("nodeAutoscaler", next)}
+            />
           ) : null}
 
           {tab === "barrelmen" ? (
-            <div className="grid gap-4">
-              <p className="text-xs text-muted-foreground">
-                {t("settings.barrelmen.hint")}
-              </p>
-              <BarrelmanScopeEditor
-                value={form.barrelmen ?? { enabled: false, configs: {}, rules: [] }}
-                onChange={(v) => setSection("barrelmen", v)}
-                barrelmen={barrelmenQuery.data ?? []}
-                canWrite={canWrite}
-                restrictToScope={false}
-                onTest={canWriteBarrelmen ? (name) => void sendTestBarrelman(name) : undefined}
-                testingName={testBarrelman}
-              />
-            </div>
+            <BarrelmenTab
+              value={form.barrelmen}
+              barrelmen={barrelmenQuery.data ?? []}
+              canWrite={canWrite}
+              canTest={canWriteBarrelmen}
+              onTest={(name) => void sendTestBarrelman(name)}
+              testingName={testBarrelman}
+              onChange={(next) => setSection("barrelmen", next)}
+            />
           ) : null}
         </fieldset>
 
         {tab === "users" ? <UsersPanel canWrite={canWriteUsers} /> : null}
 
         {tab === "drydocks" ? (
-          <PluginsPanel
+          <DrydocksTab
             drydocks={drydocksQuery.data ?? []}
             loading={drydocksQuery.isPending}
             values={pluginValues}
@@ -1297,7 +539,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         ) : null}
 
         {tab === "apps" ? (
-          <AppsPanel
+          <AppsTab
             apps={appsQuery.data ?? []}
             loading={appsQuery.isPending}
             onOpenApps={() => onNavigate("apps")}

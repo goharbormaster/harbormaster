@@ -609,7 +609,10 @@ func (m *Manager) ListInstalledHelmReleases(ctx context.Context, rec model.Clust
 				acc = fetchNSAccess(ctx, client, releases[i].Namespace)
 				cache[releases[i].Namespace] = acc
 			}
-			releases[i].URL = accessURLForRelease(releases[i].Name, acc.ingresses, acc.services, nodeIP)
+			releases[i].URLs = accessURLsForRelease(releases[i].Name, acc.ingresses, acc.services, nodeIP)
+			if len(releases[i].URLs) > 0 {
+				releases[i].URL = releases[i].URLs[0]
+			}
 			// Helm's "deployed" only means the objects applied: show the
 			// release as pending while its workloads are not ready yet.
 			if releases[i].Status == "deployed" && workloadNotReady(acc.workloads, releases[i].Name) {
@@ -824,8 +827,8 @@ func (m *Manager) ListInstalledManifestApps(ctx context.Context, rec model.Clust
 	nodeIP := firstNodeIP(rec)
 	groupURLs := make(map[groupKey]string, len(groups))
 	for key, g := range groups {
-		if url := accessURLForRelease(key.release, g.ingresses, g.services, nodeIP); url != "" {
-			groupURLs[key] = url
+		if urls := accessURLsForRelease(key.release, g.ingresses, g.services, nodeIP); len(urls) > 0 {
+			groupURLs[key] = urls[0]
 		}
 	}
 

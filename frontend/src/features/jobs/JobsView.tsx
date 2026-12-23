@@ -1,15 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Ban, ChevronLeft, ChevronRight, Download, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -28,112 +21,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
+import type { JobRecord, JobsResponse } from "./types";
+import { formatDuration, formatStarted, localMidnightISO } from "./format";
+import { PER_PAGE_OPTIONS, RESULT_BADGE, RESULT_LABEL, SORT_FIELDS, STATE_OPTIONS } from "./constants";
 import { api, ApiError } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
 import { StatusBadge } from "@/components/StatusBadge";
-import { LogLines } from "@/components/LogLines";
 import { DomainBadge } from "@/components/DomainBadge";
 import { openDomain } from "@/lib/navigation";
 import { ClusterBadge } from "@/components/ClusterBadge";
+import { JobLogModal } from "./JobLogModal";
+import { UserInfoModal } from "./UserInfoModal";
 
-interface JobRecord {
-  id: string;
-  cluster?: string;
-  clusterId?: string;
-  domain?: string;
-  user?: string;
-  provider?: string;
-  subject?: string;
-  groups?: string[];
-  action?: string;
-  appId?: string;
-  appName?: string;
-  state?: string;
-  error?: string;
-  startedAt?: string;
-  finishedAt?: string;
-  logs?: string[];
-}
 
-interface JobsResponse {
-  jobs?: JobRecord[];
-  total?: number;
-}
 
-interface DirectoryUser {
-  id: string;
-  username?: string;
-  displayName?: string;
-  email?: string;
-  title?: string;
-  firstName?: string;
-  lastName?: string;
-  provider?: string;
-  disabled?: boolean;
-  groups?: string[];
-}
 
-interface DirectoryGroup {
-  name: string;
-  permissions?: string[];
-}
-
-const RESULT_BADGE: Record<string, string> = {
-  completed: "ready",
-  running: "running",
-  failed: "failed",
-  cancelled: "cancelled",
-};
-
-const RESULT_LABEL: Record<string, string> = {
-  completed: "cluster.completed",
-  running: "jobs.running",
-  failed: "cluster.failed",
-  cancelled: "jobs.cancelled",
-};
-
-const STATE_OPTIONS = [
-  { value: "", labelKey: "jobs.all.results" },
-  { value: "running", labelKey: "jobs.running" },
-  { value: "completed", labelKey: "cluster.completed" },
-  { value: "failed", labelKey: "cluster.failed" },
-  { value: "cancelled", labelKey: "jobs.cancelled" },
-] as const;
-
-const PER_PAGE_OPTIONS = ["10", "25", "50", "100"];
-
-const SORT_FIELDS = [
-  { field: "cluster", labelKey: "jobs.cluster" },
-  { field: "domain", labelKey: "jobs.domain" },
-  { field: "user", labelKey: "jobs.user" },
-  { field: "action", labelKey: "jobs.action" },
-  { field: "state", labelKey: "jobs.result" },
-  { field: "startedAt", labelKey: "jobs.started" },
-] as const;
-
-function formatStarted(iso: string | undefined, t: (k: string) => string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-  void t;
-}
-
-function formatDuration(job: JobRecord): string {
-  if (!job.finishedAt || !job.startedAt) return "";
-  const secs = Math.round((new Date(job.finishedAt).getTime() - new Date(job.startedAt).getTime()) / 1000);
-  if (Number.isNaN(secs) || secs < 0) return "";
-  if (secs < 60) return `${secs}s`;
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ${secs % 60}s`;
-  const hrs = Math.floor(mins / 60);
-  return `${hrs}h ${mins % 60}m`;
-}
-
-function localMidnightISO(value: string, plusDays: number): string | null {
-  const parts = value.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
-  return new Date(parts[0], parts[1] - 1, parts[2] + plusDays).toISOString();
-}
 
 /**
  * Jobs view (legacy js/jobs.js parity): persisted job history with
@@ -561,193 +463,5 @@ export function JobsView() {
       <JobLogModal jobId={logJobId} onClose={() => setLogJobId(null)} />
       <UserInfoModal job={userJob} onClose={() => setUserJob(null)} />
     </main>
-  );
-}
-
-function JobLogModal({ jobId, onClose }: { jobId: string | null; onClose: () => void }) {
-  const { t } = useT();
-  const jobQuery = useQuery<JobRecord>({
-    queryKey: ["job", jobId],
-    queryFn: () => api.get<JobRecord>(`/api/jobs/${encodeURIComponent(jobId ?? "")}`),
-    enabled: jobId !== null,
-    refetchInterval: (query) =>
-      query.state.data?.state === "running" ? 2500 : false,
-  });
-  const rec = jobQuery.data;
-  const logText = (rec?.logs || []).join("\n");
-
-  const meta: [string, string][] = rec
-    ? [
-        [t("jobs.cluster"), rec.cluster || "—"],
-        [
-          t("jobs.user"),
-          `${rec.user || "—"}${rec.provider ? ` (${rec.provider})` : ""}`,
-        ],
-        [
-          t("jobs.action"),
-          rec.appName || rec.appId
-            ? `${rec.action || ""} · ${rec.appName || rec.appId}`
-            : rec.action || "—",
-        ],
-        [t("jobs.result"), t(RESULT_LABEL[rec.state || ""] || rec.state || "")],
-        [t("jobs.started"), formatStarted(rec.startedAt, t)],
-        ...(rec.finishedAt
-          ? [[t("jobs.finished"), formatStarted(rec.finishedAt, t)] as [string, string]]
-          : []),
-        ...(formatDuration(rec)
-          ? [[t("jobs.duration"), formatDuration(rec)] as [string, string]]
-          : []),
-        ...(rec.error ? [[t("jobs.error"), rec.error] as [string, string]] : []),
-      ]
-    : [];
-
-  const copyLogs = async () => {
-    try {
-      await navigator.clipboard.writeText(logText);
-    } catch {
-      /* clipboard unavailable; legacy still toasts */
-    }
-    toast.success(t("jobs.copied"));
-  };
-
-  return (
-    <Dialog
-      open={jobId !== null}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent className="max-w-3xl sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{t("jobs.job.log")}</DialogTitle>
-        </DialogHeader>
-        {meta.length ? (
-          <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-sm">
-            {meta.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-muted-foreground">{label}:</dt>
-                <dd className="break-words">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-        <LogLines
-          text={jobQuery.isPending ? "" : logText}
-          className="max-h-[55vh]"
-          emptyText={jobQuery.isPending ? "…" : t("jobs.no.logs.recorded")}
-        />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => void copyLogs()}>
-            {t("jobs.copy.logs")}
-          </Button>
-          <Button onClick={onClose}>{t("jobs.close")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function UserInfoModal({ job, onClose }: { job: JobRecord | null; onClose: () => void }) {
-  const { t } = useT();
-  const usersQuery = useQuery<{ users?: DirectoryUser[] }>({
-    queryKey: ["users"],
-    queryFn: () => api.get<{ users?: DirectoryUser[] }>("/api/users"),
-    enabled: job !== null,
-    retry: false,
-  });
-  const groupsQuery = useQuery<{ groups?: DirectoryGroup[] }>({
-    queryKey: ["groups"],
-    queryFn: () => api.get<{ groups?: DirectoryGroup[] }>("/api/groups"),
-    enabled: job !== null,
-    retry: false,
-  });
-
-  const canReadDomains = usePermission(PERMS.domainsRead);
-  const domainsQuery = useQuery<{ domain: string; users?: string[]; groups?: string[]; localGroups?: string[] }[]>({
-    queryKey: ["domains"],
-    queryFn: () => api.get<{ domain: string; users?: string[]; groups?: string[]; localGroups?: string[] }[]>("/api/domains"),
-    enabled: job !== null && canReadDomains,
-    retry: false,
-  });
-
-  const users = usersQuery.data?.users ?? [];
-  const groupsList = groupsQuery.data?.groups ?? [];
-  const managedID = job?.subject?.startsWith("user:") ? job.subject.slice("user:".length) : "";
-  const directoryUser =
-    job
-      ? users.find((u) => (managedID && u.id === managedID) || u.username === job.user) ?? null
-      : null;
-
-  const memberGroupSet = new Set(
-    (directoryUser?.groups ?? job?.groups ?? []).map((g) => g.toLowerCase()),
-  );
-  const memberDomains = (domainsQuery.data ?? [])
-    .filter((d) =>
-      directoryUser
-        ? d.users?.includes(directoryUser.id) ||
-          d.localGroups?.some((g) => memberGroupSet.has(g.toLowerCase()))
-        : d.groups?.some((g) => memberGroupSet.has(g.toLowerCase())),
-    )
-    .map((d) => d.domain);
-
-  const displayName = directoryUser?.displayName || "";
-  const fullName = [directoryUser?.firstName, directoryUser?.lastName].filter(Boolean).join(" ");
-  const groups = directoryUser?.groups?.length ? directoryUser.groups : job?.groups || [];
-  const permissions = useMemo(() => {
-    if (!directoryUser || !groupsList.length) return [] as string[];
-    const byName = new Map(groupsList.map((g) => [g.name, g]));
-    const out: string[] = [];
-    for (const gname of directoryUser.groups || []) {
-      for (const p of byName.get(gname)?.permissions || []) {
-        if (!out.includes(p)) out.push(p);
-      }
-    }
-    return out;
-  }, [directoryUser, groupsList]);
-
-  const rows: [string, string][] = job
-    ? ([
-        [t("jobs.username"), directoryUser?.username || job.user || ""],
-        [t("jobs.display.name"), displayName || fullName],
-        [t("jobs.email"), directoryUser?.email || ""],
-        [t("vuln.title"), directoryUser?.title || ""],
-        [t("jobs.provider"), job.provider || (directoryUser ? "managed" : "")],
-        [t("jobs.subject"), job.subject || ""],
-        [t("jobs.groups"), groups.length ? groups.join(", ") : ""],
-        [t("user.domains"), memberDomains.join(", ")],
-        [t("jobs.permissions"), permissions.length ? permissions.join(", ") : ""],
-        [t("jobs.disabled"), directoryUser ? String(Boolean(directoryUser.disabled)) : ""],
-      ] as [string, string][]).filter(([, v]) => v !== "")
-    : [];
-
-  return (
-    <Dialog
-      open={job !== null}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("jobs.user.information")}</DialogTitle>
-        </DialogHeader>
-        <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
-          {rows.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-muted-foreground">{label}:</dt>
-              <dd className="break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {!directoryUser && job ? (
-          <p className="text-sm text-muted-foreground">
-            {t("jobs.no.directory.record.available.external.identity")}
-          </p>
-        ) : null}
-        <DialogFooter>
-          <Button onClick={onClose}>{t("jobs.close")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

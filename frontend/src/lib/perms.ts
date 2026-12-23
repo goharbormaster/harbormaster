@@ -49,6 +49,7 @@ export const PERMS = {
   quartermasterWrite: "quartermaster:write",
   quartermasterUse: "quartermaster:use",
   serverShutdown: "server:shutdown",
+  apiAccess: "api:access",
 } as const;
 
 /**

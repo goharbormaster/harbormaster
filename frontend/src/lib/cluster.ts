@@ -44,6 +44,8 @@ export interface ClusterRecord {
   platform?: string;
   status?: string;
   effectiveStatus?: string;
+  /** Percent of the running lifecycle/app job (display only, set by the list API). */
+  jobProgress?: number;
   createdAt?: string;
   kubeconfig?: string;
   vulnScanIntervalMinutes?: number;
@@ -172,9 +174,10 @@ export function normalizeStatus(status: string | undefined | null): string {
  *  else - pending, failed, uninstalling - renders as the running/blue
  *  badge with the raw status as its label, like the Apps tab). */
 export function appReleaseBadgeStatus(status: string | undefined | null): string {
-  return String(status ?? "").toLowerCase() === "deployed"
-    ? CLUSTER_STATUS.READY
-    : CLUSTER_STATUS.RUNNING;
+  const s = String(status ?? "").toLowerCase();
+  if (s === "deployed") return CLUSTER_STATUS.READY;
+  if (s === "failed") return CLUSTER_STATUS.FAILED;
+  return CLUSTER_STATUS.RUNNING;
 }
 
 export function statusLabelKey(value: string | undefined | null): string | null {

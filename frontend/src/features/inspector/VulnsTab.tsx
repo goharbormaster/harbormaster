@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
 import { usePermission, PERMS } from "@/lib/perms";
 import { api } from "@/lib/api";
 import type { AppJobStatus } from "@/lib/apps";
@@ -365,7 +366,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
 
       <div className="mt-3 rounded-lg border">
         <Table>
-          <TableHeader>
+          <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
             <TableRow>
               <TableHead>{t("vuln.image")}</TableHead>
               <TableHead>{t("vuln.used.by")}</TableHead>
@@ -495,6 +496,24 @@ function ImageList({
   );
   const counts = item.counts || {};
   const vulns = item.vulnerabilities || [];
+  const vulnSort = useTableSort<"severity" | "id" | "package" | "installed" | "fixed">(
+    "severity",
+    "desc",
+  );
+  const sortedVulns = sortRows(vulns, vulnSort.sortDir, (v) => {
+    switch (vulnSort.sortKey) {
+      case "id":
+        return v.id ?? "";
+      case "package":
+        return v.pkgName ?? "";
+      case "installed":
+        return v.installedVersion ?? "";
+      case "fixed":
+        return v.fixedVersion ?? "";
+      default:
+        return v.severity ?? "";
+    }
+  });
 
   return (
     <div>
@@ -534,19 +553,19 @@ function ImageList({
               unknown: counts.unknown || 0,
             })}
           </p>
-          <div className="rounded-lg border">
+          <div className="overflow-hidden rounded-lg border">
             <Table>
-              <TableHeader>
+              <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
                 <TableRow>
-                  <TableHead>{t("vuln.severity")}</TableHead>
-                  <TableHead>{t("vuln.vulnerability")}</TableHead>
-                  <TableHead>{t("vuln.package")}</TableHead>
-                  <TableHead>{t("vuln.installed")}</TableHead>
-                  <TableHead>{t("vuln.fixed.in")}</TableHead>
+                  <TableHead><SortHeader label={t("vuln.severity")} sortKey="severity" activeKey={vulnSort.sortKey} dir={vulnSort.sortDir} onSort={vulnSort.toggleSort} /></TableHead>
+                  <TableHead><SortHeader label={t("vuln.vulnerability")} sortKey="id" activeKey={vulnSort.sortKey} dir={vulnSort.sortDir} onSort={vulnSort.toggleSort} /></TableHead>
+                  <TableHead><SortHeader label={t("vuln.package")} sortKey="package" activeKey={vulnSort.sortKey} dir={vulnSort.sortDir} onSort={vulnSort.toggleSort} /></TableHead>
+                  <TableHead><SortHeader label={t("vuln.installed")} sortKey="installed" activeKey={vulnSort.sortKey} dir={vulnSort.sortDir} onSort={vulnSort.toggleSort} /></TableHead>
+                  <TableHead><SortHeader label={t("vuln.fixed.in")} sortKey="fixed" activeKey={vulnSort.sortKey} dir={vulnSort.sortDir} onSort={vulnSort.toggleSort} /></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {vulns.map((v, idx) => (
+                {sortedVulns.map((v, idx) => (
                   <TableRow key={idx}>
                     <TableCell>
                       <SevBadge severity={v.severity} />

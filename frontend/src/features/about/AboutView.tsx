@@ -179,6 +179,7 @@ const DOCS = [
   { icon: Layers, labelKey: "ui.blueprints", path: "docs/blueprints.md" },
   { icon: Package, labelKey: "common.app.catalog.dependencies", path: "docs/apps-structure.md" },
   { icon: Package, labelKey: "apps.installed.applications", path: "docs/apps-operations.md" },
+  { icon: Layers, labelKey: "bundles.title", path: "docs/bundles.md" },
   { icon: GitBranch, labelKey: "docs.app.repositories", path: "docs/app-repositories.md" },
   { icon: RefreshCw, labelKey: "update.update", path: "docs/updates.md" },
   { icon: ShieldAlert, labelKey: "vuln.image.vulnerabilities", path: "docs/vulnerabilities.md" },

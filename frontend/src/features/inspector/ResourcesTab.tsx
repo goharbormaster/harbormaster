@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -41,6 +41,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { YamlEditor } from "@/components/YamlEditor";
+import { ResourceLogsDialog } from "@/features/inspector/ResourceLogsDialog";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import type {
@@ -52,7 +53,6 @@ import type {
 import { cleanK8sObject } from "@/lib/inspect";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { cn } from "@/lib/utils";
-import { LogLines } from "@/components/LogLines";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ResourceDetailPanel, entityBadgeStatus } from "./ResourceDetailPanel";
 import { KindIcon } from "@/components/kindIcons";
@@ -62,12 +62,7 @@ import { errText } from "@/lib/errors";
 
 const LOGGABLE_RESOURCES = new Set(["pods", "deployments", "statefulsets", "daemonsets", "replicasets", "jobs"]);
 
-interface PodLogsData {
-  pods?: string[];
-  containers?: string[];
-  selectedPod?: string;
-  logs?: string;
-}
+
 
 function resourceParams(meta: InspectResource, namespace: string): URLSearchParams {
   return new URLSearchParams({
@@ -233,12 +228,6 @@ export function ResourcesTab({
 
   // Pod logs modal state
   const [logsTarget, setLogsTarget] = useState<{ meta: InspectResource; obj: K8sResourceObject } | null>(null);
-  const [logsPod, setLogsPod] = useState("");
-  const [logsContainer, setLogsContainer] = useState("");
-  const [logsBody, setLogsBody] = useState("");
-  const [logsPods, setLogsPods] = useState<string[]>([]);
-  const [logsContainers, setLogsContainers] = useState<string[]>([]);
-  const logsAbortRef = useRef<AbortController | null>(null);
 
   const listQuery = useQuery<K8sResourceObject[]>({
     queryKey: [
@@ -476,49 +465,11 @@ export function ResourcesTab({
     });
   const allChecked = filtered.length > 0 && filtered.every((o) => checkedKeys.has(objectKey(o)));
 
-  const fetchLogs = async (
-    target: { meta: InspectResource; obj: K8sResourceObject },
-    pod: string,
-    container: string,
-  ) => {
-    logsAbortRef.current?.abort();
-    const controller = new AbortController();
-    logsAbortRef.current = controller;
-    setLogsBody("Fetching logs...");
-    const params = new URLSearchParams({
-      group: target.meta.group || "",
-      version: target.meta.version || "",
-      resource: target.meta.name || "",
-      namespace: target.obj.namespace || "default",
-      object: target.obj.name,
-      pod,
-      container,
-      tail: "300",
-    });
-    try {
-      const data = await api.get<PodLogsData>(
-        `/api/clusters/${encodeURIComponent(refLabel)}/logs?${params}`,
-        { signal: controller.signal },
-      );
-      setLogsPods(data.pods || []);
-      if (data.selectedPod) setLogsPod(data.selectedPod);
-      setLogsContainers(data.containers || []);
-      if (container && (data.containers || []).includes(container)) setLogsContainer(container);
-      setLogsBody(data.logs || "(No logs output yet)");
-    } catch (err) {
-      if ((err as Error).name === "AbortError") return;
-      setLogsBody(`Error: ${errText(err, "Failed to load logs")}`);
-    }
-  };
 
   const openLogs = (obj: K8sResourceObject) => {
     const m = metaFor(obj);
     if (!m) return;
-    const target = { meta: m, obj };
-    setLogsTarget(target);
-    setLogsPod("");
-    setLogsContainer("");
-    void fetchLogs(target, "", "");
+    setLogsTarget({ meta: m, obj });
   };
 
   if (!inspectable) {
@@ -920,86 +871,11 @@ export function ResourcesTab({
         </DialogContent>
       </Dialog>
 
-      {/* Pod logs modal */}
-      <Dialog
-        open={logsTarget !== null}
-        onOpenChange={(next) => {
-          if (!next) {
-            logsAbortRef.current?.abort();
-            setLogsTarget(null);
-          }
-        }}
-      >
-        <DialogContent className="max-w-3xl sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              {logsTarget
-                ? `Logs (${logsTarget.obj.kind}): ${logsTarget.obj.namespace || "default"}/${logsTarget.obj.name}`
-                : ""}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {logsPods.length > 1 ? (
-                <Select
-                  value={logsPod}
-                  items={logsPods.map((p) => ({ value: p, label: p }))}
-                  onValueChange={(v) => {
-                    if (v && logsTarget) {
-                      setLogsPod(v);
-                      void fetchLogs(logsTarget, v, logsContainer);
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-64" aria-label="Pod">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {logsPods.map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {p}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-              {logsContainers.length > 1 ? (
-                <Select
-                  value={logsContainer}
-                  items={logsContainers.map((c) => ({ value: c, label: c }))}
-                  onValueChange={(v) => {
-                    if (v !== null && logsTarget) {
-                      setLogsContainer(v);
-                      void fetchLogs(logsTarget, logsPod, v);
-                    }
-                  }}
-                >
-                  <SelectTrigger className="w-52" aria-label="Container">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {logsContainers.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {c}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : null}
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1"
-                onClick={() => logsTarget && void fetchLogs(logsTarget, logsPod, logsContainer)}
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Refresh
-              </Button>
-            </div>
-            <LogLines text={logsBody} className="max-h-[55vh]" />
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ResourceLogsDialog
+        refLabel={refLabel}
+        target={logsTarget}
+        onClose={() => setLogsTarget(null)}
+      />
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
     </>

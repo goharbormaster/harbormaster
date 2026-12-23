@@ -230,6 +230,9 @@ type InstalledHelmRelease struct {
 	// URL is the resolved web-UI access URL (Ingress host, then
 	// LoadBalancer, then NodePort) when the release exposes one.
 	URL string `json:"url,omitempty"`
+	// URLs lists every access URL of the release (all ingress hosts, root
+	// path only); URL is the first one for legacy consumers.
+	URLs []string `json:"urls,omitempty"`
 }
 
 type helmReleasePayload struct {

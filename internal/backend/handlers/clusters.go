@@ -95,6 +95,9 @@ func (s *Server) HandleListClusters(w http.ResponseWriter, r *http.Request) {
 		if eff, ok := effective[rec.ID]; ok {
 			m["effectiveStatus"] = eff
 		}
+		if progress, ok := s.runningJobProgress(rec); ok {
+			m["jobProgress"] = progress
+		}
 		out = append(out, m)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -171,31 +174,58 @@ func effectiveClusterStatus(stored model.ClusterStatus, allReady, checkOk bool) 
 // instead of the stored status, so the cluster list mirrors the
 // detail page badge during in-flight operations.
 var jobActionStatus = map[string]model.ClusterStatus{
-	"deploy":      model.ClusterStatusProvisioning,
-	"reconfigure": model.ClusterStatusReconfiguring,
-	"destroy":     model.ClusterStatusDestroying,
-	"clean":       model.ClusterStatusDestroying,
-	"start":       model.ClusterStatusRunning,
-	"stop":        model.ClusterStatusRunning,
-	"add-node":    model.ClusterStatusProvisioning,
-	"remove-node": model.ClusterStatusDestroying,
-	"k8s-upgrade": model.ClusterStatusReconfiguring,
-	"update":      model.ClusterStatusRunning,
-	"vuln-scan":   model.ClusterStatusRunning,
+	"deploy":         model.ClusterStatusProvisioning,
+	"reconfigure":    model.ClusterStatusReconfiguring,
+	"destroy":        model.ClusterStatusDestroying,
+	"clean":          model.ClusterStatusDestroying,
+	"start":          model.ClusterStatusRunning,
+	"stop":           model.ClusterStatusRunning,
+	"add-node":       model.ClusterStatusProvisioning,
+	"remove-node":    model.ClusterStatusDestroying,
+	"k8s-upgrade":    model.ClusterStatusReconfiguring,
+	"update":         model.ClusterStatusRunning,
+	"vuln-scan":      model.ClusterStatusRunning,
+	"bundle-install": model.ClusterStatusRunning,
 }
 
 // runningJobStatus returns the mirrored display status when a
 // lifecycle job is currently running for the cluster.
 func (s *Server) runningJobStatus(rec model.ClusterRecord) (string, bool) {
-	if s.jobMgr == nil {
-		return "", false
+	if s.jobMgr != nil {
+		snap := s.jobMgr.Snapshot(rec.ID)
+		if snap.State == jobs.StateRunning {
+			st, ok := jobActionStatus[snap.Action]
+			return string(st), ok
+		}
 	}
-	snap := s.jobMgr.Snapshot(rec.ID)
-	if snap.State != jobs.StateRunning {
-		return "", false
+	// App installs/updates/removals run as separate jobs on the apps
+	// manager; mirror them as a running cluster too.
+	if s.appsMgr != nil {
+		for _, ref := range []string{rec.ID, rec.Name} {
+			if snap := s.appsMgr.GetClusterJob(ref); snap.State == jobs.StateRunning {
+				return string(model.ClusterStatusRunning), true
+			}
+		}
 	}
-	st, ok := jobActionStatus[snap.Action]
-	return string(st), ok
+	return "", false
+}
+
+// runningJobProgress returns the running job's percent (0-100), from the
+// lifecycle job or an app operation.
+func (s *Server) runningJobProgress(rec model.ClusterRecord) (int, bool) {
+	if s.jobMgr != nil {
+		if snap := s.jobMgr.Snapshot(rec.ID); snap.State == jobs.StateRunning {
+			return snap.Progress, true
+		}
+	}
+	if s.appsMgr != nil {
+		for _, ref := range []string{rec.ID, rec.Name} {
+			if snap := s.appsMgr.GetClusterJob(ref); snap.State == jobs.StateRunning {
+				return snap.Progress, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // readinessCacheTTL bounds how long a probe result is reused. The

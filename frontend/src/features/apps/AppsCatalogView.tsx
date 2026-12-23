@@ -191,16 +191,19 @@ export function AppsCatalogView() {
                         <span className={ACCENT_BADGE}>
                           {String(app.type || "").toUpperCase()}
                         </span>
+                        {app.builtIn ? (
+                          <span className={ACCENT_BADGE}>{t("bundles.filter.builtin")}</span>
+                        ) : null}
                         <span className={MUTED_BADGE}>
                           {String(app.category || "").toUpperCase()}
                         </span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
-                          {app.builtIn
-                            ? "Built-in"
-                            : app.source
+                        {!app.builtIn ? (
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                            {app.source
                               ? `${t("apps.source.remote")}: ${app.source.replace(/^repo:/, "")}`
                               : "Custom App"}
-                        </span>
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   </div>

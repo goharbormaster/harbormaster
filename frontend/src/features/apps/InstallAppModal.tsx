@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -18,7 +18,8 @@ import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
-import { hasRequirements, requirementGroups, suggestedApps, type CatalogApp } from "@/lib/apps";
+import { hasRequirements, requirementGroups, suggestedApps, type CatalogApp, type InstallForm } from "@/lib/apps";
+export type { InstallForm };
 import { AppFieldsForm } from "@/features/clusters/AppFieldInputs";
 import { YamlEditor } from "@/components/YamlEditor";
 import { StructureGraph } from "@/components/StructureGraph";
@@ -111,14 +112,6 @@ export function RequirementsList({
   );
 }
 
-export interface InstallForm {
-  namespace: string;
-  release: string;
-  valuesYaml: string;
-  force: boolean;
-  /** Values for the app's declared schema fields (.Fields.*). */
-  fields: Record<string, string>;
-}
 
 export function InstallAppModal({
   app,
@@ -128,6 +121,9 @@ export function InstallAppModal({
   submitting,
   onOpenDetail,
   clusterRef,
+  initial,
+  step,
+  submitLabel,
 }: {
   app: CatalogApp | null;
   byId: Map<string, CatalogApp>;
@@ -137,6 +133,12 @@ export function InstallAppModal({
   onOpenDetail: (id: string) => void;
   /** Target cluster: enables the structure preview (helm template). */
   clusterRef?: string;
+  /** Pre-filled form (reopening a wizard step keeps its edits). */
+  initial?: Partial<InstallForm>;
+  /** Bundle wizard navigation (Previous button + progress). */
+  step?: { index: number; count: number; onPrevious: (form: InstallForm) => void };
+  /** Primary button text (Next/Finish in the bundle wizard). */
+  submitLabel?: string;
 }) {
   const { t } = useT();
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -150,16 +152,21 @@ export function InstallAppModal({
     fields: {},
   });
 
+  // Applied once per app change (the initial object is not memoized by
+  // callers, so it must not be a dependency).
+  const initialRef = useRef(initial);
+  initialRef.current = initial;
   useEffect(() => {
     if (app) {
+      const seed = initialRef.current;
       setForm({
-        namespace: app.defaultNamespace || "default",
-        release: app.id,
-        valuesYaml: app.defaultValues || "",
-        force: false,
-        fields: Object.fromEntries(
-          (app.fields ?? []).map((f) => [f.key, f.default ?? ""]),
-        ),
+        namespace: seed?.namespace ?? app.defaultNamespace ?? "default",
+        release: seed?.release ?? app.id,
+        valuesYaml: seed?.valuesYaml ?? app.defaultValues ?? "",
+        force: seed?.force ?? false,
+        fields:
+          seed?.fields ??
+          Object.fromEntries((app.fields ?? []).map((f) => [f.key, f.default ?? ""])),
       });
     }
   }, [app]);
@@ -400,12 +407,22 @@ export function InstallAppModal({
         ) : null}
 
         <DialogFooter>
+          {step ? (
+            <span className="mr-auto self-center text-xs text-muted-foreground">
+              {t("bundles.install.step", { index: step.index + 1, count: step.count })}
+            </span>
+          ) : null}
           <Button variant="outline" onClick={onClose}>
             {t("settings.cancel")}
           </Button>
+          {step && step.index > 0 ? (
+            <Button variant="outline" onClick={() => step.onPrevious(form)}>
+              {t("apps.wizard.previous")}
+            </Button>
+          ) : null}
           <Button disabled={submitting || missingRequired} onClick={() => onSubmit(form)}>
-            <Rocket className="mr-1 h-4 w-4" />
-            {submitting ? "Installing..." : "Install"}
+            {step ? null : <Rocket className="mr-1 h-4 w-4" />}
+            {submitting ? "Installing..." : (submitLabel ?? "Install")}
           </Button>
         </DialogFooter>
       </DialogContent>

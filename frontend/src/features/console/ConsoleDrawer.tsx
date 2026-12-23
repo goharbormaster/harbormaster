@@ -4,6 +4,7 @@ import { Loader2, Pin, X } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useT } from "@/i18n";
+import { commonPrefix, matchSuggestions, type Suggestion, type SuggestionState } from "./consoleSuggestions";
 import { api, ApiError } from "@/lib/api";
 import { PERMS, usePermissions } from "@/lib/perms";
 import { cn } from "@/lib/utils";
@@ -29,17 +30,6 @@ interface ConsoleEntry {
   pending?: boolean;
   /** System boot line (no command echo; e.g. the Phosphor boot trace). */
   system?: boolean;
-}
-
-interface Suggestion {
-  text: string;
-  hint?: string;
-}
-
-interface SuggestionState {
-  start: number;
-  items: Suggestion[];
-  selected: number;
 }
 
 const TOP_LEVEL = ["cluster", "drydock", "barrelman", "status", "version", "help"];
@@ -200,18 +190,6 @@ const ACTION_PERM: Record<string, string> = {
   status: PERMS.clustersRead,
 };
 
-function commonPrefix(items: Suggestion[]): string {
-  if (!items.length) return "";
-  let prefix = items[0].text;
-  for (const item of items.slice(1)) {
-    let i = 0;
-    while (i < prefix.length && i < item.text.length && prefix[i] === item.text[i]) i++;
-    prefix = prefix.slice(0, i);
-    if (!prefix) break;
-  }
-  return prefix;
-}
-
 export function ConsoleDrawer() {
   const { t } = useT();
   const { family } = useTheme();
@@ -315,13 +293,8 @@ export function ConsoleDrawer() {
     }
   }, [entries, visible]);
 
-  function match(items: Suggestion[], partial: string): Suggestion[] {
-    const p = partial.toLowerCase();
-    return items.filter((i) => i.text.toLowerCase().startsWith(p));
-  }
-
   function flagSuggestions(context: string, partial: string): Suggestion[] {
-    return match((FLAGS[context] ?? []).map((text) => ({ text })), partial);
+    return matchSuggestions((FLAGS[context] ?? []).map((text) => ({ text })), partial);
   }
 
   /** Completion candidates for the word being typed at `cursor`. */
@@ -335,19 +308,19 @@ export function ConsoleDrawer() {
       items.length ? { start, items, selected: -1 } : null;
 
     if (words.length === 0) {
-      return done(match([{ text: "harbormaster" }, { text: "h10r" }], partial));
+      return done(matchSuggestions([{ text: "harbormaster" }, { text: "h10r" }], partial));
     }
     const bin = words[0];
     if (bin !== "harbormaster" && bin !== "h10r") return null;
     const rest = words.slice(1);
 
     if (rest.length === 0) {
-      if (partial.startsWith("-")) return done(match([{ text: "-h" }, { text: "--help" }, { text: "-v" }, { text: "--version" }], partial));
+      if (partial.startsWith("-")) return done(matchSuggestions([{ text: "-h" }, { text: "--help" }, { text: "-v" }, { text: "--version" }], partial));
       const items = TOP_LEVEL.filter((c) => {
         const perm = ACTION_PERM[c];
         return !perm || hasPerm(perm);
       }).map((text) => ({ text }));
-      return done(match(items, partial));
+      return done(matchSuggestions(items, partial));
     }
 
     const cmd = rest[0];
@@ -361,22 +334,22 @@ export function ConsoleDrawer() {
             return !perm || hasPerm(perm);
           })
           .map((text) => ({ text }));
-        return done(match(items, partial));
+        return done(matchSuggestions(items, partial));
       }
       const key = `${baseCmd} ${rest[1]}`;
       const prev = rest[rest.length - 1];
       if (partial.startsWith("-")) return done(flagSuggestions(FLAGS[key] ? key : baseCmd, partial));
       if (prev === "--name" && (key === "cluster delete" || key === "cluster kubeconfig")) {
-        return done(match(clusterSuggestions, partial));
+        return done(matchSuggestions(clusterSuggestions, partial));
       }
       if (prev === "--platform" && key === "cluster create") {
-        return done(match(drydockSuggestions, partial));
+        return done(matchSuggestions(drydockSuggestions, partial));
       }
       if (
         (key === "drydock info" || key === "drydock delete" || key === "drydock remove") &&
         rest.length === 2
       ) {
-        return done(match(drydockSuggestions, partial));
+        return done(matchSuggestions(drydockSuggestions, partial));
       }
       if (
         (key === "barrelman info" ||
@@ -385,17 +358,17 @@ export function ConsoleDrawer() {
           key === "barrelman test") &&
         rest.length === 2
       ) {
-        return done(match(barrelmanSuggestions, partial));
+        return done(matchSuggestions(barrelmanSuggestions, partial));
       }
       return null;
     }
     if (cmd === "status") {
       if (partial.startsWith("-")) return done(flagSuggestions("status", partial));
-      if (rest[rest.length - 1] === "--cluster") return done(match(clusterSuggestions, partial));
+      if (rest[rest.length - 1] === "--cluster") return done(matchSuggestions(clusterSuggestions, partial));
       return null;
     }
     if (cmd === "completion" && rest.length === 1) {
-      return done(match((SUBCOMMANDS.completion ?? []).map((text) => ({ text })), partial));
+      return done(matchSuggestions((SUBCOMMANDS.completion ?? []).map((text) => ({ text })), partial));
     }
     return null;
   }

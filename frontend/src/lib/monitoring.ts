@@ -141,3 +141,23 @@ export interface MonitoringHistoryPoint {
   cpu: number;
   memMB: number;
 }
+
+/** Memory in MB -> "N.N GB". */
+export function fmtGB(mb: number): string {
+  return `${(mb / 1024).toFixed(1)} GB`;
+}
+
+/** Short node-role labels for the compact breakdown text. */
+const ROLE_ABBR: Record<string, string> = {
+  "control-plane": "CP",
+  worker: "W",
+  lb: "LB",
+};
+
+/** Compact node-role breakdown ("3 CP · 2 W"). */
+export function nodeBreakdownText(c: MonitoringCluster): string {
+  return Object.entries(c.nodesByRole || {})
+    .filter(([, n]) => n > 0)
+    .map(([role, n]) => `${n} ${ROLE_ABBR[role] || role}`)
+    .join(" · ");
+}

@@ -79,11 +79,14 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/docs/{path...}", handler: s.handleGetDoc},
 		// Apps catalog
 		{pattern: "GET /api/apps", permission: auth.PermAppsRead, handler: h.HandleListApps},
+		{pattern: "GET /api/bundles", permission: auth.PermAppsRead, handler: h.HandleListAppBundles},
+		{pattern: "POST /api/bundles", permission: auth.PermAppsCatalog, handler: h.HandleUploadBundle, body: multipartBody(objSchema(map[string]any{"file": map[string]any{"type": "string", "format": "binary"}}, "file"))},
 		{pattern: "GET /api/apps/repositories/status", permission: auth.PermAppsRead, handler: h.HandleGetAppRepositoryStatuses},
 		{pattern: "POST /api/apps/repositories/sync", permission: auth.PermAppsCatalog, handler: h.HandleSyncAppRepositories},
 		{pattern: "POST /api/apps/upload", permission: auth.PermAppsCatalog, handler: h.HandleUploadApp, body: multipartBody(objSchema(map[string]any{"file": binaryProp(), "name": strProp(), "readme": binaryProp(), "icon": binaryProp()}, "file"))},
 		{pattern: "POST /api/apps/install", permission: auth.PermAppsInstall, handler: h.HandleInstallApp, body: jsonBodyOf(apps.InstallRequest{})},
 		{pattern: "POST /api/apps/preview", permission: auth.PermAppsRead, handler: h.HandlePreviewApp, body: jsonBodyOf(apps.InstallRequest{})},
+		{pattern: "POST /api/clusters/{id}/bundles/install", permission: auth.PermAppsInstall, handler: h.HandleInstallClusterBundle, body: explicitBody(objSchema(map[string]any{"bundleId": strProp(), "name": strProp(), "steps": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}), true)},
 		{pattern: "DELETE /api/apps/{id}", permission: auth.PermAppsCatalog, handler: h.HandleDeleteApp},
 		// Per-cluster apps / Helm releases
 		{pattern: "GET /api/clusters/{id}/apps", permission: auth.PermAppsRead, handler: h.HandleListClusterApps},

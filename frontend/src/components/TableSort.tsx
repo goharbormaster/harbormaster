@@ -42,7 +42,7 @@ export function SortHeader<K extends string>({
       onClick={() => onSort(sortKey)}
       aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
       className={cn(
-        "inline-flex items-center gap-1 text-left uppercase hover:text-foreground",
+        "inline-flex items-center gap-1 text-left hover:text-foreground",
         active ? "text-foreground" : "text-muted-foreground",
       )}
     >

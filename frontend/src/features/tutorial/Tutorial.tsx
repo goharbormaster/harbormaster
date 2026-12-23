@@ -14,11 +14,20 @@ interface TutorialStep {
 
 const STEPS: TutorialStep[] = [
   { titleKey: "tutorial.welcome.title", textKey: "tutorial.welcome.text" },
-  { target: '[data-tutorial="create-cluster"]', titleKey: "tutorial.create.title", textKey: "tutorial.create.text" },
-  { target: '[data-tutorial="nav-drydocks"]', titleKey: "tutorial.drydocks.title", textKey: "tutorial.drydocks.text" },
-  { target: '[data-tutorial="nav-barrelmen"]', titleKey: "tutorial.barrelmen.title", textKey: "tutorial.barrelmen.text" },
+  // Header navigation, left to right (About is skipped).
+  { target: '[data-tutorial="nav-cluster"]', titleKey: "tutorial.clusters.title", textKey: "tutorial.clusters.text" },
+  { target: '[data-tutorial="nav-drydocks"]', titleKey: "tutorial.plugins.title", textKey: "tutorial.plugins.text" },
   { target: '[data-tutorial="nav-apps"]', titleKey: "tutorial.apps.title", textKey: "tutorial.apps.text" },
+  { target: '[data-tutorial="nav-jobs"]', titleKey: "tutorial.jobs.title", textKey: "tutorial.jobs.text" },
+  { target: '[data-tutorial="nav-monitoring"]', titleKey: "tutorial.monitoring.title", textKey: "tutorial.monitoring.text" },
+  { target: '[data-tutorial="nav-quartermaster"]', titleKey: "tutorial.quartermaster.title", textKey: "tutorial.quartermaster.text" },
   { target: '[data-tutorial="nav-settings"]', titleKey: "tutorial.settings.title", textKey: "tutorial.settings.text" },
+  { target: '[data-tutorial="nav-docs"]', titleKey: "tutorial.docs.title", textKey: "tutorial.docs.text" },
+  // Cluster actions (present only on the Clusters view).
+  { target: '[data-tutorial="create-cluster"]', titleKey: "tutorial.create.title", textKey: "tutorial.create.text" },
+  { target: '[data-tutorial="add-cluster"]', titleKey: "tutorial.add.title", textKey: "tutorial.add.text" },
+  { target: '[data-tutorial="connect-oidc"]', titleKey: "tutorial.oidc.title", textKey: "tutorial.oidc.text" },
+  // Header right side.
   { target: '[data-tutorial="theme-toggle"]', titleKey: "tutorial.theme.title", textKey: "tutorial.theme.text" },
   { target: '[data-tutorial="profile-menu"]', titleKey: "tutorial.profile.title", textKey: "tutorial.profile.text" },
   { target: '[data-tutorial="console-handle"]', titleKey: "tutorial.console.title", textKey: "tutorial.console.text" },

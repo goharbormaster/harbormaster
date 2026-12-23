@@ -429,7 +429,7 @@ Total: 274 packages.
 
 ## Built-in app catalog (third-party applications)
 
-The built-in catalog (60 entries, generated from `scripts/apps.yaml`)
+The built-in catalog (64 entries, generated from `scripts/apps.yaml`)
 contains HarborMaster-authored Helm values, install scripts,
 descriptions, and icons for third-party applications. HarborMaster
 does **not** redistribute those applications' binaries: Helm charts

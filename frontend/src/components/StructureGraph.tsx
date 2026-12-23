@@ -67,6 +67,8 @@ export function StructureGraph({
   // Camera: top-left of the visible content box (clamped while rendering).
   const [cam, setCam] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
+  // Hovered node: its dependency edges highlight while the rest dim.
+  const [hovered, setHovered] = useState<string | null>(null);
   // Set while a drag actually moved, so the pointerup click is suppressed.
   const dragMovedRef = useRef(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -271,6 +273,7 @@ export function StructureGraph({
             ["arrow-success", "var(--success)"],
             ["arrow-danger", "var(--danger)"],
             ["arrow-muted", "var(--muted-foreground)"],
+            ["arrow-hover", "var(--primary)"],
           ].map(([id, fill]) => (
             <marker
               key={id}
@@ -300,19 +303,36 @@ export function StructureGraph({
           if (!a || !b) return null;
           const stroke = edgeStroke(e, b);
           const marker = "arrow-muted";
+          // Alternatives ("a|b") are a dashed link labelled "or".
+          const alternative = e.kind === "alternative";
+          const connected = hovered !== null && (e.from === hovered || e.to === hovered);
           return (
-            <path
-              key={i}
-              d={edgePath(a, b, fanOffsets.get(i) ?? { dx1: 0, dx2: 0 })}
-              pathLength={1}
-              className="hm-edge-in"
-              fill="none"
-              stroke={stroke}
-              strokeWidth={1.4}
-              strokeLinecap="round"
-              markerEnd={`url(#${marker})`}
-              opacity={0.8}
-            />
+            <g key={i}>
+              <path
+                d={edgePath(a, b, fanOffsets.get(i) ?? { dx1: 0, dx2: 0 })}
+                pathLength={1}
+                className="hm-edge-in"
+                fill="none"
+                stroke={connected ? "var(--primary)" : stroke}
+                strokeWidth={connected ? 2.4 : 1.4}
+                strokeLinecap="round"
+                strokeDasharray={alternative ? "5 4" : undefined}
+                markerEnd={alternative ? undefined : connected ? "url(#arrow-hover)" : `url(#${marker})`}
+                opacity={hovered === null ? 0.8 : connected ? 1 : 0.12}
+              />
+              {alternative ? (
+                <text
+                  x={(a.x + b.x) / 2 + W / 2}
+                  y={(a.y + b.y) / 2 + GRAPH_NODE_H / 2 - 4}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={600}
+                  fill="var(--muted-foreground)"
+                >
+                  or
+                </text>
+              ) : null}
+            </g>
           );
         })}
 
@@ -322,6 +342,8 @@ export function StructureGraph({
           return (
             <g
               key={n.id}
+              onMouseEnter={() => setHovered(n.id)}
+              onMouseLeave={() => setHovered(null)}
               onClick={() => {
                 if (dragMovedRef.current) return;
                 if (clickable) onSelect!(n);

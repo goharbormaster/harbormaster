@@ -10,6 +10,7 @@ import {
   Globe2,
   Info,
   KeyRound,
+  Layers,
   ListChecks,
   LogOut,
   Moon,
@@ -51,6 +52,7 @@ import { DrydocksView } from "@/features/drydocks/DrydocksView";
 import { BarrelmenView } from "@/features/barrelmen/BarrelmenView";
 import { AboutView } from "@/features/about/AboutView";
 import { AppsCatalogView } from "@/features/apps/AppsCatalogView";
+import { BundlesView } from "@/features/bundles/BundlesView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { QuartermasterView } from "@/features/quartermaster/QuartermasterView";
 import { DomainsView } from "@/features/domains/DomainsView";
@@ -104,7 +106,15 @@ const NAV: NavEntry[] = [
       { view: "barrelmen", key: "barrelmen.title", perm: PERMS.barrelmenRead, icon: BellRing },
     ],
   },
-  { view: "apps", key: "common.apps", perm: PERMS.appsRead, icon: Package },
+  {
+    view: "apps",
+    key: "common.apps",
+    icon: Package,
+    children: [
+      { view: "apps", key: "common.apps", perm: PERMS.appsRead, icon: Package },
+      { view: "bundles", key: "bundles.title", perm: PERMS.appsRead, icon: Layers },
+    ],
+  },
   { view: "jobs", key: "jobs.jobs", perm: PERMS.jobsRead, icon: ListChecks },
   { view: "monitoring", key: "monitoring.title", perm: PERMS.clustersRead, icon: Activity },
   { view: "quartermaster", key: "quartermaster.title", perm: PERMS.quartermasterRead, icon: KeyRound },
@@ -127,6 +137,7 @@ const VIEW_PERMS: Record<string, string> = {
   drydocks: PERMS.drydocksRead,
   barrelmen: PERMS.barrelmenRead,
   apps: PERMS.appsRead,
+  bundles: PERMS.appsRead,
   jobs: PERMS.jobsRead,
   monitoring: PERMS.clustersRead,
   quartermaster: PERMS.quartermasterRead,
@@ -547,6 +558,8 @@ export default function App() {
         <AboutView onNavigate={navigate} onOpenDoc={navigateToDoc} />
       ) : view === "apps" ? (
         <AppsCatalogView />
+      ) : view === "bundles" ? (
+        <BundlesView />
       ) : view === "quartermaster" ? (
         <QuartermasterView />
       ) : view === "settings" ? (

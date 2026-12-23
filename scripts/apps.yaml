@@ -2777,7 +2777,10 @@ apps:
             nginx.ingress.kubernetes.io/ssl-redirect: "true"
             traefik.ingress.kubernetes.io/router.tls: "true"
           hosts:
-            - alertmanager.{{ .Domain }}
+            - host: alertmanager.{{ .Domain }}
+              paths:
+                - path: /
+                  pathType: Prefix
           tls:
             - hosts:
                 - alertmanager.{{ .Domain }}

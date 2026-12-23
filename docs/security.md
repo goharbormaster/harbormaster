@@ -213,6 +213,10 @@ Current permissions:
 | `settings:read` / `settings:write` | global Settings page/API |
 | `users:read` / `users:write` | managed users/groups/tokens administration (`GET /api/permissions` included) |
 | `server:shutdown` | graceful server shutdown endpoint |
+| `barrelmen:cluster:read` / `barrelmen:cluster:write` | a cluster's own barrelman scope: read its config / edit it and send test alerts |
+| `barrelmen:domain:read` / `barrelmen:domain:write` | a domain's barrelman scope: read / edit + test |
+| `blueprints:read` / `blueprints:write` | cluster blueprints: list/detail; create/update/delete |
+| `networks:read` / `networks:write` | Networks view: address pools, DNS zones and records, exports, ExternalDNS webhook records; write = create/update/delete pools/zones/records and sync app hosts |
 | `quartermaster:read` | quartermaster metadata list/get (secrets are never returned, for any group) |
 | `quartermaster:write` | create/rotate/delete Quartermaster entries |
 | `quartermaster:use` | attach Quartermaster entries to SSH config in forms (resolution itself is server-internal during operations) |
@@ -229,9 +233,11 @@ missing; existing groups are never overwritten):
 
 | Group | Grants |
 |---|---|
-| `admin` | everything (`*`) — local password user and (by default) the bearer token |
-| `operator` | `clusters:read/create/deploy/delete/settings/power`, `nodes:manage`, `domains:read/write`, `baremetal:read/write`, `resources:read/write`, `apps:read/install/uninstall`, `drydocks:read`, `jobs:read/cancel`, `quartermaster:read/write/use` — **not** kubeconfig download, catalog upload, plugin/binary management, global settings, user administration, or shutdown |
-| `user` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `jobs:read` (no `baremetal:read`) |
+| `admin` | everything (`*`) - local password user and (by default) the bearer token |
+| `operator` | `clusters:read/create/deploy/delete/settings/power`, `nodes:manage`, `domains:read/write`, `baremetal:read/write`, `resources:read/write`, `apps:read/install/uninstall`, `drydocks:read`, `barrelmen:read/write` (+ cluster/domain read/write), `jobs:read/cancel`, `quartermaster:read/write/use`, `networks:read/write` - **not** kubeconfig download, catalog upload, plugin/binary management, global settings, user administration, or shutdown |
+| `user` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `barrelmen:read` (+ cluster/domain read), `jobs:read`, `networks:read` (no `baremetal:read`) |
+| `network-admin` | `clusters:read`, `domains:read/write`, `networks:read/write`, `resources:read`, `jobs:read`, `quartermaster:read/use` - address pools, DNS zones and domain records |
+| `developer` | `clusters:read`, `domains:read`, `apps:read/install/uninstall`, `resources:read`, `jobs:read`, `networks:read`, `quartermaster:read/use` - app installs and cluster inspection without lifecycle or settings changes |
 
 Assign managed users to them in Settings → Users & Groups, or extend
 them with direct grants. The group form shows a builtin group's

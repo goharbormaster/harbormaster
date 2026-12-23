@@ -22,6 +22,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
+import { cmpVer, parseVer, type PlutoScanData, type UpdatesOverview } from "./updateHelpers";
 import { usePermission, PERMS } from "@/lib/perms";
 import { api } from "@/lib/api";
 import type { AppJobStatus } from "@/lib/apps";
@@ -29,88 +31,6 @@ import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 import { errText } from "@/lib/errors";
 
-interface K8sOverview {
-  currentVersion?: string;
-  storedVersion?: string;
-  upgradeSupported?: boolean;
-}
-
-interface PlutoInfo {
-  available?: boolean;
-  version?: string;
-  source?: string;
-}
-
-interface PlutoFinding {
-  kind?: string;
-  name?: string;
-  namespace?: string;
-  filePath?: string;
-  apiVersion?: string;
-  removed?: boolean;
-  removedIn?: string;
-  deprecatedIn?: string;
-  replacementApi?: string;
-  catalogAppId?: string;
-  catalogAppName?: string;
-  release?: string;
-  appNamespace?: string;
-}
-
-interface PlutoScanData {
-  available?: boolean;
-  error?: string;
-  version?: string;
-  source?: string;
-  items?: PlutoFinding[];
-}
-
-interface UpdateAppRow {
-  appId: string;
-  appName?: string;
-  kind?: string;
-  release?: string;
-  namespace?: string;
-  installedVersion?: string;
-  installedAppVersion?: string;
-  latestVersion?: string;
-  inCatalog?: boolean;
-  updateAvailable?: boolean;
-  note?: string;
-}
-
-interface UpdatesOverview {
-  k8s?: K8sOverview;
-  pluto?: PlutoInfo;
-  external?: boolean;
-  apps?: UpdateAppRow[];
-}
-
-function parseVer(v: string | undefined) {
-  const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(v || "").trim());
-  if (!m) return null;
-  return { maj: Number(m[1]), min: Number(m[2]), pat: Number(m[3] || 0) };
-}
-
-function cmpVer(a: string | undefined, b: string | undefined): number {
-  const pa = parseVer(a);
-  const pb = parseVer(b);
-  if (!pa && !pb) return 0;
-  if (!pa) return -1;
-  if (!pb) return 1;
-  if (pa.maj !== pb.maj) return pa.maj < pb.maj ? -1 : 1;
-  if (pa.min !== pb.min) return pa.min < pb.min ? -1 : 1;
-  if (pa.pat !== pb.pat) return pa.pat < pb.pat ? -1 : 1;
-  return 0;
-}
-
-/**
- * Cluster Update tab (legacy inspector/update.js parity): in-place
- * kubeadm K8s upgrade guarded by an automatic Pluto scan (started
- * only when a newer target is selected), ack for removed
- * apiVersions, stepwise (one minor) enforcement, plus per-app
- * updates for Helm/Kustomize/manifest apps with job polling.
- */
 export function UpdateTab({
   refLabel,
   onOpenNamespace,
@@ -135,6 +55,25 @@ export function UpdateTab({
       api.get<UpdatesOverview>(`/api/clusters/${encodeURIComponent(refLabel)}/updates`),
   });
   const overview = overviewQuery.data;
+  const appSort = useTableSort<"app" | "release" | "namespace" | "installed" | "latest" | "status">(
+    "app",
+  );
+  const sortedUpdateApps = sortRows(overview?.apps ?? [], appSort.sortDir, (a) => {
+    switch (appSort.sortKey) {
+      case "release":
+        return a.release ?? "";
+      case "namespace":
+        return a.namespace ?? "";
+      case "installed":
+        return a.installedVersion ?? "";
+      case "latest":
+        return a.latestVersion ?? "";
+      case "status":
+        return a.updateAvailable ? "update" : "current";
+      default:
+        return a.appName || a.appId;
+    }
+  });
 
   const currentVersion = overview?.k8s?.currentVersion || overview?.k8s?.storedVersion || "";
   const parsedCurrent = parseVer(currentVersion);
@@ -454,9 +393,9 @@ export function UpdateTab({
                     {t("update.no.deprecated.or.removed.apiversions.found.tgt", { tgt: selectedTarget })}
                   </p>
                 ) : (
-                  <div className="rounded-lg border">
+                  <div className="overflow-hidden rounded-lg border">
                     <Table>
-                      <TableHeader>
+                      <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
                         <TableRow>
                           <TableHead>{t("update.resource")}</TableHead>
                           <TableHead>{t("update.current.apiversion")}</TableHead>
@@ -587,16 +526,16 @@ export function UpdateTab({
             {t("update.installed.helm.charts.kustomize.bundles.and")}
           </span>
         </div>
-        <div className="rounded-lg border">
+        <div className="overflow-hidden rounded-lg border">
           <Table>
-            <TableHeader>
+            <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
               <TableRow>
-                <TableHead>{t("apps.app")}</TableHead>
-                <TableHead>{t("apps.release")}</TableHead>
-                <TableHead>{t("apps.namespace")}</TableHead>
-                <TableHead>{t("update.installed.version")}</TableHead>
-                <TableHead>{t("update.latest.version")}</TableHead>
-                <TableHead>{t("update.status")}</TableHead>
+                <TableHead><SortHeader label={t("apps.app")} sortKey="app" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
+                <TableHead><SortHeader label={t("apps.release")} sortKey="release" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
+                <TableHead><SortHeader label={t("apps.namespace")} sortKey="namespace" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
+                <TableHead><SortHeader label={t("update.installed.version")} sortKey="installed" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
+                <TableHead><SortHeader label={t("update.latest.version")} sortKey="latest" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
+                <TableHead><SortHeader label={t("update.status")} sortKey="status" activeKey={appSort.sortKey} dir={appSort.sortDir} onSort={appSort.toggleSort} /></TableHead>
                 <TableHead className="text-right">{t("update.actions")}</TableHead>
               </TableRow>
             </TableHeader>
@@ -620,7 +559,7 @@ export function UpdateTab({
                   </TableCell>
                 </TableRow>
               ) : (
-                (overview?.apps || []).map((a) => {
+                sortedUpdateApps.map((a) => {
                   const installed =
                     [a.installedVersion, a.installedAppVersion && a.installedAppVersion !== a.installedVersion ? `(${a.installedAppVersion})` : ""]
                       .filter(Boolean)

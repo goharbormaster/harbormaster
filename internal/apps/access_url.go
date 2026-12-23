@@ -60,14 +60,24 @@ func ownedByRelease(obj unstructured.Unstructured, release string) bool {
 // candidate Ingress/Service objects: Ingress host first, then
 // LoadBalancer, then NodePort (via nodeIP). Deterministic: candidates
 // are considered in name order.
-func accessURLForRelease(release string, ingresses, services []unstructured.Unstructured, nodeIP string) string {
+func accessURLsForRelease(release string, ingresses, services []unstructured.Unstructured, nodeIP string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(u string) {
+		u = strings.TrimSpace(u)
+		if u == "" || seen[u] {
+			return
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
 	ownedIng := filterOwned(ingresses, release)
 	slices.SortFunc(ownedIng, func(a, b unstructured.Unstructured) int {
 		return strings.Compare(a.GetName(), b.GetName())
 	})
 	for _, ing := range ownedIng {
-		if url := ingressAccessURL(ing, release); url != "" {
-			return url
+		for _, u := range ingressAccessURLs(ing, release) {
+			add(u)
 		}
 	}
 
@@ -76,16 +86,16 @@ func accessURLForRelease(release string, ingresses, services []unstructured.Unst
 		return strings.Compare(a.GetName(), b.GetName())
 	})
 	for _, svc := range ownedSvc {
-		if url := serviceAccessURL(svc, nodeIP, "LoadBalancer"); url != "" {
-			return url
+		if u := serviceAccessURL(svc, nodeIP, "LoadBalancer"); u != "" {
+			add(u)
 		}
 	}
 	for _, svc := range ownedSvc {
-		if url := serviceAccessURL(svc, nodeIP, "NodePort"); url != "" {
-			return url
+		if u := serviceAccessURL(svc, nodeIP, "NodePort"); u != "" {
+			add(u)
 		}
 	}
-	return ""
+	return out
 }
 
 func filterOwned(objs []unstructured.Unstructured, release string) []unstructured.Unstructured {
@@ -127,13 +137,15 @@ func asInt64(v any) int64 {
 	return 0
 }
 
-// ingressAccessURL builds scheme://host[:port][/path] from an Ingress.
-// Wildcard hosts (*.example.com) get the release name substituted.
-func ingressAccessURL(ing unstructured.Unstructured, release string) string {
+// ingressAccessURLs returns every host of an Ingress as scheme://host.
+// The path is always dropped: apps live at / and API prefixes (/api,
+// /service, ...) are not useful links. Wildcard hosts get the release name.
+func ingressAccessURLs(ing unstructured.Unstructured, release string) []string {
 	scheme := "http"
 	if tls := nestedMapList(ing.Object, "spec", "tls"); len(tls) > 0 {
 		scheme = "https"
 	}
+	var out []string
 	for _, rule := range nestedMapList(ing.Object, "spec", "rules") {
 		host, _ := rule["host"].(string)
 		host = strings.TrimSpace(host)
@@ -143,41 +155,9 @@ func ingressAccessURL(ing unstructured.Unstructured, release string) string {
 		if strings.HasPrefix(host, "*.") {
 			host = release + host[1:]
 		}
-		path := ""
-		httpBlock, _ := rule["http"].(map[string]any)
-		if httpBlock != nil {
-			if paths, ok := httpBlock["paths"].([]any); ok {
-				// A root path wins: multi-path ingresses (Harbor exposes /
-				// plus /api, /service, ...) must link to the UI, not an API
-				// prefix. Sub-path-only apps (e.g. Grafana at /grafana)
-				// keep their path.
-				first := ""
-				hasRoot := false
-				for _, p := range paths {
-					pm, ok := p.(map[string]any)
-					if !ok {
-						continue
-					}
-					pv, _ := pm["path"].(string)
-					if pv == "/" {
-						hasRoot = true
-						break
-					}
-					if pv != "" && first == "" {
-						first = pv
-						if !strings.HasPrefix(first, "/") {
-							first = "/" + first
-						}
-					}
-				}
-				if !hasRoot {
-					path = first
-				}
-			}
-		}
-		return fmt.Sprintf("%s://%s%s", scheme, host, path)
+		out = append(out, scheme+"://"+host)
 	}
-	return ""
+	return out
 }
 
 // serviceAccessURL builds a URL for a LoadBalancer or NodePort service.

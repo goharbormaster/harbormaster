@@ -50,22 +50,25 @@ func buildAppLinks(releases []InstalledHelmRelease, objects []InstalledManifestO
 
 	var out []AppLink
 	for _, rel := range releases {
-		if strings.TrimSpace(rel.URL) == "" {
-			continue
+		urls := rel.URLs
+		if len(urls) == 0 && strings.TrimSpace(rel.URL) != "" {
+			urls = []string{rel.URL}
 		}
-		link := AppLink{
-			Release:   rel.Name,
-			Namespace: rel.Namespace,
-			Kind:      AppTypeHelm,
-			URL:       rel.URL,
-			AppName:   rel.Name,
+		for _, u := range urls {
+			link := AppLink{
+				Release:   rel.Name,
+				Namespace: rel.Namespace,
+				Kind:      AppTypeHelm,
+				URL:       u,
+				AppName:   rel.Name,
+			}
+			if target := matchCatalogAppForRelease(rel, catalog); target != nil {
+				link.AppID = target.ID
+				link.AppName = target.Name
+				link.IconDataURL = target.IconDataURL
+			}
+			out = append(out, link)
 		}
-		if target := matchCatalogAppForRelease(rel, catalog); target != nil {
-			link.AppID = target.ID
-			link.AppName = target.Name
-			link.IconDataURL = target.IconDataURL
-		}
-		out = append(out, link)
 	}
 
 	// Manifest/kustomize groups: URL comes from any object in the

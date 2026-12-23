@@ -18,7 +18,7 @@ interface AppRepoStatus {
   lastError?: string;
 }
 
-type AppRepoRow = { name?: string; source?: string; path?: string; branch?: string };
+export type AppRepoRow = { name?: string; source?: string; path?: string; branch?: string };
 
 export function AppsPanel({
   apps,

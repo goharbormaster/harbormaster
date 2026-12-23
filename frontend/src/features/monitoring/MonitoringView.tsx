@@ -1,7 +1,6 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type ComponentType,
@@ -42,13 +41,12 @@ import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
 import type { MetricSample, MonitoringCluster, MonitoringHistoryPoint, MonitoringOverview, QuickClusterSummary } from "@/lib/monitoring";
-import { METRIC_RANGES } from "@/lib/monitoring";
+import { METRIC_RANGES, fmtGB } from "@/lib/monitoring";
+import { useCapacityHistory, useLiveHistory } from "@/features/monitoring/useMetricHistory";
+import { ClustersScopeTable } from "@/features/monitoring/ClustersScopeTable";
 import { statusLabelKey } from "@/lib/cluster";
 import { formatK8sMemory } from "@/lib/inspect";
 import { StatusBadge } from "@/components/StatusBadge";
-import { DomainBadge } from "@/components/DomainBadge";
-import { ClusterBadge } from "@/components/ClusterBadge";
-import { openCluster, openDomain } from "@/lib/navigation";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { MetricRangeSelect } from "@/components/MetricRangeSelect";
 import {
@@ -67,7 +65,6 @@ import { QUERY_KEYS } from "@/lib/queryKeys";
 type Scope = "whole" | "domain" | "cluster";
 
 const REFRESH_MS = 10000;
-const HISTORY_MAX = 720;
 
 /** Donut colors per node role (other keys fall back to the palette). */
 const ROLE_COLORS: Record<string, string> = {
@@ -75,10 +72,6 @@ const ROLE_COLORS: Record<string, string> = {
   worker: CHART_COLORS[1],
   lb: CHART_COLORS[3],
 };
-
-function fmtGB(mb: number): string {
-  return `${(mb / 1024).toFixed(1)} GB`;
-}
 
 function sumByRole(clusters: MonitoringCluster[]): Record<string, number> {
   const out: Record<string, number> = {};
@@ -90,18 +83,6 @@ function sumByRole(clusters: MonitoringCluster[]): Record<string, number> {
   return out;
 }
 
-const ROLE_ABBR: Record<string, string> = {
-  "control-plane": "CP",
-  worker: "W",
-  lb: "LB",
-};
-
-function nodeBreakdownText(c: MonitoringCluster): string {
-  return Object.entries(c.nodesByRole || {})
-    .filter(([, n]) => n > 0)
-    .map(([role, n]) => `${n} ${ROLE_ABBR[role] || role}`)
-    .join(" · ");
-}
 
 function countByStatus(clusters: MonitoringCluster[]): Record<string, number> {
   const out: Record<string, number> = {};
@@ -263,60 +244,14 @@ export function MonitoringView() {
 
   // Capacity trend history (whole/domain scopes), keyed by scope selection.
   const scopeKey = `${scope}|${domain}|${clusterId}`;
-  const [capacityHistory, setCapacityHistory] = useState<{ cpu: number; mem: number; ts: number }[]>([]);
   const [capacityRange, setCapacityRange] = useState("15m");
-  const lastScopeKey = useRef(scopeKey);
-  const lastOverviewTick = useRef(0);
-  useEffect(() => {
-    if (lastScopeKey.current !== scopeKey) {
-      lastScopeKey.current = scopeKey;
-      lastOverviewTick.current = 0;
-      setCapacityHistory([]);
-      return;
-    }
-    const tick = overviewQuery.dataUpdatedAt;
-    if (!tick || tick === lastOverviewTick.current || scope === "cluster") return;
-    lastOverviewTick.current = tick;
-    setCapacityHistory((prev) =>
-      [...prev, { cpu: scoped.cpu, mem: Math.round(scoped.memMB / 1024), ts: Date.now() }].slice(-HISTORY_MAX),
-    );
-  }, [overviewQuery.dataUpdatedAt, scopeKey, scope, scoped.cpu, scoped.memMB]);
-
-  // Live per-cluster metrics (cluster scope).
-  const quickQuery = useQuery<QuickClusterSummary>({
-    queryKey: QUERY_KEYS.monitoringQuick(clusterId),
-    queryFn: () =>
-      api.get<QuickClusterSummary>(`/api/clusters/${encodeURIComponent(clusterId)}/quick`),
-    enabled: scope === "cluster" && !!clusterId,
-    refetchInterval: REFRESH_MS,
+  const capacityHistory = useCapacityHistory({
+    scopeKey,
+    scope,
+    tick: overviewQuery.dataUpdatedAt,
+    cpu: scoped.cpu,
+    memMB: scoped.memMB,
   });
-  const liveMetrics = quickQuery.data?.metrics;
-  const liveAvailable = !!liveMetrics?.source;
-  const [liveHistory, setLiveHistory] = useState<{ cpu: number; mem: number; ts: number }[]>([]);
-  const [trendRange, setTrendRange] = useState("15m");
-  const lastLiveTick = useRef(0);
-  const lastLiveCluster = useRef(clusterId);
-  useEffect(() => {
-    if (lastLiveCluster.current !== clusterId) {
-      lastLiveCluster.current = clusterId;
-      lastLiveTick.current = 0;
-      setLiveHistory([]);
-      return;
-    }
-    const tick = quickQuery.dataUpdatedAt;
-    if (!tick || tick === lastLiveTick.current || !liveAvailable) return;
-    lastLiveTick.current = tick;
-    setLiveHistory((prev) =>
-      [
-        ...prev,
-        {
-          cpu: Math.round((liveMetrics?.cpuPercent ?? 0) * 10) / 10,
-          mem: Math.round((liveMetrics?.memPercent ?? 0) * 10) / 10,
-          ts: Date.now(),
-        },
-      ].slice(-HISTORY_MAX),
-    );
-  }, [quickQuery.dataUpdatedAt, clusterId, liveAvailable, liveMetrics?.cpuPercent, liveMetrics?.memPercent]);
 
   // Capacity trend (whole/domain scopes): stored history is the base for
   // every range, live samples newer than the last stored one are appended.
@@ -343,7 +278,9 @@ export function MonitoringView() {
   const capacityWindowMs = activeCapacityRange.minutes * 60_000;
   const capacityTrend = [
     ...serverCapacity,
-    ...capacityHistory.filter((p) => p.ts > lastCapacityStored && p.ts >= Date.now() - capacityWindowMs),
+    ...capacityHistory.filter(
+      (p) => p.ts > lastCapacityStored && p.ts >= Date.now() - capacityWindowMs,
+    ),
   ];
   const capacityLabels = capacityTrend.map((p) => {
     const d = new Date(p.ts);
@@ -351,7 +288,24 @@ export function MonitoringView() {
       ? `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
       : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   });
-
+  // Live per-cluster metrics (cluster scope).
+  const quickQuery = useQuery<QuickClusterSummary>({
+    queryKey: QUERY_KEYS.monitoringQuick(clusterId),
+    queryFn: () =>
+      api.get<QuickClusterSummary>(`/api/clusters/${encodeURIComponent(clusterId)}/quick`),
+    enabled: scope === "cluster" && !!clusterId,
+    refetchInterval: REFRESH_MS,
+  });
+  const liveMetrics = quickQuery.data?.metrics;
+  const liveAvailable = !!liveMetrics?.source;
+  const [trendRange, setTrendRange] = useState("15m");
+  const liveHistory = useLiveHistory({
+    clusterId,
+    tick: quickQuery.dataUpdatedAt,
+    liveAvailable,
+    cpuPercent: liveMetrics?.cpuPercent,
+    memPercent: liveMetrics?.memPercent,
+  });
   const selectedCluster = allClusters.find((c) => c.id === clusterId);
   // Trend range: short windows read the live buffer, long ones the stored
   // server history (survives page refreshes and is shared by HA replicas).
@@ -713,81 +667,7 @@ export function MonitoringView() {
           )}
 
           <SectionCard title={t("monitoring.clustersTable")} icon={<Server className="size-3.5" />} delay={220}>
-            {scopedClusters.length === 0 ? (
-              <p className="text-sm text-muted-foreground">—</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("monitoring.col.cluster")}</TableHead>
-                    <TableHead>{t("monitoring.col.domain")}</TableHead>
-                    <TableHead>{t("monitoring.col.platform")}</TableHead>
-                    <TableHead>{t("monitoring.col.status")}</TableHead>
-                    <TableHead>{t("monitoring.col.nodes")}</TableHead>
-                    <TableHead>{t("monitoring.col.cpu")}</TableHead>
-                    <TableHead>{t("monitoring.col.memory")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {scopedClusters.map((c) => (
-                    <TableRow key={c.id} className="transition-colors hover:bg-muted/40">
-                      <TableCell>
-                        <ClusterBadge
-                          cluster={c.name}
-                          onClick={() => openCluster(c.id)}
-                          title={c.id}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        {c.domain ? (
-                          <DomainBadge domain={c.domain} onClick={() => openDomain()} />
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {c.platform ? (
-                          <span className="rounded-full border border-border/70 bg-muted/40 px-1.5 py-px text-xs text-muted-foreground">
-                            {c.platform}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={c.status} label={t(statusLabelKey(c.status) ?? c.status)} />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="tabular-nums">{c.nodes}</span>
-                          {nodeBreakdownText(c) ? (
-                            <span className="text-xs text-muted-foreground">
-                              ({nodeBreakdownText(c)})
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {c.liveCpu || c.cpu ? (
-                          <>
-                            {c.liveCpu || c.cpu} <span className="text-xs text-muted-foreground">vCPU</span>
-                          </>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">n/a</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        {c.liveMemoryMB || c.memoryMB ? (
-                          <span className="tabular-nums">{fmtGB(c.liveMemoryMB || c.memoryMB)}</span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">n/a</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+            <ClustersScopeTable clusters={scopedClusters} />
           </SectionCard>
         </div>
       )}

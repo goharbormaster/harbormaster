@@ -162,6 +162,7 @@ func (s *Server) DNSStats() dns.Stats {
 // destination, so both are no-ops there.
 func seedBundledData(cfg config.Config) {
 	seedDirIfMissing(filepath.Join("apps", "builtin"), filepath.Join(cfg.AppsDir, "builtin"))
+	seedDirIfMissing(filepath.Join("bundles", "builtin"), filepath.Join(cfg.DataDir, "bundles", "builtin"))
 	seedDirIfMissing(filepath.Join("plugins", "drydocks"), cfg.DrydocksDir)
 	seedDirIfMissing(filepath.Join("plugins", "barrelmen"), cfg.BarrelmenDir)
 }

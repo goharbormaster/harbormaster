@@ -17,7 +17,8 @@
 - [Quartermaster](quartermaster.md) - the credential vault: entry kinds, `qm:<id>` references, app-values templating, expiry/rotation, the exec helper and HA
 - [Security](security.md) - authentication (password, token, OIDC, LDAP), RBAC groups/permissions, secret handling
 - [Drydocks](drydocks.md) — writing drydock plugins against `plugins.PluginProvider` (incl. plugin settings)
-- [Installing and managing apps](apps-operations.md) - catalog installs, requirements, fields and values, release statuses, editing values, uninstall and app-host DNS sync
+- [Installing and managing apps](apps-operations.md)
+- [App bundles](bundles.md) - curated ordered app sets, `extends` ordering, uploading your own bundle - catalog installs, requirements, fields and values, release statuses, editing values, uninstall and app-host DNS sync
 - [App catalog structure](apps-structure.md) — `apps/builtin` layout and the `app.yaml` manifest
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
 - [Updates](updates.md) — cluster Update tab: app updates (Helm/manifest/Kustomize tagging), in-place kubeadm upgrades, Pluto scans

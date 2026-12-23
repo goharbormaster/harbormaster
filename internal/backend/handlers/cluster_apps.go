@@ -164,6 +164,10 @@ func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Reques
 	if out != "" {
 		job.Log(out)
 	}
+	if err == nil {
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
+	}
 	if err != nil {
 		job.Fail(err.Error())
 		writeJSON(w, http.StatusBadGateway, map[string]string{
@@ -186,6 +190,56 @@ func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Reques
 
 // HandleListClusterAppLinks returns the cluster's URL-exposing
 // installed apps (for the domain modal on the cluster list).
+// HandleInstallClusterBundle serves POST /api/clusters/{id}/bundles/install:
+// installs the collected bundle apps in order as one job (each app waits for
+// its workloads before the next starts).
+func (s *Server) HandleInstallClusterBundle(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		BundleID string                   `json:"bundleId"`
+		Name     string                   `json:"name"`
+		Steps    []apps.BundleInstallStep `json:"steps"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	if len(req.Steps) == 0 {
+		writeError(w, http.StatusBadRequest, "steps are required")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = req.BundleID
+	}
+	timeout := 2 * time.Hour
+	job, ctx, cancel, started := s.jobMgr.TryBeginForCluster(r.Context(), rec.ID, rec.Name,
+		"bundle-install", 0, fmt.Sprintf("Installing bundle %s", name), "", timeout)
+	if !started {
+		writeError(w, http.StatusConflict, "A job is already running for this cluster")
+		return
+	}
+	job.SetAppInfo(req.BundleID, name)
+	go func() {
+		defer cancel()
+		err := s.appsMgr.InstallBundleStream(ctx, rec.Kubeconfig, req.Steps, rec, job.Log,
+			func(done, total int) {
+				if total > 0 {
+					job.SetStage(done*100/total, fmt.Sprintf("Bundle: %d/%d apps installed", done, total))
+				}
+			})
+		if err != nil {
+			job.Fail(err.Error())
+			return
+		}
+		job.Complete(nil, "")
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "installing", "bundle": req.BundleID})
+}
+
 // HandleGetClusterAppValues serves
 // GET /api/clusters/{id}/apps/{namespace}/{release}/values - the release's
 // user-supplied Helm values (YAML) for the values editor.
@@ -348,6 +402,8 @@ func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.Complete(nil, "")
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
 		s.dispatchEvent("app.uninstalled", "info",
 			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
 			"uninstall", &rec,

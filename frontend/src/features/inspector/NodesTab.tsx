@@ -1,26 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { NumberInput } from "@/components/ui/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -30,6 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useT } from "@/i18n";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
+import { AddNodeDialog, type AddNodeDisk, type AddNodeForm } from "./AddNodeDialog";
 import { api } from "@/lib/api";
 import {
   formatK8sMemory,
@@ -42,8 +26,6 @@ import { clusterPool, poolForRole, poolVM } from "@/lib/clusterConfig";
 import { pick } from "@/lib/utils";
 import { Tile } from "@/components/Tile";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
-import { NetworkInterfacesField } from "@/features/clusters/NetworkInterfacesField";
-import { SchemaField } from "@/components/SchemaField";
 import type {
   DrydockInfo,
   NetworkSpec,
@@ -57,26 +39,6 @@ import {
 } from "@/features/inspector/BareMetalHostsPanel";
 import { cn } from "@/lib/utils";
 import { errText } from "@/lib/errors";
-
-interface AddNodeDisk {
-  sizeGB: number;
-  params: Record<string, string>;
-}
-
-interface AddNodeForm {
-  role: string;
-  cpu: number;
-  ram: number;
-  template: string;
-  disks: AddNodeDisk[];
-  networks: NetworkSpec[];
-}
-
-const ADD_NODE_ROLES = [
-  { value: "worker", labelKey: "nodes.worker" },
-  { value: "control-plane", labelKey: "nodes.control.plane" },
-  { value: "lb", labelKey: "nodes.load.balancer" },
-] as const;
 
 function poolVmDefaults(cluster: ClusterRecord | undefined, role: string) {
   const pool = clusterPool(cluster?.config, poolForRole(role));
@@ -168,6 +130,23 @@ export function NodesTab({
     });
   }, [nodes]);
 
+  const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "kubelet">("name");
+  const sortedNodes = sortRows(nodes, nodeSort.sortDir, (n) => {
+    switch (nodeSort.sortKey) {
+      case "status":
+        return n.status ?? "";
+      case "roles":
+        return n.roles ?? "";
+      case "ip":
+        return n.internalIP ?? "";
+      case "capacity":
+        return parseInt(n.cpuCapacity || "", 10) || 0;
+      case "kubelet":
+        return n.kubeletVersion ?? "";
+      default:
+        return n.name ?? "";
+    }
+  });
   const readyCount = nodes.filter((n) => String(n.status || "").startsWith("Ready")).length;
   let totalCores = 0;
   let totalMemBytes = 0;
@@ -489,9 +468,9 @@ export function NodesTab({
         </div>
       ) : null}
 
-      <div className="rounded-lg border">
+      <div className="overflow-hidden rounded-lg border">
         <Table>
-          <TableHeader>
+          <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
             <TableRow>
               <TableHead className="w-9 text-center">
                 <SelectAllCheckbox
@@ -501,12 +480,24 @@ export function NodesTab({
                   label={t("common.select.all.nodes")}
                 />
               </TableHead>
-              <TableHead>{t("common.node.name")}</TableHead>
-              <TableHead>{t("update.status")}</TableHead>
-              <TableHead>{t("ui.roles")}</TableHead>
-              <TableHead>{t("nodes.internal.ip")}</TableHead>
-              <TableHead>{t("nodes.cpu.ram")}</TableHead>
-              <TableHead>{t("nodes.kubelet")}</TableHead>
+              <TableHead>
+                <SortHeader label={t("common.node.name")} sortKey="name" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
+                <SortHeader label={t("update.status")} sortKey="status" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
+                <SortHeader label={t("ui.roles")} sortKey="roles" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
+                <SortHeader label={t("nodes.internal.ip")} sortKey="ip" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
+                <SortHeader label={t("nodes.cpu.ram")} sortKey="capacity" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
+                <SortHeader label={t("nodes.kubelet")} sortKey="kubelet" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
               <TableHead className="text-right">{t("update.actions")}</TableHead>
             </TableRow>
           </TableHeader>
@@ -518,7 +509,7 @@ export function NodesTab({
                 </TableCell>
               </TableRow>
             ) : (
-              nodes.map((n) => {
+              sortedNodes.map((n) => {
                 const action = n.unschedulable ? "uncordon" : "cordon";
                 const label = n.unschedulable ? "Uncordon" : "Cordon";
                 const checked = selected.has(n.name);
@@ -604,219 +595,26 @@ export function NodesTab({
         </div>
       ) : null}
 
-      <Dialog open={addOpen} onOpenChange={(next) => !next && setAddOpen(false)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("nodes.add.node")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <div className="grid gap-1.5">
-              <Label>{t("nodes.node.role")}</Label>
-              <Select
-                value={addForm.role}
-                items={ADD_NODE_ROLES.map((r) => ({ value: r.value, label: t(r.labelKey) }))}
-                onValueChange={(v) => v && applyRoleDefaults(v)}
-              >
-                <SelectTrigger className="w-full" aria-label={t("nodes.node.role")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ADD_NODE_ROLES.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {t(r.labelKey)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5">
-                <Label>{t("nodes.cpu.vcpus")}</Label>
-                <NumberInput
-                  min={1}
-                  step={1}
-                  value={addForm.cpu}
-                  aria-label={t("nodes.cpu.vcpus")}
-                  onChange={(v) => setAddForm((f) => ({ ...f, cpu: v }))}
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>{t("nodes.ram.mb")}</Label>
-                <NumberInput
-                  min={256}
-                  step={512}
-                  value={addForm.ram}
-                  aria-label={t("nodes.ram.mb")}
-                  onChange={(v) => setAddForm((f) => ({ ...f, ram: v }))}
-                />
-              </div>
-            </div>
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <Label>{t("nodes.disks")}</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    setAddForm((f) => ({
-                      ...f,
-                      disks: [...f.disks, { sizeGB: 0, params: {} }],
-                    }))
-                  }
-                >
-                  <Plus className="mr-1 h-4 w-4" />
-                  {t("common.add.disk")}
-                </Button>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {addForm.disks.map((disk, i) => (
-                  <div key={i} className="grid gap-1.5 rounded-md border p-2">
-                    <div className="flex items-center justify-between">
-                      <Label>{i === 0 ? "Disk (GB)" : `Disk ${i + 1} (GB)`}</Label>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6"
-                        title="Remove disk"
-                        aria-label="Remove disk"
-                        onClick={() =>
-                          setAddForm((f) => ({
-                            ...f,
-                            disks: f.disks.filter((_, idx) => idx !== i),
-                          }))
-                        }
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    <NumberInput
-                      min={1}
-                      step={1}
-                      value={disk.sizeGB === 0 ? "" : disk.sizeGB}
-                      placeholder="Disk size, GB (e.g. 20)"
-                      aria-label={i === 0 ? "Disk (GB)" : `Disk ${i + 1} (GB)`}
-                      onChange={(v) =>
-                        setAddForm((f) => ({
-                          ...f,
-                          disks: f.disks.map((d, idx) =>
-                            idx === i ? { ...d, sizeGB: v } : d,
-                          ),
-                        }))
-                      }
-                    />
-                    {diskSchema.map((field) => (
-                      <SchemaField
-                        key={field.key}
-                        field={field}
-                        kind="pernode"
-                        value={disk.params?.[field.key] ?? String(field.default ?? "")}
-                        onChange={(v) =>
-                          setAddForm((prev) => ({
-                            ...prev,
-                            disks: prev.disks.map((d, idx) =>
-                              idx === i
-                                ? {
-                                    ...d,
-                                    params: { ...(d.params ?? {}), [field.key]: v },
-                                  }
-                                : d,
-                            ),
-                          }))
-                        }
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </div>
-            <NetworkInterfacesField
-              value={addForm.networks}
-              onChange={(networks) => setAddForm((f) => ({ ...f, networks }))}
-              schema={networkSchema}
-            />
-            <div className="grid gap-1.5">
-              <Label>{t("nodes.template.optional")}</Label>
-              <Input
-                value={addForm.template}
-                placeholder={t("common.leave.empty.for.the.pool.default")}
-                aria-label={t("nodes.template.optional")}
-                onChange={(e) => setAddForm((f) => ({ ...f, template: e.target.value }))}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)}>
-              {t("settings.cancel")}
-            </Button>
-            <Button onClick={submitAddNode} disabled={addNode.isPending}>
-              {t("nodes.add.node.2")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
-      <Dialog
-        open={bmOpen}
-        onOpenChange={(next) => {
-          if (!next) setBmOpen(false);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t("nodes.add.baremetal")}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3">
-            <p className="text-sm text-muted-foreground">
-              {t("nodes.baremetal.description")}
-            </p>
-            {freeBmHosts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t("nodes.baremetal.none.free")}
-              </p>
-            ) : (
-              <div className="grid gap-1.5">
-                <Label>{t("nodes.baremetal.select")}</Label>
-                <Select
-                  value={bmHostId}
-                  items={freeBmHosts.map((h) => ({
-                    value: h.id,
-                    label: `${h.hostname} (${h.address})`,
-                  }))}
-                  onValueChange={(v) => v && setBmHostId(v)}
-                >
-                  <SelectTrigger
-                    className="w-full"
-                    aria-label={t("nodes.baremetal.select")}
-                  >
-                    <SelectValue placeholder={t("nodes.baremetal.select")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {freeBmHosts.map((h) => (
-                      <SelectItem key={h.id} value={h.id}>
-                        {h.hostname} ({h.address})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBmOpen(false)}>
-              {t("settings.cancel")}
-            </Button>
-            <Button
-              disabled={!bmHostId || addBaremetalNode.isPending}
-              onClick={() => addBaremetalNode.mutate()}
-            >
-              {t("nodes.add.baremetal")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
+      <AddNodeDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        form={addForm}
+        onFormChange={setAddForm}
+        onRoleChange={applyRoleDefaults}
+        diskSchema={diskSchema}
+        networkSchema={networkSchema}
+        bmOpen={bmOpen}
+        onBmOpenChange={setBmOpen}
+        bmHostId={bmHostId}
+        onBmHostIdChange={setBmHostId}
+        freeBmHosts={freeBmHosts}
+        onSubmitVm={submitAddNode}
+        submittingVm={addNode.isPending}
+        onSubmitBaremetal={() => addBaremetalNode.mutate()}
+        submittingBm={addBaremetalNode.isPending}
+      />
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
     </div>
   );

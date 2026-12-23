@@ -12,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -49,10 +48,6 @@ import { QuickInspectModal } from "./QuickInspectModal";
 import { ClusterDNSSettingsDialog } from "./ClusterDNSSettingsDialog";
 import { StatusBadge } from "@/components/StatusBadge";
 
-interface ServerStatus {
-  state?: string;
-  progress?: number;
-}
 
 /**
  * Cluster list view (legacy frontend/js/cluster/list.js parity):
@@ -105,12 +100,6 @@ export function ClusterList({
     queryFn: () => api.get<ClusterRecord[]>("/api/clusters"),
     refetchInterval: 2000,
   });
-  const statusQuery = useQuery<ServerStatus>({
-    queryKey: ["server-status"],
-    queryFn: () => api.get<ServerStatus>("/api/status"),
-    refetchInterval: 2000,
-  });
-
   const clusters = clustersQuery.data ?? [];
 
   // Search + status/domain filtering over the polled list. Status
@@ -167,16 +156,6 @@ export function ClusterList({
     setStatusFilter("all");
     setDomainFilter("all");
   };
-  const jobStatus = statusQuery.data;
-  const stateLabel = (() => {
-    const state = (jobStatus?.state || "idle").toLowerCase();
-    if (state === "running")
-      return t("cluster.running.percent", { percent: jobStatus?.progress ?? 0 });
-    if (state === "completed") return t("cluster.completed");
-    if (state === "failed") return t("cluster.failed");
-    return t("cluster.idle");
-  })();
-
   const canCreate = usePermission(PERMS.clustersCreate);
   const canDeleteCluster = usePermission(PERMS.clustersDelete);
   const canClusterSettings = usePermission(PERMS.clustersSettings);
@@ -218,7 +197,6 @@ export function ClusterList({
     <main className="mx-auto w-full max-w-[1600px] px-4 py-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-lg font-semibold">{t("ui.cluster.list")}</h1>
-        <StatusBadge status={jobStatus?.state} label={stateLabel} />
         {canCreate ? (
           <div className="ml-auto flex gap-2">
             <Button variant="outline" onClick={() => setOidcOpen(true)}>
@@ -293,42 +271,24 @@ export function ClusterList({
             </div>
           </div>
           {statusOptions.length > 1 ? (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("cluster.filter.all.statuses")}>
+              <Button
+                size="sm"
+                variant={activeStatus === "all" ? "default" : "outline"}
                 onClick={() => setStatusFilter("all")}
-                className={cn(
-                  "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                  activeStatus === "all"
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "bg-card hover:border-primary/50 hover:bg-accent",
-                )}
               >
-                {t("cluster.filter.all.statuses")}{" "}
-                <span className="opacity-70">({clusters.length})</span>
-              </button>
+                {t("cluster.filter.all.statuses")} ({clusters.length})
+              </Button>
               {statusOptions.map(([s, count]) => (
-                <button
+                <Button
                   key={s}
-                  type="button"
+                  size="sm"
+                  variant={activeStatus === s ? "default" : "outline"}
                   onClick={() => setStatusFilter(activeStatus === s ? "all" : s)}
-                  className={cn(
-                    "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                    activeStatus === s
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "bg-card hover:border-primary/50 hover:bg-accent",
-                  )}
                 >
-                  {t(statusLabelKey(s) || s)}{" "}
-                  <span className="opacity-70">({count})</span>
-                </button>
-              ))}
-              {filtersActive ? (
-                <Button variant="ghost" size="sm" className="h-7 gap-1" onClick={clearFilters}>
-                  <X className="h-3.5 w-3.5" />
-                  {t("cluster.search.clear.filters")}
+                  {t(statusLabelKey(s) || s)} ({count})
                 </Button>
-              ) : null}
+              ))}
             </div>
           ) : null}
         </CardHeader>
@@ -437,7 +397,14 @@ export function ClusterList({
                         </span>
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={displayStatus} />
+                        <StatusBadge
+                          status={displayStatus}
+                          label={
+                            typeof c.jobProgress === "number"
+                              ? `${t(statusLabelKey(displayStatus || "") || displayStatus || "")} · ${c.jobProgress}%`
+                              : undefined
+                          }
+                        />
                       </TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-2">

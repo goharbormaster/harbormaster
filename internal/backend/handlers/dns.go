@@ -200,9 +200,17 @@ func dnsSelfAddress(addr string) string {
 // zone's clusters and points them at each cluster's VIP. Best effort:
 // a cluster that cannot be inspected simply contributes nothing.
 func (s *Server) appHostsForZone(ctx context.Context, domain string, clusters []model.ClusterRecord) []dns.AppHost {
+	hosts, _ := s.appHostsForZoneResult(ctx, domain, clusters)
+	return hosts
+}
+
+// appHostsForZoneResult is appHostsForZone plus whether every cluster was
+// inspected successfully (callers that prune must not act on a partial set).
+func (s *Server) appHostsForZoneResult(ctx context.Context, domain string, clusters []model.ClusterRecord) ([]dns.AppHost, bool) {
 	if s.appsMgr == nil {
-		return nil
+		return nil, true
 	}
+	complete := true
 	var hosts []dns.AppHost
 	for _, rec := range clusters {
 		// Zone-first mapping: a cluster's own domain decides, but
@@ -249,6 +257,7 @@ func (s *Server) appHostsForZone(ctx context.Context, domain string, clusters []
 		cancel()
 		if err != nil {
 			slog.Warn("dns: list app links failed", "cluster", rec.Name, "error", err)
+			complete = false
 			continue
 		}
 		for _, link := range links {
@@ -263,7 +272,7 @@ func (s *Server) appHostsForZone(ctx context.Context, domain string, clusters []
 			hosts = append(hosts, dns.AppHost{Host: host, Address: address, Cluster: rec.Name})
 		}
 	}
-	return hosts
+	return hosts, complete
 }
 
 // zoneEntries assembles a zone's full record set (SOA/NS, fleet-derived,
@@ -680,30 +689,30 @@ func (s *Server) HandleSyncDNSAppHosts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "domain is required")
 		return
 	}
-	hosts, created, err := s.syncDNSAppHosts(r.Context(), domain)
+	hosts, created, removed, err := s.syncDNSAppHosts(r.Context(), domain)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"hosts": hosts, "created": created})
+	writeJSON(w, http.StatusOK, map[string]int{"hosts": hosts, "created": created, "removed": removed})
 }
 
 // syncDNSAppHosts materializes the inspected ingress hosts of a zone's
 // clusters as stored A records (attributed app:<cluster>), skipping names
 // other records already claim. Returns the inspected host count and how
 // many records were created.
-func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, error) {
+func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, int, error) {
 	zone, err := s.ensureDNSZone(ctx, domain)
 	if err != nil {
-		return 0, 0, fmt.Errorf("ensure DNS zone: %w", err)
+		return 0, 0, 0, fmt.Errorf("ensure DNS zone: %w", err)
 	}
 	clusters, err := s.store.List(ctx)
 	if err != nil {
-		return 0, 0, fmt.Errorf("list clusters: %w", err)
+		return 0, 0, 0, fmt.Errorf("list clusters: %w", err)
 	}
 	records, err := s.manualRecordsFor(ctx, domain)
 	if err != nil {
-		return 0, 0, fmt.Errorf("list DNS records: %w", err)
+		return 0, 0, 0, fmt.Errorf("list DNS records: %w", err)
 	}
 	existing := map[string]bool{}
 	names := map[string]string{} // owner name -> type of an existing A/AAAA/CNAME
@@ -713,7 +722,7 @@ func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, 
 			names[strings.ToLower(rec.Name)] = rec.Type
 		}
 	}
-	hosts := s.appHostsForZone(ctx, domain, clusters)
+	hosts, complete := s.appHostsForZoneResult(ctx, domain, clusters)
 	created := 0
 	now := time.Now().UTC()
 	for _, h := range hosts {
@@ -741,7 +750,7 @@ func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, 
 		}
 		id, err := model.GenerateClusterID()
 		if err != nil {
-			return len(hosts), created, fmt.Errorf("create DNS record: %w", err)
+			return len(hosts), created, 0, fmt.Errorf("create DNS record: %w", err)
 		}
 		rec := model.DNSRecord{
 			ID: id, Domain: zone.Domain, Name: name, Type: "A", Value: h.Address,
@@ -752,18 +761,46 @@ func (s *Server) syncDNSAppHosts(ctx context.Context, domain string) (int, int, 
 			continue
 		}
 		if err := s.dnsRecords.Upsert(ctx, rec); err != nil {
-			return len(hosts), created, fmt.Errorf("save DNS record: %w", err)
+			return len(hosts), created, 0, fmt.Errorf("save DNS record: %w", err)
 		}
 		existing[key] = true
 		names[strings.ToLower(name)] = "A"
 		created++
 	}
-	if created > 0 {
+	// Prune app-owned records whose host no longer exists (app uninstalled
+	// or its ingress removed). Only when every cluster was inspected - a
+	// down cluster must never wipe its records.
+	removed := 0
+	if complete {
+		wanted := make(map[string]bool, len(hosts))
+		for _, h := range hosts {
+			host := model.NormalizeDNSDomain(h.Host)
+			name := "@"
+			if host != zone.Domain && strings.HasSuffix(host, "."+zone.Domain) {
+				name = strings.TrimSuffix(host, "."+zone.Domain)
+			}
+			wanted[name+"|A|"+h.Address] = true
+		}
+		for _, rec := range records {
+			if !strings.HasPrefix(rec.ClusterID, "app:") {
+				continue
+			}
+			if wanted[rec.Name+"|"+rec.Type+"|"+rec.Value] {
+				continue
+			}
+			if err := s.dnsRecords.Delete(ctx, rec.ID); err != nil {
+				slog.Warn("dns: prune app record failed", "record", rec.ID, "error", err)
+				continue
+			}
+			removed++
+		}
+	}
+	if created > 0 || removed > 0 {
 		if err := s.bumpDNSZoneSerial(ctx, zone.Domain); err != nil {
 			slog.Warn("dns: bump zone serial failed", "domain", zone.Domain, "error", err)
 		}
 	}
-	return len(hosts), created, nil
+	return len(hosts), created, removed, nil
 }
 
 // onAppChanged re-syncs a cluster's app ingress hosts into its DNS zone
@@ -780,7 +817,7 @@ func (s *Server) onAppChanged(rec model.ClusterRecord) {
 		if _, err := s.dnsZones.Get(ctx, domain); err != nil {
 			return // no zone for this cluster domain
 		}
-		if _, _, err := s.syncDNSAppHosts(ctx, domain); err != nil {
+		if _, _, _, err := s.syncDNSAppHosts(ctx, domain); err != nil {
 			slog.Warn("dns: app host sync failed", "domain", domain, "error", err)
 		}
 	}()

@@ -3,11 +3,15 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/goharbormaster/harbormaster/internal/apps"
+	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 )
 
@@ -120,6 +124,91 @@ func (s *Server) HandlePreviewApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"objects": objects})
+}
+
+// HandleListAppBundles serves GET /api/bundles: the catalog app bundles
+// (scripts/bundles.yaml, generated next to the catalog) with every extends
+// chain resolved into one ordered app list.
+func (s *Server) HandleListAppBundles(w http.ResponseWriter, r *http.Request) {
+	bundles, err := apps.LoadBundles(filepath.Join(s.cfg.DataDir, apps.BundlesDirName))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load app bundles: "+err.Error())
+		return
+	}
+	resolved, err := apps.ResolveBundles(bundles)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid app bundles: "+err.Error())
+		return
+	}
+	if resolved == nil {
+		resolved = []model.AppBundle{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"bundles": resolved})
+}
+
+// HandleUploadBundle serves POST /api/bundles (multipart file field
+// "file"): validates the bundle definition and stores it as an operator
+// bundle under <data-dir>/bundles/<file>.yaml.
+func (s *Server) HandleUploadBundle(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(maxDrydockUploadSize); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid multipart payload: "+err.Error())
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Bundle file is required (multipart field \"file\")")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 1<<20))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Failed to read bundle file: "+err.Error())
+		return
+	}
+	uploaded, err := apps.ParseBundles(data)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	// The upload must resolve together with the existing bundles
+	// (unknown extends target, cycles, duplicate ids are caught here).
+	dir := filepath.Join(s.cfg.DataDir, apps.BundlesDirName)
+	existing, err := apps.LoadBundles(dir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load bundles: "+err.Error())
+		return
+	}
+	ids := map[string]bool{}
+	for _, b := range existing {
+		ids[b.ID] = true
+	}
+	for _, b := range uploaded {
+		if ids[b.ID] {
+			writeError(w, http.StatusConflict, fmt.Sprintf("bundle %q already exists", b.ID))
+			return
+		}
+		ids[b.ID] = true
+	}
+	if _, err := apps.ResolveBundles(append(existing, uploaded...)); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid bundle: "+err.Error())
+		return
+	}
+	name := filepath.Base(strings.TrimSpace(header.Filename))
+	if name == "" || name == "." {
+		name = uploaded[0].ID + ".yaml"
+	}
+	if ext := strings.ToLower(filepath.Ext(name)); ext != ".yaml" && ext != ".yml" {
+		name += ".yaml"
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to create bundles dir: "+err.Error())
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save bundle: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"status": "uploaded", "file": name, "bundles": len(uploaded)})
 }
 
 func (s *Server) processAppUpload(r *http.Request, appName, filename string, data []byte) (apps.AppPackage, error) {

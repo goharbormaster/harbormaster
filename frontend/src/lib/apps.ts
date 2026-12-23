@@ -55,6 +55,8 @@ export interface InstalledRelease {
   appVersion?: string;
   status?: string;
   url?: string;
+  /** Every access URL of the release (all ingress hosts, root path only). */
+  urls?: string[];
 }
 
 export interface ManifestObject {
@@ -135,4 +137,22 @@ export function appMatchesSearch(app: CatalogApp, query: string): boolean {
     (v) => String(v || "").toLowerCase(),
   );
   return terms.every((term) => haystacks.some((h) => h.includes(term)));
+}
+
+/** One manifest/kustomize app instance (grouped labeled objects). */
+export interface ManifestGroup {
+  appId: string;
+  release: string;
+  namespace: string;
+  objects: ManifestObject[];
+}
+
+/** App install payload shared by the install dialog and the bundle wizard. */
+export interface InstallForm {
+  namespace: string;
+  release: string;
+  valuesYaml: string;
+  force: boolean;
+  /** Values for the app's declared schema fields (.Fields.*). */
+  fields: Record<string, string>;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
-import { ExternalLink, Package, RefreshCw } from "lucide-react";
+import { Package, Layers } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -9,18 +9,11 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import {
@@ -31,15 +24,18 @@ import {
   type CatalogApp,
   type InstalledRelease,
   type ManifestObject,
+  type ManifestGroup,
 } from "@/lib/apps";
-import { appReleaseBadgeStatus, statusLabelKey } from "@/lib/cluster";
+import { statusLabelKey } from "@/lib/cluster";
 import { AppValuesDialog, type AppValuesTarget } from "@/features/inspector/AppValuesDialog";
+import { InstalledAppsTables } from "@/features/inspector/InstalledAppsTables";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { usePermission, PERMS } from "@/lib/perms";
-import { StatusBadge } from "@/components/StatusBadge";
 import { InstallAppModal, RequirementsList, type InstallForm } from "@/features/apps/InstallAppModal";
+import type { AppBundle } from "@/lib/bundles";
+import { BundleCard } from "@/features/bundles/BundleCard";
 import { errText } from "@/lib/errors";
-import { MUTED_BADGE } from "@/lib/styles";
+import { ACCENT_BADGE, MUTED_BADGE } from "@/lib/styles";
 
 export interface LogSink {
   set: (text: string) => void;
@@ -62,31 +58,6 @@ export function isAppJobStatus(job: AppJobStatus | undefined | null): boolean {
   );
 }
 
-function AccessLink({ url }: { url?: string }) {
-  const { t } = useT();
-  if (!url) return null;
-  let label = url;
-  try {
-    label = new URL(url).host || url;
-  } catch {
-    /* keep raw */
-  }
-  return (
-    <>
-      <br />
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={t("apps.open.web.ui")}
-        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-      >
-        <ExternalLink className="h-3.5 w-3.5" />
-        {label}
-      </a>
-    </>
-  );
-}
 
 
 export function AppDetailModal({
@@ -146,12 +117,6 @@ export function AppDetailModal({
 }
 
 
-interface ManifestGroup {
-  appId: string;
-  release: string;
-  namespace: string;
-  objects: ManifestObject[];
-}
 
 /**
  * Cluster Apps inspector tab (legacy inspector/apps.js +
@@ -200,12 +165,17 @@ function AppsTabInner({
     queryFn: () =>
       api.get<InstalledRelease[]>(`/api/clusters/${encodeURIComponent(refLabel)}/apps`),
     enabled: inspectable,
+    // Status changes (pending -> deployed, failed) show up without a manual
+    // refresh; job events additionally invalidate immediately.
+    refetchInterval: 5000,
   });
   const manifestsQuery = useQuery<ManifestObject[]>({
     queryKey: ["cluster-manifest-apps", refLabel],
     queryFn: () =>
       api.get<ManifestObject[]>(`/api/clusters/${encodeURIComponent(refLabel)}/apps/manifests`),
     enabled: inspectable,
+    // Same 5s freshness as the releases table (manifest groups change too).
+    refetchInterval: 5000,
   });
 
   const releases = releasesQuery.data ?? [];
@@ -379,16 +349,83 @@ function AppsTabInner({
     },
   });
 
-  const submitInstall = (form: InstallForm) => {
-    if (!installApp || installingIds.has(installApp.id)) return;
-    const app = installApp;
+  /** Starts the install job for one catalog app (shared by the modal and the bundle wizard). */
+  const installCatalogApp = (app: CatalogApp, form: InstallForm) => {
+    if (installingIds.has(app.id)) return;
     setInstallingIds((prev) => new Set(prev).add(app.id));
-    setInstallApp(null);
     logSink.reset();
     lastLogTextRef.current = "";
     installMutation.mutate({ app, form });
   };
 
+  const submitInstall = (form: InstallForm) => {
+    if (!installApp) return;
+    const app = installApp;
+    setInstallApp(null);
+    installCatalogApp(app, form);
+  };
+
+  // --- bundle install wizard (apps in the bundle's resolved order) ---
+  const bundlesQuery = useQuery<{ bundles?: AppBundle[] }>({
+    queryKey: ["bundles"],
+    queryFn: () => api.get<{ bundles?: AppBundle[] }>("/api/bundles"),
+  });
+  const bundles = bundlesQuery.data?.bundles ?? [];
+  const [wizard, setWizard] = useState<{
+    bundle: AppBundle;
+    steps: { appId: string; alternatives: string[]; chosen?: string; form?: InstallForm }[];
+    index: number;
+  } | null>(null);
+  const wizardStep = wizard ? wizard.steps[wizard.index] : undefined;
+  const wizardApp = wizardStep?.chosen ? (byId.get(wizardStep.chosen) ?? null) : null;
+
+  const startBundle = (bundle: AppBundle) => {
+    const installed = new Set(
+      releases.flatMap((r) => [String(r.name).toLowerCase(), String(r.chart).toLowerCase()]),
+    );
+    const steps = bundle.apps
+      .map((a) => {
+        const alternatives = a.id
+          .split("|")
+          .map((id) => id.trim())
+          .filter((id) => byId.has(id));
+        return { appId: alternatives[0] ?? a.id, alternatives };
+      })
+      .filter((step) => byId.has(step.appId))
+      // One installed alternative satisfies a single-app entry; alternative
+      // groups still ask (installed candidates are marked in the chooser).
+      .filter(
+        (step) =>
+          step.alternatives.length > 1 ||
+          !step.alternatives.some(
+            (id) =>
+              installed.has(id.toLowerCase()) ||
+              installed.has(String(byId.get(id)?.name ?? "").toLowerCase()),
+          ),
+      )
+      .map((step) => ({
+        ...step,
+        chosen: step.alternatives.length === 1 ? step.alternatives[0] : undefined,
+      }));
+    if (steps.length === 0) {
+      toast.info(t("bundles.install.nothing"));
+      return;
+    }
+    setWizard({ bundle, steps, index: 0 });
+  };
+
+  /** Pick one app of an alternative group for the current step. */
+  const chooseAlternative = (id: string) => {
+    if (!wizard) return;
+    const steps = wizard.steps.map((step, i) =>
+      i === wizard.index ? { ...step, chosen: id } : step,
+    );
+    setWizard({ ...wizard, steps });
+  };
+  const choosing = !!wizardStep && wizardStep.alternatives.length > 1 && !wizardStep.chosen;
+
+  /** Close the wizard (a running bundle install keeps going in the background). */
+  const closeWizard = () => setWizard(null);
   const cancelMutation = useMutation({
     mutationFn: async () => api.post(`/api/clusters/${encodeURIComponent(refLabel)}/apps/cancel`),
     onSuccess: (_data, _vars, ctx) => {
@@ -412,6 +449,7 @@ function AppsTabInner({
       },
     });
   };
+
 
   const uninstallMutation = useMutation({
     mutationFn: async (r: InstalledRelease) =>
@@ -470,6 +508,61 @@ function AppsTabInner({
     onError: (err) => toast.error(errText(err, "Failed to delete manifest app")),
   });
 
+  // Bulk actions run sequentially: one app job per cluster at a time, and
+  // each uninstall finishes before the next starts.
+  const bulkUninstallMutation = useMutation({
+    mutationFn: async (list: InstalledRelease[]) => {
+      for (const r of list) {
+        await api.del(
+          `/api/clusters/${encodeURIComponent(refLabel)}/apps/${encodeURIComponent(r.namespace)}/${encodeURIComponent(r.name)}`,
+        );
+      }
+    },
+    onSuccess: (_data, list) => {
+      toast.warning(t("apps.uninstalled.count", { count: list.length }));
+      refreshLists();
+    },
+    onError: (err) => toast.error(errText(err)),
+  });
+  const askBulkUninstall = (list: InstalledRelease[]) =>
+    setConfirm({
+      title: t("apps.uninstall.selected.action", { count: list.length }),
+      message: t("apps.uninstall.selected.confirm", { count: list.length }),
+      confirmText: t("apps.uninstall.application"),
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirm(null);
+        await bulkUninstallMutation.mutateAsync(list);
+      },
+    });
+  const bulkDeleteGroupsMutation = useMutation({
+    mutationFn: async (list: ManifestGroup[]) => {
+      for (const g of list) {
+        await api.post(`/api/clusters/${encodeURIComponent(refLabel)}/apps/uninstall`, {
+          appId: g.appId,
+          release: g.release,
+          namespace: g.namespace,
+        });
+      }
+    },
+    onSuccess: (_data, list) => {
+      toast.success(t("apps.manifest.groups.deleted", { count: list.length }));
+      refreshLists();
+    },
+    onError: (err) => toast.error(errText(err)),
+  });
+  const askBulkDeleteGroups = (list: ManifestGroup[]) =>
+    setConfirm({
+      title: t("inspector.delete.selected.action", { count: list.length }),
+      message: t("apps.bulk.delete.confirm", { count: list.length }),
+      confirmText: t("apps.delete"),
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirm(null);
+        await bulkDeleteGroupsMutation.mutateAsync(list);
+      },
+    });
+
   const askDeleteManifest = (g: ManifestGroup) => {
     setConfirm({
       title: "Delete Manifest App",
@@ -487,229 +580,76 @@ function AppsTabInner({
 
   return (
     <div>
-      {/* Installed Helm releases */}
-      <section className="mb-6">
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-base font-semibold">{t("apps.installed.applications")}</h3>
-          <Button variant="outline" size="sm" className="gap-1" onClick={refreshLists}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Refresh
-          </Button>
-        </div>
-        <div className="rounded-lg border">
-          <Table>
-            <colgroup>
-              <col style={{ width: "20%" }} />
-              <col style={{ width: "16%" }} />
-              <col style={{ width: "24%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "14%" }} />
-              <col style={{ width: "12%" }} />
-            </colgroup>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("apps.release")}</TableHead>
-                <TableHead>{t("apps.namespace")}</TableHead>
-                <TableHead>{t("apps.chart")}</TableHead>
-                <TableHead>{t("apps.app.version")}</TableHead>
-                <TableHead>{t("update.status")}</TableHead>
-                <TableHead className="text-right">{t("update.actions")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!inspectable ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
-                    {t("apps.cluster.is.installed.helm.releases.unavailable.status", {
-                      status: statusText,
-                    })}
-                  </TableCell>
-                </TableRow>
-              ) : releasesQuery.isPending ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
-                    {t("apps.loading.installed.releases")}
-                  </TableCell>
-                </TableRow>
-              ) : releasesQuery.isError ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
-                    {errText(releasesQuery.error, "Unable to fetch installed apps")}
-                  </TableCell>
-                </TableRow>
-              ) : releases.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
-                    No applications installed in this cluster yet.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                releases.map((r) => (
-                  <TableRow key={`${r.namespace}/${r.name}`}>
-                    <TableCell>
-                      <strong>{r.name}</strong>
-                      <AccessLink url={r.url} />
-                    </TableCell>
-                    <TableCell>
-                      <button
-                        type="button"
-                        className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
-                        title={r.namespace}
-                        onClick={() => onOpenNamespace?.(r.namespace)}
-                      >
-                        {r.namespace}
-                      </button>
-                    </TableCell>
-                    <TableCell>{r.chart}</TableCell>
-                    <TableCell className="text-muted-foreground">{r.appVersion || "—"}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={appReleaseBadgeStatus(r.status)} label={r.status} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex justify-end gap-3">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            setValuesTarget({
-                              namespace: r.namespace,
-                              release: r.name,
-                              appId: catalogFor(r.name, r.chart)?.id,
-                            })
-                          }
-                        >
-                          {t("apps.values.edit")}
-                        </Button>
-                        {canUninstall ? (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => askUninstall(r)}
-                          >
-                            Uninstall
-                          </Button>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </section>
-
-      {/* Installed manifest/kustomize apps */}
-      <section className="mb-6">
-        <div className="mb-2">
-          <h3 className="text-base font-semibold">{t("common.manifest.kustomize.apps")}</h3>
-          <span className="text-sm text-muted-foreground">
-            Objects installed from labeled manifests (<code>{t("apps.harbormaster.io.app")}</code>) —
-            deletable by label.
+      {wizard ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-[color-mix(in_oklch,var(--accent-blue)_40%,transparent)] bg-[color-mix(in_oklch,var(--accent-blue)_8%,transparent)] px-3 py-2 text-sm">
+          <Layers className="h-4 w-4 text-[var(--accent-blue)]" />
+          <span className="font-semibold">{wizard.bundle.name}</span>
+          <span className="text-xs text-muted-foreground">
+            {t("bundles.install.step", { index: wizard.index + 1, count: wizard.steps.length })}
           </span>
+          <span className="text-xs">{wizardApp?.name ?? wizardStep?.appId}</span>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="ghost" onClick={closeWizard}>
+              {t("settings.cancel")}
+            </Button>
+          </div>
         </div>
-        <div className="rounded-lg border">
-          <Table>
-            <colgroup>
-              <col style={{ width: "26%" }} />
-              <col style={{ width: "18%" }} />
-              <col style={{ width: "22%" }} />
-              <col style={{ width: "20%" }} />
-              <col style={{ width: "14%" }} />
-            </colgroup>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("apps.app")}</TableHead>
-                <TableHead>{t("apps.release")}</TableHead>
-                <TableHead>{t("apps.namespace")}</TableHead>
-                <TableHead>{t("apps.objects")}</TableHead>
-                <TableHead className="text-right">{t("update.actions")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {!inspectable ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    {t("apps.cluster.is.manifest.apps.unavailable.status", { status: statusText })}
-                  </TableCell>
-                </TableRow>
-              ) : manifestsQuery.isPending ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    {t("apps.loading.manifest.apps")}
-                  </TableCell>
-                </TableRow>
-              ) : manifestsQuery.isError ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    {errText(manifestsQuery.error, "Unable to fetch manifest apps")}
-                  </TableCell>
-                </TableRow>
-              ) : manifestGroups.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
-                    No manifest or kustomize apps installed (no labeled objects found).
-                  </TableCell>
-                </TableRow>
-              ) : (
-                manifestGroups.map((g) => {
-                  const dep = byId.get(g.appId);
-                  const kinds = [...new Set(g.objects.map((o) => o.kind))].join(", ");
-                  const gurl = (g.objects.find((o) => o.url) || {}).url || "";
-                  return (
-                    <TableRow key={`${g.appId}|${g.release}|${g.namespace}`}>
-                      <TableCell>
-                        {dep?.iconDataURL ? (
-                          <img
-                            src={dep.iconDataURL}
-                            alt=""
-                            className="mr-2 inline h-6 w-6 rounded-md object-cover align-[-6px]"
-                          />
-                        ) : null}
-                        <strong>{dep?.name || g.appId}</strong>
-                        <AccessLink url={gurl} />
-                      </TableCell>
-                      <TableCell>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs">{g.release}</span>
-                      </TableCell>
-                      <TableCell>
-                        {g.namespace ? (
-                          <button
-                            type="button"
-                            className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
-                            title={g.namespace}
-                            onClick={() => onOpenNamespace?.(g.namespace)}
-                          >
-                            {g.namespace}
-                          </button>
-                        ) : (
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {g.objects.length} ({kinds})
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex justify-end gap-3">
-                          {canUninstall ? (
-                            <Button
-                              variant="destructive"
-                              size="sm"
-                              onClick={() => askDeleteManifest(g)}
-                            >
-                              Delete
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </section>
+      ) : null}
+
+      <InstalledAppsTables
+        releases={releases}
+        manifestGroups={manifestGroups}
+        byId={byId}
+        canUninstall={canUninstall}
+        inspectable={inspectable}
+        releasesLoading={releasesQuery.isPending}
+        statusText={statusText}
+        onRefresh={refreshLists}
+        releasesError={releasesQuery.isError ? releasesQuery.error : undefined}
+        manifestsLoading={manifestsQuery.isPending}
+        manifestsError={manifestsQuery.isError ? manifestsQuery.error : undefined}
+        onOpenNamespace={onOpenNamespace}
+        onUninstallRelease={askUninstall}
+        onEditValues={(r) =>
+          setValuesTarget({
+            namespace: r.namespace,
+            release: r.name,
+            appId: catalogFor(r.name, r.chart)?.id,
+          })
+        }
+        onUninstallGroup={askDeleteManifest}
+        onBulkUninstall={askBulkUninstall}
+        onBulkDeleteGroups={askBulkDeleteGroups}
+      />
+
+      {bundles.length > 0 ? (
+        <section className="mb-6">
+          <div className="mb-2 flex items-center gap-2">
+            <h3 className="text-base font-semibold">{t("bundles.title")}</h3>
+            <span className="text-sm text-muted-foreground">{t("bundles.install.hint")}</span>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {bundles.map((bundle) => (
+              <BundleCard
+                key={bundle.id}
+                bundle={bundle}
+                catalog={byId}
+                meta={bundle.version || ""}
+                action={
+                  <Button
+                    size="sm"
+                    className="ml-auto"
+                    disabled={wizard !== null || polling || installMutation.isPending}
+                    onClick={() => startBundle(bundle)}
+                  >
+                    {t("bundles.install")}
+                  </Button>
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Available applications */}
       <section>
@@ -791,19 +731,22 @@ function AppsTabInner({
                       <div>
                         <div className="text-base font-bold">{app.name}</div>
                         <div className="mt-1 flex flex-wrap gap-1.5">
-                          <span className="rounded-full border px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-blue)] uppercase">
+                          <span className={ACCENT_BADGE}>
                             {String(app.type || "app").toUpperCase()}
                           </span>
+                          {app.builtIn ? (
+                            <span className={ACCENT_BADGE}>{t("bundles.filter.builtin")}</span>
+                          ) : null}
                           <span className={MUTED_BADGE}>
                             {String(app.category || "Unknown").toUpperCase()}
                           </span>
-                          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
-                            {app.builtIn
-                              ? "Built-in"
-                              : app.source
+                          {!app.builtIn ? (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                              {app.source
                                 ? `${t("apps.source.remote")}: ${app.source.replace(/^repo:/, "")}`
                                 : "Custom"}
-                          </span>
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -842,14 +785,136 @@ function AppsTabInner({
         )}
       </section>
 
+      <Dialog open={choosing} onOpenChange={(next) => !next && closeWizard()}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{t("bundles.install.choose")}</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-2">
+            {wizardStep?.alternatives.map((id) => {
+              const app = byId.get(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="flex items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/40"
+                  onClick={() => chooseAlternative(id)}
+                >
+                  {app?.iconDataURL ? (
+                    <img
+                      src={app.iconDataURL}
+                      alt=""
+                      className="h-8 w-8 shrink-0 rounded-lg border bg-muted object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-muted">
+                      <Package className="h-4 w-4" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-sm font-bold">{app?.name ?? id}</span>
+                      {releases.some(
+                        (r) =>
+                          String(r.name).toLowerCase() === id.toLowerCase() ||
+                          String(r.chart).toLowerCase() === id.toLowerCase(),
+                      ) ? (
+                        <span className="rounded-full bg-muted px-1.5 text-[10px] font-semibold uppercase">
+                          {t("apps.installed")}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="line-clamp-2 text-xs text-muted-foreground">
+                      {app?.description ?? id}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={closeWizard}>
+              {t("settings.cancel")}
+            </Button>
+            {wizard && wizard.index > 0 ? (
+              <Button
+                variant="outline"
+                onClick={() => setWizard({ ...wizard, index: wizard.index - 1 })}
+              >
+                {t("apps.wizard.previous")}
+              </Button>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <InstallAppModal
-        app={installApp}
+        app={installApp ?? wizardApp}
+        initial={installApp ? undefined : wizard?.steps[wizard.index].form}
         byId={byId}
-        onClose={() => setInstallApp(null)}
-        onSubmit={submitInstall}
+        onClose={() => {
+          setInstallApp(null);
+          closeWizard();
+        }}
+        onSubmit={(form) => {
+          if (wizard && wizardApp) {
+            const steps = wizard.steps.map((step, i) =>
+              i === wizard.index ? { ...step, form } : step,
+            );
+            if (wizard.index >= steps.length - 1) {
+              const bundle = wizard.bundle;
+              setWizard(null);
+              void api
+                .post(`/api/clusters/${encodeURIComponent(refLabel)}/bundles/install`, {
+                  bundleId: bundle.id,
+                  name: bundle.name,
+                  steps: steps
+                    .filter((step) => !!step.form)
+                    .map((step) => ({
+                      appId: step.chosen ?? step.appId,
+                      namespace: step.form!.namespace,
+                      release: step.form!.release,
+                      valuesYaml: step.form!.valuesYaml,
+                      force: step.form!.force,
+                      fields: step.form!.fields,
+                    })),
+                })
+                .then(() => {
+                  toast.success(t("bundles.install.started", { name: bundle.name }));
+                  void queryClient.invalidateQueries({ queryKey: ["cluster-status", refLabel] });
+                })
+                .catch((err) => toast.error(errText(err)));
+            } else {
+              setWizard({ ...wizard, steps, index: wizard.index + 1 });
+            }
+            return;
+          }
+          submitInstall(form);
+        }}
         submitting={installMutation.isPending}
         onOpenDetail={setDetailAppId}
         clusterRef={refLabel}
+        step={
+          wizard
+            ? {
+                index: wizard.index,
+                count: wizard.steps.length,
+                onPrevious: (form) => {
+                  const steps = wizard.steps.map((step, i) =>
+                    i === wizard.index ? { ...step, form } : step,
+                  );
+                  setWizard({ ...wizard, steps, index: Math.max(0, wizard.index - 1) });
+                },
+              }
+            : undefined
+        }
+        submitLabel={
+          wizard
+            ? wizard.index >= wizard.steps.length - 1
+              ? t("apps.wizard.finish")
+              : t("apps.wizard.next")
+            : undefined
+        }
       />
       <AppDetailModal
         appId={detailAppId}

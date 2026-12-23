@@ -35,6 +35,10 @@ node_modules/
 # regenerate with: go run ./cmd/tools/makebuiltinapps)
 /apps/
 
+# Generated builtin app bundles (source: scripts/bundles.yaml;
+# regenerate with: go run ./cmd/tools/makebuiltinbundles)
+/bundles/
+
 # Local runtime directories (root-anchored; nested dirs such as
 # cmd/tools/ are unaffected)
 /avatars/

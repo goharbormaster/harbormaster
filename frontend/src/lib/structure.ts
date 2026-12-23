@@ -188,7 +188,7 @@ export interface GraphNode {
 export interface GraphEdge {
   from: string;
   to: string;
-  kind?: "requires" | "suggests" | "owns";
+  kind?: "requires" | "suggests" | "owns" | "alternative";
 }
 
 export interface PlacedGraphNode extends GraphNode {
@@ -236,6 +236,14 @@ export function layoutGraph(nodes: GraphNode[], edges: GraphEdge[]): PlacedGraph
     return d;
   };
   for (const n of nodes) depth(n.id);
+  // Alternative candidates (a|b) share one layer so they render on the
+  // same line of the graph.
+  for (const e of edges) {
+    if (e.kind !== "alternative") continue;
+    const l = Math.max(layer.get(e.from) ?? 0, layer.get(e.to) ?? 0);
+    layer.set(e.from, l);
+    layer.set(e.to, l);
+  }
 
   const rows = new Map<number, GraphNode[]>();
   for (const n of nodes) {
@@ -307,6 +315,18 @@ export function layoutGraph(nodes: GraphNode[], edges: GraphEdge[]): PlacedGraph
     }
   }
   restore(bestSnap);
+
+  // Keep alternative candidates next to each other inside their row.
+  const altPairs = edges.filter((e) => e.kind === "alternative");
+  for (const row of rows.values()) {
+    for (const pair of altPairs) {
+      const from = row.findIndex((n) => n.id === pair.from);
+      const to = row.findIndex((n) => n.id === pair.to);
+      if (from < 0 || to < 0 || to === from + 1) continue;
+      const [candidate] = row.splice(to, 1);
+      row.splice(row.findIndex((n) => n.id === pair.from) + 1, 0, candidate);
+    }
+  }
 
   const maxLabel = Math.max(...nodes.map((n) => textW(n.label, 13)), 0);
   const maxSub = Math.max(...nodes.map((n) => textW(n.sub ?? "", 10, true)), 0);
