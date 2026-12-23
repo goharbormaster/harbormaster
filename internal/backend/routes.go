@@ -131,7 +131,7 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/clusters/{id}/nodes/bulk-delete", permission: auth.PermNodesManage, handler: h.HandleBulkDeleteNodes, body: explicitBody(objSchema(map[string]any{"nodes": map[string]any{"type": "array", "items": strProp()}}, "nodes"), true)},
 		{pattern: "PUT /api/clusters/{id}/settings", permission: auth.PermClustersSettings, handler: h.HandleUpdateClusterSettings, body: jsonBodyOf(handlers.UpdateClusterSettingsRequest{})},
 		{pattern: "POST /api/deploy", permission: auth.PermClustersDeploy, handler: h.HandleDeploy, body: jsonBodyOf(api.DeployRequest{})},
-		{pattern: "DELETE /api/clusters/{id}", permission: auth.PermClustersDelete, handler: h.HandleDeleteCluster},
+		{pattern: "DELETE /api/clusters/{id}", permission: auth.PermClustersDelete, handler: h.HandleDeleteCluster, body: explicitBody(objSchema(map[string]any{"cleanNodes": boolProp()}), false)},
 		{pattern: "GET /api/kubeconfig/{id}", permission: auth.PermClustersKubeconfig, handler: h.HandleKubeconfigByName},
 		{pattern: "POST /api/clusters/import", permission: auth.PermClustersCreate, handler: h.HandleImportCluster, body: jsonBodyOf(handlers.ImportClusterRequest{})},
 		// Cluster blueprints (saved reusable cluster specs)
@@ -230,7 +230,7 @@ func (s *Server) routes() []route {
 		{pattern: "PUT /api/baremetal-hosts/{id}", permission: auth.PermBareMetalWrite, handler: h.HandleUpdateBareMetalHost, body: explicitBody(objSchema(map[string]any{"state": strProp(), "address": strProp(), "sshUser": strProp(), "sshPassword": strProp(), "sshKey": strProp(), "labels": map[string]any{"type": "object", "additionalProperties": strProp()}, "notes": strProp()}), true)},
 		{pattern: "DELETE /api/baremetal-hosts/{id}", permission: auth.PermBareMetalWrite, handler: h.HandleDeleteBareMetalHost},
 		// Manual bare-metal node add (hosts are never autoscaled)
-		{pattern: "POST /api/clusters/{id}/baremetal-nodes", permission: auth.PermNodesManage, handler: h.HandleAddBaremetalNode},
+		{pattern: "POST /api/clusters/{id}/baremetal-nodes", permission: auth.PermNodesManage, handler: h.HandleAddBaremetalNode, body: explicitBody(objSchema(map[string]any{"hostId": strProp()}, "hostId"), true)},
 		// Domains: list + per-domain inspection (clusters, installed
 		// apps, operating users) and managed domain records
 		{pattern: "GET /api/domains", permission: auth.PermDomainsRead, handler: h.HandleListDomains},
@@ -272,15 +272,15 @@ func (s *Server) routes() []route {
 		// by barrelmen:read/write; per-cluster and per-domain scopes
 		// have their own permissions (the global ones imply them).
 		{pattern: "GET /api/barrelmen", permission: auth.PermBarrelmenRead, handler: h.HandleListBarrelmen},
-		{pattern: "POST /api/barrelmen", permission: auth.PermBarrelmenManage, handler: h.HandleInstallBarrelman},
+		{pattern: "POST /api/barrelmen", permission: auth.PermBarrelmenManage, handler: h.HandleInstallBarrelman, body: multipartBody(objSchema(map[string]any{"binary": map[string]any{"type": "string", "format": "binary"}, "readme": map[string]any{"type": "string", "format": "binary"}}, "binary"))},
 		{pattern: "DELETE /api/barrelmen/{name}", permission: auth.PermBarrelmenManage, handler: h.HandleRemoveBarrelman},
-		{pattern: "POST /api/barrelmen/{name}/test", permission: auth.PermBarrelmenWrite, handler: h.HandleTestBarrelman},
+		{pattern: "POST /api/barrelmen/{name}/test", permission: auth.PermBarrelmenWrite, handler: h.HandleTestBarrelman, body: explicitBody(objSchema(map[string]any{"title": strProp(), "body": strProp(), "severity": strProp(), "clusterId": strProp(), "clusterName": strProp(), "domain": strProp()}), false)},
 		{pattern: "GET /api/clusters/{id}/barrelmen", permission: auth.PermBarrelmenClusterRead, handler: h.HandleGetClusterBarrelmen},
 		{pattern: "PUT /api/clusters/{id}/barrelmen", permission: auth.PermBarrelmenClusterWrite, handler: h.HandlePutClusterBarrelmen},
-		{pattern: "POST /api/clusters/{id}/barrelmen/{name}/test", permission: auth.PermBarrelmenClusterWrite, handler: h.HandleTestClusterBarrelman},
+		{pattern: "POST /api/clusters/{id}/barrelmen/{name}/test", permission: auth.PermBarrelmenClusterWrite, handler: h.HandleTestClusterBarrelman, body: explicitBody(objSchema(map[string]any{"title": strProp(), "body": strProp(), "severity": strProp(), "clusterId": strProp(), "clusterName": strProp(), "domain": strProp()}), false)},
 		{pattern: "GET /api/domains/{domain}/barrelmen", permission: auth.PermBarrelmenDomainRead, handler: h.HandleGetDomainBarrelmen},
 		{pattern: "PUT /api/domains/{domain}/barrelmen", permission: auth.PermBarrelmenDomainWrite, handler: h.HandlePutDomainBarrelmen},
-		{pattern: "POST /api/domains/{domain}/barrelmen/{name}/test", permission: auth.PermBarrelmenDomainWrite, handler: h.HandleTestDomainBarrelman},
+		{pattern: "POST /api/domains/{domain}/barrelmen/{name}/test", permission: auth.PermBarrelmenDomainWrite, handler: h.HandleTestDomainBarrelman, body: explicitBody(objSchema(map[string]any{"title": strProp(), "body": strProp(), "severity": strProp(), "clusterId": strProp(), "clusterName": strProp(), "domain": strProp()}), false)},
 		// Web UI (public shell; all data stays behind authenticated /api)
 		{pattern: "GET /", public: true, handler: h.HandleIndex},
 		{pattern: "GET /cluster", public: true, handler: h.HandleIndex},
