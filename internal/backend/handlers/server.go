@@ -119,6 +119,9 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 	go srv.credentialReminderLoop()
 	srv.SetMetricsHistoryDays(cfg.MetricsHistoryRetentionDays)
 	appsMgr.SetOnAppChanged(srv.onAppChanged)
+	srv.bilgeDone = make(chan struct{})
+	srv.loopsWG.Add(1)
+	go srv.bilgeLoop()
 	srv.metricsHistoryDone = make(chan struct{})
 	srv.loopsWG.Add(1)
 	go srv.metricHistoryLoop()
@@ -480,6 +483,11 @@ func (s *Server) Close() error {
 	s.reminderStopOnce.Do(func() {
 		if s.reminderDone != nil {
 			close(s.reminderDone)
+		}
+	})
+	s.bilgeStopOnce.Do(func() {
+		if s.bilgeDone != nil {
+			close(s.bilgeDone)
 		}
 	})
 	s.metricsHistoryStopOnce.Do(func() {

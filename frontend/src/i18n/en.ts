@@ -1,7 +1,162 @@
 // English language pack (key-based).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // STRINGS: dotted key -> English source text. This pack is also the
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // fallback for other languages and builds the reverse index used
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // for runtime text lookup. See docs/translations.md.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export const STRINGS = {
   "about.documentation": "Documentation",
@@ -179,6 +334,40 @@ export const STRINGS = {
   "barrelmen.search": "Search barrelmen…",
   "barrelmen.subtitle": "Alerting plugins that deliver HarborMaster events to notification channels (Telegram, email, webhooks, log).",
   "barrelmen.title": "Barrelmen",
+  "bilge.auto": "Automatic cleanup",
+  "bilge.auto.hint": "Safe categories only, every interval",
+  "bilge.category.orphans": "Orphans",
+  "bilge.category.workloads": "Workloads",
+  "bilge.delete": "Delete",
+  "bilge.delete.confirm": "Permanently delete {count} stale objects in cluster {cluster}? This cannot be undone.",
+  "bilge.delete.selected": "Delete selected ({count})",
+  "bilge.delete.title": "Delete {count} objects",
+  "bilge.deleted": "{count} objects deleted",
+  "bilge.deleted.partial": "{done} deleted, {failed} failed",
+  "bilge.empty": "No stale objects found.",
+  "bilge.hint": "Stale and unused objects - reviewed before anything is removed.",
+  "bilge.interval": "Cleanup interval",
+  "bilge.kind": "Kind",
+  "bilge.last.run": "Last run: {time}",
+  "bilge.minage": "Protection window",
+  "bilge.name": "Name",
+  "bilge.reason": "Reason",
+  "bilge.rescan": "Rescan",
+  "bilge.risk": "Risk",
+  "bilge.risk.dangerous": "Dangerous",
+  "bilge.risk.safe": "Safe",
+  "bilge.rules": "Scanned object types",
+  "bilge.save": "Save",
+  "bilge.saved": "Bilge settings saved",
+  "bilge.scanning": "Scanning the cluster...",
+  "bilge.title": "Bilge",
+  "bilge.type.crds": "CRDs (unused)",
+  "bilge.type.cronjobs": "CronJobs",
+  "bilge.type.jobs": "Jobs",
+  "bilge.type.orphans": "Orphans",
+  "bilge.type.pods": "Pods",
+  "bilge.type.replicasets": "ReplicaSets",
+  "bilge.unavailable": "The cluster is not inspectable in its current status.",
   "blueprints.apps.count": "{count} app(s)",
   "blueprints.apps.hint": "Saved with the blueprint and preselected in the create-cluster view.",
   "blueprints.builtin": "Built-in",
@@ -1462,4 +1651,66 @@ export const STRINGS = {
   "vuln.vulnerability.scan.failed.message": "Vulnerability scan failed: {message}",
   "vuln.vulnerability.scan.started.progress.in.the": "Vulnerability scan started — progress in the Logs tab",
 };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

@@ -119,6 +119,9 @@ type Server struct {
 	// reminderDone stops the credential-reminder loop (closed by
 	// Close); reminderStopOnce guards double-close in tests. reminded
 	// dedupes one alert per credential/reason/day.
+	// bilgeDone stops the Bilge auto-cleanup loop (closed by Close).
+	bilgeDone        chan struct{}
+	bilgeStopOnce    sync.Once
 	reminderDone     chan struct{}
 	reminderStopOnce sync.Once
 	remindedMu       sync.Mutex

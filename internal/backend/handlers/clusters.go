@@ -174,18 +174,19 @@ func effectiveClusterStatus(stored model.ClusterStatus, allReady, checkOk bool) 
 // instead of the stored status, so the cluster list mirrors the
 // detail page badge during in-flight operations.
 var jobActionStatus = map[string]model.ClusterStatus{
-	"deploy":         model.ClusterStatusProvisioning,
-	"reconfigure":    model.ClusterStatusReconfiguring,
-	"destroy":        model.ClusterStatusDestroying,
-	"clean":          model.ClusterStatusDestroying,
-	"start":          model.ClusterStatusRunning,
-	"stop":           model.ClusterStatusRunning,
-	"add-node":       model.ClusterStatusProvisioning,
-	"remove-node":    model.ClusterStatusDestroying,
-	"k8s-upgrade":    model.ClusterStatusReconfiguring,
-	"update":         model.ClusterStatusRunning,
-	"vuln-scan":      model.ClusterStatusRunning,
-	"bundle-install": model.ClusterStatusRunning,
+	"deploy":          model.ClusterStatusProvisioning,
+	"reconfigure":     model.ClusterStatusReconfiguring,
+	"destroy":         model.ClusterStatusDestroying,
+	"clean":           model.ClusterStatusDestroying,
+	"start":           model.ClusterStatusRunning,
+	"stop":            model.ClusterStatusRunning,
+	"add-node":        model.ClusterStatusProvisioning,
+	"remove-node":     model.ClusterStatusDestroying,
+	"k8s-upgrade":     model.ClusterStatusReconfiguring,
+	"update":          model.ClusterStatusRunning,
+	"vuln-scan":       model.ClusterStatusRunning,
+	"bundle-install":  model.ClusterStatusRunning,
+	"garbage-collect": model.ClusterStatusRunning,
 }
 
 // runningJobStatus returns the mirrored display status when a

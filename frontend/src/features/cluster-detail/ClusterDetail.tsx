@@ -27,6 +27,7 @@ import { StructureTab } from "@/features/structure/StructureTab";
 import { UpdateTab } from "@/features/inspector/UpdateTab";
 import { VulnsTab } from "@/features/inspector/VulnsTab";
 import { ResourcesTab } from "@/features/inspector/ResourcesTab";
+import { BilgeTab } from "@/features/inspector/BilgeTab";
 import { ClusterSettingsTab } from "@/features/inspector/ClusterSettingsTab";
 import { ClusterBarrelmenTab } from "@/features/inspector/ClusterBarrelmenTab";
 import { statusLabelKey } from "@/lib/cluster";
@@ -42,6 +43,7 @@ const INSPECTOR_TABS = [
   { id: "update", labelKey: "update.update" },
   { id: "vulnerabilities", labelKey: "cluster.vulnerabilities" },
   { id: "resources", labelKey: "cluster.k8s.resources.crds" },
+  { id: "garbage", labelKey: "bilge.title" },
   { id: "settings", labelKey: "settings.settings" },
   { id: "barrelmen", labelKey: "barrelmen.title" },
   { id: "logs", labelKey: "cluster.logs" },
@@ -319,6 +321,7 @@ export function ClusterDetail() {
     update: PERMS.appsRead,
     vulnerabilities: PERMS.resourcesRead,
     resources: PERMS.resourcesRead,
+    garbage: PERMS.resourcesRead,
     barrelmen: PERMS.barrelmenClusterRead,
     logs: PERMS.resourcesRead,
   };
@@ -482,6 +485,8 @@ export function ClusterDetail() {
             clusterStatus={displayStatus}
             initialNamespace={resourcesNamespace}
           />
+        ) : tab === "garbage" ? (
+          <BilgeTab refLabel={ref} inspectable={inspectable} />
         ) : tab === "settings" ? (
           <ClusterSettingsTab
             refLabel={ref}

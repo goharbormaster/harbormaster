@@ -504,6 +504,28 @@ func (c ClusterWebhookConfig) Validate() error {
 	return nil
 }
 
+// GarbageCollectorConfig is the per-cluster Bilge automation: automatic
+// cleanup of the safe garbage categories at a fixed interval.
+type GarbageCollectorConfig struct {
+	Enabled         bool      `json:"enabled" yaml:"enabled"`
+	IntervalMinutes int       `json:"intervalMinutes,omitempty" yaml:"intervalMinutes,omitempty"`
+	LastRunAt       time.Time `json:"lastRunAt,omitempty" yaml:"lastRunAt,omitempty"`
+	// Rules select which object types are scanned and how risky each is
+	// (dangerous items are never removed automatically). Empty = every
+	// type scanned as safe.
+	Rules []GarbageRule `json:"rules,omitempty" yaml:"rules,omitempty"`
+	// MinAgeHours protects recent objects from scans and auto cleanup
+	// (0 = 24h).
+	MinAgeHours int `json:"minAgeHours,omitempty" yaml:"minAgeHours,omitempty"`
+}
+
+// GarbageRule configures one scannable object type of the Bilge.
+type GarbageRule struct {
+	Type    string `json:"type" yaml:"type"` // pods | jobs | replicasets | orphans
+	Enabled bool   `json:"enabled" yaml:"enabled"`
+	Risk    string `json:"risk" yaml:"risk"` // safe | dangerous
+}
+
 type ClusterConfig struct {
 	// NOTE: VMs and node hostnames are named from the plain
 	// ClusterName ("<cluster>-<role>-NN.<domain>") — cluster IDs are
@@ -529,6 +551,8 @@ type ClusterConfig struct {
 	// domain/global scopes). Managed via the cluster barrelmen
 	// endpoints, not the general cluster-settings patch.
 	Barrelmen BarrelmanScopeConfig `json:"barrelmen,omitempty" yaml:"barrelmen,omitempty"`
+	// GarbageCollector is this cluster's Bilge automation (auto cleanup).
+	GarbageCollector GarbageCollectorConfig `json:"garbageCollector,omitempty" yaml:"garbageCollector,omitempty"`
 }
 
 type ClusterRecord struct {
