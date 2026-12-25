@@ -11,6 +11,6 @@ import "embed"
 // otherwise 404. Add new top-level docs to the patterns below;
 // docs/*.md is picked up automatically.
 var (
-	//go:embed docs/*.md INSTALL.md README.md assets/screenshots/*.png assets/screenshots/*.gif assets/logos/*.png assets/logos/icons/*.png
+	//go:embed docs/*.md INSTALL.md README.md assets/screenshots/*.png assets/logos/*.png assets/logos/icons/*.png
 	DocsFS embed.FS
 )
