@@ -107,6 +107,7 @@ func (s *Server) routes() []route {
 		{pattern: "POST /api/clusters/{id}/updates/kubernetes", permission: auth.PermClustersDeploy, handler: h.HandleUpgradeClusterK8s, body: explicitBody(objSchema(map[string]any{"targetVersion": strProp()}, "targetVersion"), true)},
 		// Cluster Vulnerabilities tab (Trivy image scans)
 		{pattern: "GET /api/clusters/{id}/vulnerabilities", permission: auth.PermResourcesRead, handler: h.HandleGetClusterVulnerabilities},
+		{pattern: "GET /api/clusters/{id}/vulnerabilities/status", permission: auth.PermResourcesRead, handler: h.HandleGetClusterVulnStatus},
 		{pattern: "POST /api/clusters/{id}/vulnerabilities/scan", permission: auth.PermResourcesWrite, handler: h.HandleStartClusterVulnScan},
 		{pattern: "POST /api/clusters/{id}/vulnerabilities/auto-scan", permission: auth.PermResourcesWrite, handler: h.HandleSetVulnAutoScan, body: explicitBody(objSchema(map[string]any{"intervalMinutes": intProp()}, "intervalMinutes"), true)},
 		// Cluster inspection & dynamic k8s resources

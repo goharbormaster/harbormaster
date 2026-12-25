@@ -229,6 +229,11 @@ func ScanImage(ctx context.Context, bin, cacheDir, imageRef string) ([]Vulnerabi
 		if msg == "" {
 			msg = runErr.Error()
 		}
+		// Trivy's "not found in docker/containerd/podman/remote" wall is
+		// noise: the image simply isn't in any registry we can reach.
+		if strings.Contains(msg, "unable to find the specified image") {
+			return nil, fmt.Errorf("image %s is not available in a registry (locally built or imported images cannot be scanned remotely)", imageRef)
+		}
 		// Trivy progress noise goes to stderr; keep the tail.
 		if lines := strings.Split(msg, "\n"); len(lines) > 6 {
 			msg = strings.Join(lines[len(lines)-6:], "\n")

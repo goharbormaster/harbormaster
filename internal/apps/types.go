@@ -117,10 +117,11 @@ type Manager struct {
 	// double-click must not run it twice).
 	plutoGroup singleflight.Group
 
-	// Last Trivy vulnerability scan result per cluster ID
-	// (in-memory; a fresh scan replaces it).
+	// Last Trivy vulnerability scan result per cluster ID, persisted to
+	// <data-dir>/vuln-results.json on every change (loaded lazily).
 	vulnMu      sync.RWMutex
 	vulnResults map[string]*VulnScanResult
+	vulnLoaded  bool
 	// onVulnScanComplete, when set, fires after a scan job finishes
 	// successfully (guarded by vulnMu); used by the host to raise
 	// barrelman alerts with the severity tallies.

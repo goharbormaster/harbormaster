@@ -2,7 +2,9 @@ package apps
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +19,11 @@ import (
 )
 
 const vulnScanTimeout = 30 * time.Minute
+
+// vulnStoreFileName keeps the last scan result of every cluster next to
+// the apps directory (same data dir as the Trivy cache), so a server
+// restart does not lose the Vulnerabilities tab.
+const vulnStoreFileName = "vuln-results.json"
 
 // VulnUsage is one pod/container using an image.
 type VulnUsage struct {
@@ -141,9 +148,10 @@ func (m *Manager) DownloadTrivy(ctx context.Context) (TrivyBinaryStatus, error) 
 // LastVulnScan returns the stored scan result for a cluster (or an
 // unscanned placeholder carrying the current binary status).
 func (m *Manager) LastVulnScan(clusterID string) VulnScanResult {
-	m.vulnMu.RLock()
+	m.vulnMu.Lock()
+	m.loadVulnResultsLocked()
 	stored := m.vulnResults[clusterID]
-	m.vulnMu.RUnlock()
+	m.vulnMu.Unlock()
 
 	if stored != nil {
 		out := *stored
@@ -183,16 +191,70 @@ func (m *Manager) notifyVulnScanComplete(rec model.ClusterRecord, res *VulnScanR
 func (m *Manager) ForgetClusterVulnResult(clusterID string) {
 	m.vulnMu.Lock()
 	defer m.vulnMu.Unlock()
+	m.loadVulnResultsLocked()
 	delete(m.vulnResults, clusterID)
+	m.persistVulnResultsLocked()
 }
 
 func (m *Manager) storeVulnScan(clusterID string, res *VulnScanResult) {
 	m.vulnMu.Lock()
 	defer m.vulnMu.Unlock()
+	m.loadVulnResultsLocked()
 	if m.vulnResults == nil {
 		m.vulnResults = make(map[string]*VulnScanResult)
 	}
 	m.vulnResults[clusterID] = res
+	m.persistVulnResultsLocked()
+}
+
+// vulnStorePath is the JSON file holding every cluster's last scan
+// result (<data-dir>/vuln-results.json, next to the apps directory like
+// the Trivy cache).
+func (m *Manager) vulnStorePath() string {
+	return filepath.Join(filepath.Dir(m.AppsDir), vulnStoreFileName)
+}
+
+// loadVulnResultsLocked reads the persisted results once per Manager.
+// A missing or corrupt file leaves the in-memory map untouched.
+func (m *Manager) loadVulnResultsLocked() {
+	if m.vulnLoaded {
+		return
+	}
+	m.vulnLoaded = true
+	raw, err := os.ReadFile(m.vulnStorePath())
+	if err != nil {
+		return
+	}
+	var stored map[string]*VulnScanResult
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return
+	}
+	if m.vulnResults == nil {
+		m.vulnResults = make(map[string]*VulnScanResult, len(stored))
+	}
+	for id, res := range stored {
+		if res != nil {
+			m.vulnResults[id] = res
+		}
+	}
+}
+
+// persistVulnResultsLocked atomically rewrites the store (tmp + rename)
+// so a crash mid-write cannot truncate the previous results.
+func (m *Manager) persistVulnResultsLocked() {
+	raw, err := json.Marshal(m.vulnResults)
+	if err != nil {
+		return
+	}
+	path := m.vulnStorePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, path)
 }
 
 // StartVulnScan starts a background Trivy scan of every unique
@@ -274,6 +336,13 @@ func (m *Manager) runVulnScanJob(ctx context.Context, cancel context.CancelFunc,
 			Vulnerabilities: []trivy.Vulnerability{},
 		}
 		vulns, scanErr := trivy.ScanImage(ctx, bin.Path, m.trivyCacheDir(), t.Ref)
+		// A runtime digest can name an image that only exists on the node
+		// (locally built/imported): retry with the pod's registry reference
+		// when it differs, since that one may be pullable.
+		if scanErr != nil && t.Image != "" && t.Image != t.Ref && ctx.Err() == nil {
+			job.Log(fmt.Sprintf("Retrying %s with its image reference %s", t.Ref, t.Image))
+			vulns, scanErr = trivy.ScanImage(ctx, bin.Path, m.trivyCacheDir(), t.Image)
+		}
 		if scanErr != nil {
 			item.Error = scanErr.Error()
 			job.Log(fmt.Sprintf("Scan failed for %s: %v (continuing)", t.Ref, scanErr))
