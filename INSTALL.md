@@ -108,8 +108,10 @@ Notes that apply to both:
   HTTP/HTTPS 80/443 by default) — both off unless configured.
 - **Builtin app catalog and bundles are generated.** `apps/` and
   `bundles/` are gitignored, produced from
-  [`scripts/apps.yaml`](scripts/apps.yaml) and
-  [`scripts/bundles.yaml`](scripts/bundles.yaml) by
+  [`scripts/apps/apps.yaml`](scripts/apps/apps.yaml) and
+  [`scripts/bundles/bundles.yaml`](scripts/bundles/bundles.yaml) (git
+  submodules - clone with `--recurse-submodules` or run
+  `git submodule update --init`) by
   `go run ./cmd/tools/makebuiltinapps` (`make apps`) into
   `apps/builtin/` and `go run ./cmd/tools/makebuiltinbundles`
   (`make bundles`) into `bundles/builtin/`. Docker builds generate
@@ -370,8 +372,8 @@ imports existing JSON files once and renames them to `*.migrated`.
 | `credentials/` (dir 0700) | Legacy only since 1.2: `oidc.json` is imported once into Quartermaster system records at startup and renamed `oidc.json.migrated`; `webhook-signing.key` is imported once and then ignored - see [docs/oidc-clusters.md](docs/oidc-clusters.md). Never commit |
 | `avatars/` | Per-user avatar images (named by subject hash) |
 | `kubeconfigs/` | Imported/provisioned kubeconfig files (0600) |
-| `apps/builtin/` | Generated builtin catalog (from `scripts/apps.yaml`; `make apps`) |
-| `bundles/builtin/` | Generated builtin bundles (from `scripts/bundles.yaml`; `make bundles`) |
+| `apps/builtin/` | Generated builtin catalog (from `scripts/apps/apps.yaml`; `make apps`) |
+| `bundles/builtin/` | Generated builtin bundles (from `scripts/bundles/bundles.yaml`; `make bundles`) |
 | `bundles/<id>/` | Uploaded bundles (`<id>.yaml` + `README.md`) |
 | `bundles/repos/<slug>/<id>/` | Bundles synced from app repositories (`<id>.yaml` + `README.md`) |
 | `apps/` | Custom uploaded app packages (dirs and `.tgz`/`.tar.gz`) |

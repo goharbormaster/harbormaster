@@ -1,0 +1,6 @@
+[submodule "scripts/apps"]
+	path = scripts/apps
+	url = git@github.com:goharbormaster/apps.git
+[submodule "scripts/bundles"]
+	path = scripts/bundles
+	url = git@github.com:goharbormaster/bundles.git

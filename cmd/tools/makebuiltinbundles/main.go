@@ -1,7 +1,7 @@
 // Command makebuiltinbundles generates bundles/builtin/** from
-// scripts/bundles.yaml.
+// scripts/bundles/bundles.yaml.
 //
-//	go run ./cmd/tools/makebuiltinbundles [-check] [-input scripts/bundles.yaml] [-out bundles/builtin]
+//	go run ./cmd/tools/makebuiltinbundles [-check] [-input scripts/bundles/bundles.yaml] [-out bundles/builtin]
 //	scripts/make_builtin_bundles.sh       (wrapper)
 //	scripts/make_builtin_bundles.ps1      (wrapper)
 //
@@ -21,7 +21,7 @@ import (
 	"go.yaml.in/yaml/v2"
 )
 
-// bundleSpec mirrors the bundle definition (scripts/bundles.yaml).
+// bundleSpec mirrors the bundle definition (scripts/bundles/bundles.yaml).
 type bundleSpec struct {
 	ID          string   `yaml:"id"`
 	Name        string   `yaml:"name"`
@@ -40,7 +40,7 @@ type bundlesFile struct {
 }
 
 func main() {
-	input := flag.String("input", "scripts/bundles.yaml", "bundle definition file")
+	input := flag.String("input", "scripts/bundles/bundles.yaml", "bundle definition file")
 	outDir := flag.String("out", "bundles/builtin", "output directory")
 	check := flag.Bool("check", false, "compare generated files with disk; exit 1 on drift (writes nothing)")
 	flag.Parse()

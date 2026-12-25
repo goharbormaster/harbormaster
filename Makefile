@@ -33,10 +33,10 @@ build: frontend plugins ## Full binary build (frontend must exist first: it is e
 plugins: ## Build drydock plugin binaries into plugins/
 	$(GO) run ./cmd/tools/buildplugins
 
-apps: ## Generate the builtin app catalog (scripts/apps.yaml -> apps/builtin; gitignored)
+apps: ## Generate the builtin app catalog (scripts/apps/apps.yaml -> apps/builtin; gitignored)
 	$(GO) run ./cmd/tools/makebuiltinapps
 
-bundles: ## Generate the builtin app bundles (scripts/bundles.yaml -> bundles/builtin; gitignored)
+bundles: ## Generate the builtin app bundles (scripts/bundles/bundles.yaml -> bundles/builtin; gitignored)
 	$(GO) run ./cmd/tools/makebuiltinbundles
 
 run: build ## Build everything and serve on 127.0.0.1:8080 (auth disabled, loopback only)

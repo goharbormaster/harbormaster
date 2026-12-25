@@ -25,13 +25,13 @@ const (
 	BundleSourceRepository = "repository"
 )
 
-// bundlesFile is the YAML envelope of scripts/bundles.yaml.
+// bundlesFile is the YAML envelope of scripts/bundles/bundles.yaml.
 type bundlesFile struct {
 	Bundles []model.AppBundle `yaml:"bundles"`
 }
 
 // LoadBundles reads the bundle definitions under bundlesDir:
-// builtin/<id>/bundle.yaml (generated from scripts/bundles.yaml),
+// builtin/<id>/bundle.yaml (generated from scripts/bundles/bundles.yaml),
 // operator bundles as <id>/<id>.yaml, and repository bundles as
 // repos/<slug>/<id>/<id>.yaml. A README.md may sit beside any bundle YAML.
 // Flat <name>.yaml files from the older layout are still read. Missing

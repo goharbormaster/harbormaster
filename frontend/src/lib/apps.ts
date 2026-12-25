@@ -9,7 +9,7 @@ export interface AppFieldSchema {
   label: string;
   labels?: Record<string, string>;
   description?: string;
-  type?: string; // "text" | "password" | "number" | "select"
+  type?: string; // "text" | "password" | "number" | "select" | "credential"
   placeholder?: string;
   default?: string;
   required?: boolean;

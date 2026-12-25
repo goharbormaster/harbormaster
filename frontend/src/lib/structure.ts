@@ -579,3 +579,13 @@ export function objectsToGraph(objects: StructureObject[]): { nodes: GraphNode[]
   }
   return { nodes, edges };
 }
+
+/**
+ * Wheel delta -> zoom factor for the structure graph. Exponential and
+ * normalized across pixel/line/page delta modes, clamped so one event can
+ * never jump too far: ~20% per 100px notch, finer for trackpads.
+ */
+export function wheelZoomFactor(deltaY: number, deltaMode = 0): number {
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? 400 : 1;
+  return Math.min(1.5, Math.max(0.67, Math.exp(-deltaY * unit * 0.002)));
+}

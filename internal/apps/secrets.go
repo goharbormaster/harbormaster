@@ -52,15 +52,17 @@ func renderSecretRefs(ctx context.Context, text string, resolve SecretResolver) 
 	return out, nil
 }
 
-// resolveInstallFieldSecrets renders Quartermaster templates in the
-// declared field values before they feed the values template.
+// resolveInstallFieldSecrets resolves declared field values before they feed
+// the values template: a bare Quartermaster reference ("qm:<id>", what the
+// credential picker stores) or {{ Quartermaster.x }}/{{ qm:<id> }} templates
+// inside the value.
 func (m *Manager) resolveInstallFieldSecrets(ctx context.Context, req *InstallRequest) error {
 	if m.secretResolver == nil || len(req.Fields) == 0 {
 		return nil
 	}
 	fields := make(map[string]string, len(req.Fields))
 	for key, value := range req.Fields {
-		resolved, err := renderSecretRefs(ctx, value, m.secretResolver)
+		resolved, err := resolveFieldSecret(ctx, value, m.secretResolver)
 		if err != nil {
 			return fmt.Errorf("field %q: %w", key, err)
 		}
@@ -68,4 +70,13 @@ func (m *Manager) resolveInstallFieldSecrets(ctx context.Context, req *InstallRe
 	}
 	req.Fields = fields
 	return nil
+}
+
+// resolveFieldSecret resolves one field value: a bare reference goes straight
+// to the resolver, anything else is treated as templated text.
+func resolveFieldSecret(ctx context.Context, value string, resolve SecretResolver) (string, error) {
+	if trimmed := strings.TrimSpace(value); strings.HasPrefix(trimmed, "qm:") && !strings.Contains(trimmed, "{{") {
+		return resolve(ctx, trimmed)
+	}
+	return renderSecretRefs(ctx, value, resolve)
 }

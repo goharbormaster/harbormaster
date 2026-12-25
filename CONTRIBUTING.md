@@ -25,13 +25,15 @@ Requirements:
 - `make` (optional; every target below shows the underlying command)
 
 ```bash
-git clone https://github.com/goharbormaster/harbormaster.git
+git clone --recurse-submodules https://github.com/goharbormaster/harbormaster.git
 cd harbormaster
+# The catalog/bundle sources are submodules (scripts/apps, scripts/bundles);
+# an existing clone updates them with: git submodule update --init
 # Drydock plugins live in their own repositories; to build one locally,
 # clone it into src/plugins/drydocks/<name>/ (gitignored here).
 
-make apps            # generate apps/builtin from scripts/apps.yaml (required on a fresh checkout; tests read it from disk)
-make bundles         # generate bundles/builtin from scripts/bundles.yaml
+make apps            # generate apps/builtin from scripts/apps/apps.yaml (required on a fresh checkout; tests read it from disk)
+make bundles         # generate bundles/builtin from scripts/bundles/bundles.yaml
 make frontend        # npm ci + npm run build in frontend/
 make plugins         # build drydock plugin binaries into plugins/
 make build           # frontend + plugins + Go binary (./harbormaster)

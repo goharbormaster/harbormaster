@@ -2,7 +2,7 @@
 
 `github.com/goharbormaster/harbormaster/cmd/tools/makebuiltinbundles`
 
-Generates the built-in app bundles under `bundles/builtin` from the single source `scripts/bundles.yaml` (one directory per bundle with `bundle.yaml` and, when the definition has a readme, `README.md`).
+Generates the built-in app bundles under `bundles/builtin` from the single source `scripts/bundles/bundles.yaml` (one directory per bundle with `bundle.yaml` and, when the definition has a readme, `README.md`).
 
 ## Usage
 

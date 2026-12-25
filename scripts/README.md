@@ -6,10 +6,10 @@ Thin wrappers and source-of-truth YAML files for generated project assets. The r
 
 | File | Purpose |
 |---|---|
-| `apps.yaml` | **Builtin app catalog source of truth** (64 apps). Generates `apps/builtin/**` |
-| `app_template.yaml` | Fully commented starting point for a new app catalog entry |
-| `bundles.yaml` | **Builtin app bundles source of truth** (11 bundles: base, observability, gitops, security, storage, data, messaging, service-mesh, homelab, dev-platform, full) |
-| `bundle_template.yaml` | Commented starting point for a new bundle entry |
+| `apps/apps.yaml` | **Builtin app catalog source of truth** (71 apps; submodule `goharbormaster/apps`). Generates `apps/builtin/**` |
+| `apps/app_template.yaml` | Fully commented starting point for a new app catalog entry |
+| `bundles/bundles.yaml` | **Builtin app bundles source of truth** (16 bundles: base, observability, gitops, security, secrets, storage, data, messaging, service-mesh, homelab, autoscaling, backup, identity, policy, dev-platform, full; submodule `goharbormaster/bundles`) |
+| `bundles/bundle_template.yaml` | Commented starting point for a new bundle entry |
 | `make_builtin_apps.sh` / `.ps1` | Wrappers for `go run ./cmd/tools/makebuiltinapps` (`-input`, `-offline`, `-check`) |
 | `make_builtin_bundles.sh` / `.ps1` | Wrappers for `go run ./cmd/tools/makebuiltinbundles` (`-input`, `-check`) |
 | `build_plugins.sh` / `.ps1` | Wrappers for `go run ./cmd/tools/buildplugins` |

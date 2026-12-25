@@ -42,7 +42,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=frontend-builder /src/dist ./frontend/dist
-# Builtin app catalog is generated from scripts/apps.yaml (the apps/
+# Builtin app catalog is generated from scripts/apps/apps.yaml (the apps/
 # tree is gitignored, not tracked). Online generation downloads the
 # real app icons; download failures fall back to generated icons.
 RUN --mount=type=cache,target=/go/pkg/mod \

@@ -8,6 +8,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FieldHint } from "@/components/Field";
+import { CredentialField } from "@/components/CredentialField";
 import { useT } from "@/i18n";
 import type { AppFieldSchema } from "@/lib/apps";
 
@@ -15,8 +16,8 @@ import type { AppFieldSchema } from "@/lib/apps";
  * Shared renderer for catalog app schema fields (AppFieldSchema):
  * used by the per-cluster OIDC provider picker (extra provider
  * fields) and the app install modal (any app's declared fields).
- * Rendering by field.type: select (with options), password, number,
- * otherwise text.
+ * Rendering by field.type: select (with options), credential (Quartermaster
+ * picker), password, number, otherwise text.
  */
 export function AppFieldInput({
   field,
@@ -48,8 +49,7 @@ export function AppFieldInput({
       <FieldHint lines={hintLines} />
     </div>
   );
-  if (field.type === "select" && (field.options?.length ?? 0) > 0) {
-    const opts = (field.options ?? []).map((o) => ({ value: o, label: o }));
+  if (field.type === "select" && (field.options?.length ?? 0) > 0) {    const opts = (field.options ?? []).map((o) => ({ value: o, label: o }));
     return (
       <div className="grid content-start gap-1.5">
         {labelRow}
@@ -71,6 +71,18 @@ export function AppFieldInput({
           </SelectContent>
         </Select>
       </div>
+    );
+  }
+  if (field.type === "credential") {
+    return (
+      <CredentialField
+        label={field.label + (field.required ? " *" : "")}
+        hintLines={hintLines}
+        value={value}
+        onChange={onChange}
+        disabled={inputDisabled}
+        placeholder={field.placeholder}
+      />
     );
   }
   return (

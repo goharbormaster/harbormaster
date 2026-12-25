@@ -50,7 +50,7 @@ type AppFieldSchema struct {
 	Key         string            `json:"key" yaml:"key"`
 	Label       string            `json:"label" yaml:"label"`
 	Labels      map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "select"
+	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "select", "credential"
 	Placeholder string            `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
 	Default     string            `json:"default,omitempty" yaml:"default,omitempty"`
 	Required    bool              `json:"required" yaml:"required"`

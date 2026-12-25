@@ -11,7 +11,7 @@ bundle README.
 
 ## Where they live
 
-`scripts/bundles.yaml` is the only source in git. The generator writes one
+`scripts/bundles/bundles.yaml` is the only source in git. The generator writes one
 directory per bundle:
 
 ```text
@@ -115,7 +115,8 @@ Helm readiness gate).
 
 ## Built-in bundles
 
-`base`, `observability`, `gitops`, `security`, `storage`, `data`,
-`messaging`, `service-mesh`, `homelab`, `dev-platform`, `full`. See
-`scripts/bundles.yaml` for their definitions - each one is a single
-concern, and `full` extends most of the others.
+`base`, `observability`, `gitops`, `security`, `secrets`, `storage`,
+`data`, `messaging`, `service-mesh`, `homelab`, `autoscaling`, `backup`,
+`identity`, `policy`, `dev-platform`, `full`. See
+`scripts/bundles/bundles.yaml` for their definitions - each one is a single
+concern, and `full` extends all the others.

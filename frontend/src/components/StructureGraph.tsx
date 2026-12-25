@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   GRAPH_NODE_H,
   layoutGraph,
+  wheelZoomFactor,
   type GraphEdge,
   type GraphNode,
   type PlacedGraphNode,
@@ -111,7 +112,7 @@ export function StructureGraph({
     lastFocus.current = id;
     if (!id) {
       // Clearing the search glides back to the fitted default view.
-      animateCamera(1, { x: 0, y: 0 }, 450);
+      moveCamera(1, { x: 0, y: 0 });
       return;
     }
     const n = byId.get(id);
@@ -119,8 +120,8 @@ export function StructureGraph({
     const next = Math.max(scale, 1.4);
     const cx = n.x + W / 2;
     const cy = n.y + GRAPH_NODE_H / 2;
-    // Longer, eased tween for search jumps.
-    animateCamera(next, { x: cx - placed.width / next / 2, y: cy - placed.height / next / 2 }, 450);
+    // Eased glide for search jumps.
+    moveCamera(next, { x: cx - placed.width / next / 2, y: cy - placed.height / next / 2 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId, byId]);
 
@@ -147,53 +148,97 @@ export function StructureGraph({
     .map((e, i) => ({ e, i }))
     .filter(({ e }) => visibleIds.has(e.from) || visibleIds.has(e.to));
 
-  // Zoom is tweened so the camera glides instead of jumping.
+  // Camera motion is target-based: wheel/buttons/search move a target and a
+  // rAF loop eases the rendered camera toward it. Rapid wheel events stack on
+  // the target instead of restarting a tween from a stale position, which is
+  // what made zooming feel slow.
   const animRef = useRef<number | null>(null);
+  const scaleRef = useRef(scale);
+  const camRef = useRef(cam);
+  const targetRef = useRef({ scale: 1, x: 0, y: 0 });
   useEffect(() => () => {
-    if (animRef.current) cancelAnimationFrame(animRef.current);
+    if (animRef.current != null) cancelAnimationFrame(animRef.current);
   }, []);
-  function animateCamera(nextScale: number, nextCam: { x: number; y: number }, duration = 180) {
-    const startScale = scale;
-    const startCam = { x: viewX, y: viewY };
-    const t0 = performance.now();
-    if (animRef.current) cancelAnimationFrame(animRef.current);
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / duration);
-      const k = 1 - Math.pow(1 - t, 3); // easeOutCubic
-      setScale(startScale + (nextScale - startScale) * k);
-      setCam({
-        x: startCam.x + (nextCam.x - startCam.x) * k,
-        y: startCam.y + (nextCam.y - startCam.y) * k,
-      });
-      if (t < 1) animRef.current = requestAnimationFrame(step);
+
+  const clampScale = (s: number) => Math.min(10, Math.max(0.4, s));
+  // Center of the rendered view for a camera, matching the clamping above
+  // (content smaller than the viewport stays centered).
+  const viewCenterOf = (s: number, c: { x: number; y: number }) => {
+    const vw = placed.width / s;
+    const vh = placed.height / s;
+    const maxX = Math.max(0, placed.width - vw);
+    const maxY = Math.max(0, placed.height - vh);
+    const x = maxX === 0 ? (placed.width - vw) / 2 : Math.min(Math.max(c.x, 0), maxX);
+    const y = maxY === 0 ? (placed.height - vh) / 2 : Math.min(Math.max(c.y, 0), maxY);
+    return { x: x + vw / 2, y: y + vh / 2 };
+  };
+  const startCameraLoop = () => {
+    if (animRef.current != null) return;
+    const step = () => {
+      animRef.current = null;
+      const target = targetRef.current;
+      const s = scaleRef.current;
+      const c = camRef.current;
+      const ds = target.scale - s;
+      const dx = target.x - c.x;
+      const dy = target.y - c.y;
+      if (Math.abs(ds) < 0.0008 && Math.abs(dx) < 0.2 && Math.abs(dy) < 0.2) {
+        scaleRef.current = target.scale;
+        camRef.current = { x: target.x, y: target.y };
+        setScale(target.scale);
+        setCam({ x: target.x, y: target.y });
+        return;
+      }
+      const k = 0.28;
+      const nextScale = s + ds * k;
+      const nextCam = { x: c.x + dx * k, y: c.y + dy * k };
+      scaleRef.current = nextScale;
+      camRef.current = nextCam;
+      setScale(nextScale);
+      setCam(nextCam);
+      animRef.current = requestAnimationFrame(step);
     };
     animRef.current = requestAnimationFrame(step);
+  };
+  function moveCamera(nextScale: number, nextCam: { x: number; y: number }) {
+    const s = clampScale(nextScale);
+    const vw = placed.width / s;
+    const vh = placed.height / s;
+    targetRef.current = {
+      scale: s,
+      x: Math.min(Math.max(nextCam.x, 0), Math.max(0, placed.width - vw)),
+      y: Math.min(Math.max(nextCam.y, 0), Math.max(0, placed.height - vh)),
+    };
+    startCameraLoop();
   }
   // Zoom keeps the view's center fixed, so the "camera" stays where the
-  // operator pointed it.
+  // operator pointed it. Factors stack on the target, not the rendered state.
   const zoomBy = (factor: number) => {
-    const next = Math.min(10, Math.max(0.4, scale * factor));
-    if (next === scale) return;
-    const cx = viewX + viewW / 2;
-    const cy = viewY + viewH / 2;
-    animateCamera(next, { x: cx - placed.width / next / 2, y: cy - placed.height / next / 2 });
+    const target = targetRef.current;
+    const next = clampScale(target.scale * factor);
+    if (next === target.scale) return;
+    const center = viewCenterOf(target.scale, target);
+    moveCamera(next, {
+      x: center.x - placed.width / next / 2,
+      y: center.y - placed.height / next / 2,
+    });
   };
-  const fit = () => {
-    animateCamera(1, { x: 0, y: 0 });
-  };
+  const fit = () => moveCamera(1, { x: 0, y: 0 });
   const zoomRef = useRef(zoomBy);
   useEffect(() => {
     zoomRef.current = zoomBy;
   });
 
   // Native wheel listener so preventDefault works (React attaches wheel
-  // handlers passively at the root).
+  // handlers passively at the root). deltaY is normalized across pixel/line/
+  // page modes and eased exponentially: one notch is ~20%, trackpads stay
+  // fine-grained.
   useEffect(() => {
     const el = svgRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      zoomRef.current(e.deltaY > 0 ? 0.9 : 1.1);
+      zoomRef.current(wheelZoomFactor(e.deltaY, e.deltaMode));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -206,6 +251,14 @@ export function StructureGraph({
     if (e.button !== 0) return;
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect) return;
+    // A drag takes over from any running camera glide.
+    if (animRef.current != null) {
+      cancelAnimationFrame(animRef.current);
+      animRef.current = null;
+    }
+    scaleRef.current = scale;
+    camRef.current = { x: viewX, y: viewY };
+    targetRef.current = { scale, x: viewX, y: viewY };
     const start = { x: e.clientX, y: e.clientY, camX: viewX, camY: viewY };
     const sx = viewW / rect.width;
     const sy = viewH / rect.height;
@@ -215,7 +268,10 @@ export function StructureGraph({
       const dx = ev.clientX - start.x;
       const dy = ev.clientY - start.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      setCam({ x: start.camX - dx * sx, y: start.camY - dy * sy });
+      const next = { x: start.camX - dx * sx, y: start.camY - dy * sy };
+      camRef.current = next;
+      targetRef.current = { ...targetRef.current, x: next.x, y: next.y };
+      setCam(next);
     };
     const up = () => {
       window.removeEventListener("pointermove", move);

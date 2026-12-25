@@ -126,7 +126,7 @@ func (s *Server) HandlePreviewApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleListAppBundles serves GET /api/bundles: the catalog app bundles
-// (scripts/bundles.yaml, generated next to the catalog) with every extends
+// (scripts/bundles/bundles.yaml, generated next to the catalog) with every extends
 // chain resolved into one ordered app list.
 func (s *Server) HandleListAppBundles(w http.ResponseWriter, r *http.Request) {
 	bundles, err := apps.LoadBundles(filepath.Join(s.cfg.DataDir, apps.BundlesDirName))

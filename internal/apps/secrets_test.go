@@ -44,12 +44,14 @@ func TestResolveInstallFieldSecrets(t *testing.T) {
 		return "resolved-" + ref, nil
 	})
 	req := &InstallRequest{
-		Fields: map[string]string{"token": "{{ qm:cred_x }}", "plain": "x"},
+		Fields: map[string]string{"token": "{{ qm:cred_x }}", "bare": "qm:cred_y", "plain": "x"},
 	}
 	if err := m.resolveInstallFieldSecrets(context.Background(), req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Fields["token"] != "resolved-qm:cred_x" || req.Fields["plain"] != "x" {
+	if req.Fields["token"] != "resolved-qm:cred_x" ||
+		req.Fields["bare"] != "resolved-qm:cred_y" ||
+		req.Fields["plain"] != "x" {
 		t.Errorf("fields = %v", req.Fields)
 	}
 }
