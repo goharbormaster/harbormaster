@@ -35,10 +35,18 @@ def latest_release(full_repo: str, token: str):
         raise
 
 
+OWNER = "goharbormaster"
+
+
 def requested_repos() -> list[str]:
-    """Repositories the workflow asks to track (one per line)."""
+    """Repositories the workflow asks to track, normalized to owner/name."""
     raw = os.environ.get("REPOSITORIES", "")
-    return [line.strip() for line in raw.splitlines() if line.strip()]
+    repos = []
+    for line in raw.splitlines():
+        name = line.strip()
+        if name:
+            repos.append(name if "/" in name else f"{OWNER}/{name}")
+    return repos
 
 
 def add_entries(text: str, repos: list[str], token: str):
@@ -52,7 +60,7 @@ def add_entries(text: str, repos: list[str], token: str):
     for full in repos:
         if f'"repo": "{full}"' in "".join(lines):
             continue
-        repo_name = full.split("/", 1)[1]
+        repo_name = full.rsplit("/", 1)[-1]
         kind = "drydock" if repo_name.startswith("drydock-") else "barrelman"
         short = repo_name[len(kind) + 1:] if repo_name.startswith(kind + "-") else repo_name
         tag = latest_release(full, token)
