@@ -25,8 +25,12 @@ on:
       - "**/*.go"
       - "go.mod"
       - "go.sum"
-      - "scripts/apps/apps.yaml"
+      - "scripts/apps"
+      - "scripts/apps/**"
+      - "scripts/bundles"
+      - "scripts/bundles/**"
       - "frontend/package-lock.json"
+      - "frontend/package.json"
 
 jobs:
   go:

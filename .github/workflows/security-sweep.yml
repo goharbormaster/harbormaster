@@ -14,6 +14,8 @@ env:
   # the runner git defaults to SHA-1 ('mismatched algorithms').
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
+  # Pinned so the weekly scan is reproducible (bump deliberately).
+  GOVULNCHECK_VERSION: v1.11.0
 
 permissions:
   contents: read
@@ -36,7 +38,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION} ./...
 
   npm-audit:
     name: Frontend dependency audit
