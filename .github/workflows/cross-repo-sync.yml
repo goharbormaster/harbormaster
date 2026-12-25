@@ -30,9 +30,12 @@ on:
           - drydock-libvirt
           - drydock-openstack
           - drydock-ec2
+          - drydock-kubevirt
           - barrelman-telegram
           - barrelman-email
           - barrelman-webhook
+          - barrelman-discord
+          - barrelman-slack
           - drydock-template
           - barrelmen-template
       dry_run:
@@ -144,6 +147,14 @@ jobs:
             checkout_dir: drydock
             ext: hdp
             asset_prefix: harbormaster-ec2
+          - repo: drydock-kubevirt
+            kind: drydock
+            kind_cap: Drydock
+            label: KubeVirt drydock
+            short: kubevirt
+            checkout_dir: drydock
+            ext: hdp
+            asset_prefix: drydock-kubevirt
           - repo: barrelman-telegram
             kind: barrelman
             kind_cap: Barrelman
@@ -168,6 +179,22 @@ jobs:
             checkout_dir: barrelman
             ext: hbp
             asset_prefix: barrelman-webhook
+          - repo: barrelman-discord
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Discord barrelman
+            short: discord
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelman-discord
+          - repo: barrelman-slack
+            kind: barrelman
+            kind_cap: Barrelman
+            label: Slack barrelman
+            short: slack
+            checkout_dir: barrelman
+            ext: hbp
+            asset_prefix: barrelman-slack
           - repo: drydock-template
             kind: drydock
             kind_cap: Drydock
