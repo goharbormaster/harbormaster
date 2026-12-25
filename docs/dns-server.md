@@ -26,6 +26,10 @@ The listener can also be started/stopped at runtime: Settings →
 Networks → **Run DNS server** + the listen address (the same setting as
 `networks.dnsAddr`; see [settings.md](settings.md)).
 
+In Docker, Helm or systemd deployments set the same environment variable
+and publish the port (53/UDP+TCP) - see `deploy/README.md`;
+`demos/dns/` is a runnable example.
+
 It serves both **UDP and TCP** on the address, answering the managed
 zones authoritatively:
 

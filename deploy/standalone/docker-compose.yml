@@ -16,6 +16,14 @@ services:
       HARBORMASTER_SSH_KNOWN_HOSTS: /data/.ssh/known_hosts
     ports:
       - "127.0.0.1:8080:8080"
+      # Embedded DNS and app ingress relay (opt-in): set
+      # HARBORMASTER_DNS_ADDR / HARBORMASTER_INGRESS_ADDR in .env first,
+      # then publish the matching ports. Ports below 1024 need a
+      # privileged container or host networking on some hosts.
+      # - "53:53/udp"
+      # - "53:53/tcp"
+      # - "80:80"
+      # - "443:443"
     volumes:
       - harbormaster-data:/data
       # Community drydock plugin binaries staged by the operator:

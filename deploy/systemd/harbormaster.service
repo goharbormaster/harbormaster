@@ -25,6 +25,9 @@ TimeoutStopSec=20s
 
 # Hardening (relax ReadWritePaths only if you customize paths).
 NoNewPrivileges=true
+# Uncomment when the embedded DNS (53) or ingress relay (80/443) binds a
+# privileged port; the env file then enables them.
+# AmbientCapabilities=CAP_NET_BIND_SERVICE
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
