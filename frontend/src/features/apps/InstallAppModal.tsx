@@ -231,9 +231,12 @@ export function InstallAppModal({
   if (!app) return null;
   const requires = requirementGroups(app);
   const showRequirements = hasRequirements(app);
-  const missingRequired = (app.fields ?? []).some(
-    (f) => f.required && !(form.fields[f.key] ?? f.default ?? "").trim(),
+  const missingRequiredKeys = new Set(
+    (app.fields ?? [])
+      .filter((f) => f.required && !(form.fields[f.key] ?? f.default ?? "").trim())
+      .map((f) => f.key),
   );
+  const missingRequired = missingRequiredKeys.size > 0;
 
   return (
     <Dialog
@@ -328,6 +331,7 @@ export function InstallAppModal({
                 fields={app.fields ?? []}
                 values={form.fields}
                 disabled={submitting}
+                invalidKeys={missingRequiredKeys}
                 onChange={(key, v) =>
                   setForm((f) => ({ ...f, fields: { ...f.fields, [key]: v } }))
                 }

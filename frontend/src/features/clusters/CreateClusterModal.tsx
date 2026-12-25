@@ -17,6 +17,7 @@ import { ClusterConnSection } from "./ClusterConnSection";
 import { ClusterNetworkSection } from "./ClusterNetworkSection";
 import { useClusterForm } from "./useClusterForm";
 import { api } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import {
   buildCreateClusterPayload,
   emptyForm,
@@ -305,9 +306,7 @@ function CreateClusterModalInner({
       onCreated?.();
       void queryClient.invalidateQueries({ queryKey: ["clusters"] });
     },
-    onError: () => {
-      // Legacy only logs; keep parity (button re-enables via finally state).
-    },
+    onError: (err) => toast.error(errText(err, t("common.failed"))),
     onSettled: () => setSubmitting(false),
   });
 

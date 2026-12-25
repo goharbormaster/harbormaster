@@ -489,6 +489,24 @@ export function ZoneDetail({
   );
 }
 
+function isValidIPv4(v: string): boolean {
+  const parts = v.split(".");
+  return (
+    parts.length === 4 &&
+    parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)
+  );
+}
+
+function isValidIPv6(v: string): boolean {
+  try {
+    // The URL parser validates the bracketed host as an IPv6 literal.
+    new URL(`http://[${v}]`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function RecordDialog({
   domain,
   record,
@@ -522,6 +540,14 @@ function RecordDialog({
   }));
   const set = (key: keyof typeof form, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+  const trimmedValue = form.value.trim();
+  // A/AAAA values are addresses: reject malformed ones before the server.
+  const valueError =
+    trimmedValue && form.type === "A" && !isValidIPv4(trimmedValue)
+      ? t("networks.dns.value.invalid.ip", { type: "A" })
+      : trimmedValue && form.type === "AAAA" && !isValidIPv6(trimmedValue)
+        ? t("networks.dns.value.invalid.ip", { type: "AAAA" })
+        : "";
   const submit = () => {
     onSubmit({
       domain: form.domain.trim(),
@@ -577,7 +603,15 @@ function RecordDialog({
             </Select>
           </Field>
           <Field label={t("networks.dns.value")}>
-            <Input value={form.value} onChange={(e) => set("value", e.target.value)} />
+            <Input
+              value={form.value}
+              aria-invalid={valueError ? true : undefined}
+              className={valueError ? "border-destructive" : undefined}
+              onChange={(e) => set("value", e.target.value)}
+            />
+            {valueError ? (
+              <p className="text-xs text-destructive">{valueError}</p>
+            ) : null}
           </Field>
           <Field label={t("networks.dns.ttl")}>
             <Input
@@ -631,7 +665,7 @@ function RecordDialog({
           <Button variant="outline" onClick={onClose}>
             {t("settings.cancel")}
           </Button>
-          <Button disabled={!form.value.trim()} onClick={submit}>
+          <Button disabled={!form.value.trim() || !!valueError} onClick={submit}>
             {t("networks.save")}
           </Button>
         </DialogFooter>

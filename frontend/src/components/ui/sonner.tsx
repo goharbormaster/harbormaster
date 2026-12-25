@@ -12,6 +12,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       closeButton
+      richColors
       icons={{
         success: (
           <CircleCheckIcon className="size-4" />
@@ -34,6 +35,20 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-bg": "var(--popover)",
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
+          // Type colors follow the app palette instead of Sonner's
+          // light/dark presets (richColors reads these).
+          "--success-bg": "color-mix(in oklch, var(--success) 12%, var(--popover))",
+          "--success-border": "color-mix(in oklch, var(--success) 45%, var(--popover))",
+          "--success-text": "var(--success)",
+          "--info-bg": "color-mix(in oklch, var(--primary) 12%, var(--popover))",
+          "--info-border": "color-mix(in oklch, var(--primary) 45%, var(--popover))",
+          "--info-text": "var(--primary)",
+          "--warning-bg": "color-mix(in oklch, var(--warn) 14%, var(--popover))",
+          "--warning-border": "color-mix(in oklch, var(--warn) 45%, var(--popover))",
+          "--warning-text": "var(--warn)",
+          "--error-bg": "color-mix(in oklch, var(--danger) 12%, var(--popover))",
+          "--error-border": "color-mix(in oklch, var(--danger) 45%, var(--popover))",
+          "--error-text": "var(--danger)",
           "--border-radius": "var(--radius)",
           // Close button on the right: Sonner pins it to the start
           // (left) side for bottom-right toasts via these vars;

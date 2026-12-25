@@ -158,6 +158,7 @@ export function ResourcesTab({
   inspectable,
   clusterStatus,
   initialNamespace,
+  initialSearch,
 }: {
   refLabel: string;
   clusterName?: string;
@@ -165,6 +166,7 @@ export function ResourcesTab({
   inspectable: boolean;
   clusterStatus?: string;
   initialNamespace?: string;
+  initialSearch?: string;
 }) {
   const { t } = useT();
   const canWriteResources = usePermission(PERMS.resourcesWrite);
@@ -205,7 +207,7 @@ export function ResourcesTab({
     ) ?? meta;
 
   const [namespaceSel, setNamespaceSel] = useState(initialNamespace ?? "_all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [kindQuery, setKindQuery] = useState("");
   // Kind-rail categories start collapsed (all hidden by default).
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});

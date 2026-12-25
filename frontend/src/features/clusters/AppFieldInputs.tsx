@@ -24,11 +24,14 @@ export function AppFieldInput({
   value,
   onChange,
   disabled,
+  invalid,
 }: {
   field: AppFieldSchema;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** Required field left empty: marks the control as invalid. */
+  invalid?: boolean;
 }) {
   const { t } = useT();
   const inputDisabled = disabled;
@@ -54,13 +57,17 @@ export function AppFieldInput({
       <div className="grid content-start gap-1.5">
         {labelRow}
         <Select
-          value={value || opts[0].value}
+          value={value}
           items={opts}
           disabled={inputDisabled}
           onValueChange={(v) => v && onChange(v)}
         >
-          <SelectTrigger className="w-full" aria-label={field.label}>
-            <SelectValue />
+          <SelectTrigger
+            className={`w-full ${invalid ? "border-destructive" : ""}`}
+            aria-label={field.label}
+            aria-invalid={invalid || undefined}
+          >
+            <SelectValue placeholder={field.placeholder ?? field.label} />
           </SelectTrigger>
           <SelectContent>
             {opts.map((o) => (
@@ -94,6 +101,8 @@ export function AppFieldInput({
         placeholder={field.placeholder ?? ""}
         disabled={inputDisabled}
         aria-label={field.label}
+        aria-invalid={invalid || undefined}
+        className={invalid ? "border-destructive" : undefined}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -110,11 +119,14 @@ export function AppFieldsForm({
   values,
   onChange,
   disabled,
+  invalidKeys,
 }: {
   fields: AppFieldSchema[];
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
   disabled?: boolean;
+  /** Keys of required fields left empty (rendered invalid). */
+  invalidKeys?: Set<string>;
 }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -125,6 +137,7 @@ export function AppFieldsForm({
           value={values[f.key] ?? f.default ?? ""}
           onChange={(v) => onChange(f.key, v)}
           disabled={disabled}
+          invalid={invalidKeys?.has(f.key)}
         />
       ))}
     </div>

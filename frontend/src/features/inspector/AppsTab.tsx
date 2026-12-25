@@ -351,6 +351,9 @@ function AppsTabInner({
     onSuccess: (_data, vars) => {
       setInstallingIds((prev) => new Set(prev).add(vars.app.id));
       setPolling(true);
+      // Close the install dialog only once the job is accepted: a rejected
+      // install keeps the form (and the user's edits) open.
+      setInstallApp(null);
     },
     onError: (err, vars) => {
       setInstallingIds((prev) => {
@@ -374,9 +377,7 @@ function AppsTabInner({
 
   const submitInstall = (form: InstallForm) => {
     if (!installApp) return;
-    const app = installApp;
-    setInstallApp(null);
-    installCatalogApp(app, form);
+    installCatalogApp(installApp, form);
   };
 
   // --- bundle install wizard (apps in the bundle's resolved order) ---

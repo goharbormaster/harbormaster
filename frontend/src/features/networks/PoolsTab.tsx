@@ -455,7 +455,10 @@ function PoolDialog({ pool, onClose }: { pool: NetworkPool | null; onClose: () =
           <Button variant="outline" onClick={onClose}>
             {t("settings.cancel")}
           </Button>
-          <Button disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+          <Button
+            disabled={saveMutation.isPending || !form.name.trim() || !form.cidr.trim()}
+            onClick={() => saveMutation.mutate()}
+          >
             {t("networks.save")}
           </Button>
         </DialogFooter>

@@ -79,8 +79,17 @@ export function ClusterDetail() {
   );
   const [tab, setTab] = useState<string>(initialNamespace ? "resources" : "overview");
   const [resourcesNamespace, setResourcesNamespace] = useState<string | undefined>(initialNamespace);
+  const [resourcesSearch, setResourcesSearch] = useState("");
   const openNamespace = (ns: string) => {
     setResourcesNamespace(ns);
+    setResourcesSearch("");
+    setTab("resources");
+  };
+  // Vulnerability "used by" entries deep-link to the parent workload in
+  // the resources tab (pod name, or the workload when no pod is known).
+  const openWorkload = (target: { namespace?: string; pod?: string; workload?: string }) => {
+    setResourcesNamespace(target.namespace || undefined);
+    setResourcesSearch(target.pod || target.workload || "");
     setTab("resources");
   };
   // App-install live logs (legacy: detailLogs app-install mode +
@@ -481,7 +490,7 @@ export function ClusterDetail() {
         ) : tab === "update" ? (
           <UpdateTab refLabel={ref} onOpenNamespace={openNamespace} />
         ) : tab === "vulnerabilities" ? (
-          <VulnsTab refLabel={ref} />
+          <VulnsTab refLabel={ref} onOpenResource={openWorkload} />
         ) : tab === "resources" ? (
           <ResourcesTab
             refLabel={ref}
@@ -490,6 +499,7 @@ export function ClusterDetail() {
             inspectable={inspectable}
             clusterStatus={displayStatus}
             initialNamespace={resourcesNamespace}
+            initialSearch={resourcesSearch}
           />
         ) : tab === "garbage" ? (
           <BilgeTab refLabel={ref} clusterName={clusterName} inspectable={inspectable} onOpenNamespace={openNamespace} />

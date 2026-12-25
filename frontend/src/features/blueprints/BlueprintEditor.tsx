@@ -305,6 +305,27 @@ export function BlueprintEditor({
   const diskSchema = perNodeSchema.filter((f) => f.target === "disk");
   const runtimeApps = useMemo(() => appsQuery.data, [appsQuery.data]);
 
+  // Selected apps whose required fields are still empty: saving would only
+  // fail server-side, so block it and name them.
+  const missingRequiredApps = useMemo(() => {
+    const byId = new Map((appsQuery.data ?? []).map((a) => [a.id, a]));
+    const list = Array.isArray(spec.apps) ? (spec.apps as Dict[]) : [];
+    const out: string[] = [];
+    for (const entry of list) {
+      const app = byId.get(str(entry.appId));
+      if (!app) continue;
+      const fields = asDict(entry.fields);
+      if (
+        (app.fields ?? []).some(
+          (f) => f.required && !String(fields[f.key] ?? f.default ?? "").trim(),
+        )
+      ) {
+        out.push(app.name || app.id);
+      }
+    }
+    return out;
+  }, [appsQuery.data, spec.apps]);
+
   // App set saved in the blueprint: preselected in the create-cluster
   // view when the blueprint is instantiated.
   const apps = Array.isArray(spec.apps) ? (spec.apps as Dict[]) : [];
@@ -476,9 +497,23 @@ export function BlueprintEditor({
             {readOnly ? t("common.close") : t("settings.cancel")}
           </Button>
           {readOnly ? null : (
-            <Button disabled={save.isPending || !name.trim()} onClick={() => save.mutate()}>
-              {t("blueprints.save")}
-            </Button>
+            <>
+              {missingRequiredApps.length > 0 ? (
+                <p className="mr-auto self-center text-xs text-destructive">
+                  {t("blueprints.apps.missing.required.fields", {
+                    apps: missingRequiredApps.join(", "),
+                  })}
+                </p>
+              ) : null}
+              <Button
+                disabled={
+                  save.isPending || !name.trim() || missingRequiredApps.length > 0
+                }
+                onClick={() => save.mutate()}
+              >
+                {t("blueprints.save")}
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>

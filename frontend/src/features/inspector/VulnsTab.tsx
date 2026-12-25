@@ -124,17 +124,22 @@ function SevBadge({ severity }: { severity?: string }) {
   );
 }
 
-function usagesLabel(usages: VulnUsage[] | undefined): string[] {
+interface UsageEntry {
+  key: string;
+  label: string;
+  usage: VulnUsage;
+}
+
+function usageEntries(usages: VulnUsage[] | undefined): UsageEntry[] {
   const seen = new Set<string>();
-  const parts: string[] = [];
+  const out: UsageEntry[] = [];
   for (const u of usages || []) {
     const key = `${u.namespace || ""}/${u.workload || u.pod || ""}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      parts.push(key);
-    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, label: key, usage: u });
   }
-  return parts;
+  return out;
 }
 
 function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -153,14 +158,25 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
  * tracked-job polling (incl. ticker-started scan toast), and the
  * per-cluster auto-scan interval combobox.
  */
-export function VulnsTab({ refLabel }: { refLabel: string }) {
+export function VulnsTab({
+  refLabel,
+  onOpenResource,
+}: {
+  refLabel: string;
+  /** Deep-links a "used by" workload to the resources tab. */
+  onOpenResource?: (target: { namespace?: string; pod?: string; workload?: string }) => void;
+}) {
   const { t } = useT();
   const canWriteVulns = usePermission(PERMS.resourcesWrite);
   const queryClient = useQueryClient();
   const [polling, setPolling] = useState(false);
+  // True until the mount-time status check finishes: the scan button
+  // stays blocked so a manual scan cannot race a running one.
+  const [resumePending, setResumePending] = useState(true);
   const [stageText, setStageText] = useState<string | null>(null);
   const [modalImageIdx, setModalImageIdx] = useState<number | null>(null);
   const [modalVuln, setModalVuln] = useState<VulnFinding | null>(null);
+  const [sevFilter, setSevFilter] = useState<string | null>(null);
   const notifiedRef = useRef(false);
   const pollTimerRef = useRef<number | undefined>(undefined);
 
@@ -187,7 +203,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
     pollTimerRef.current = window.setInterval(async () => {
       try {
         const st = await api.get<AppJobStatus>(
-          `/api/clusters/${encodeURIComponent(refLabel)}/apps/status`,
+          `/api/clusters/${encodeURIComponent(refLabel)}/vulnerabilities/status`,
         );
         if (!st || st.state === "running") {
           if (st?.stage) {
@@ -221,14 +237,17 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
   // Resume watching a still-running scan on mount.
   useEffect(() => {
     let cancelled = false;
+    setResumePending(true);
     (async () => {
       try {
         const st = await api.get<AppJobStatus>(
-          `/api/clusters/${encodeURIComponent(refLabel)}/apps/status`,
+          `/api/clusters/${encodeURIComponent(refLabel)}/vulnerabilities/status`,
         );
         if (!cancelled && st?.state === "running") startPolling(false);
       } catch {
         /* best effort */
+      } finally {
+        if (!cancelled) setResumePending(false);
       }
     })();
     return () => {
@@ -314,7 +333,11 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
             value={String(result?.autoScanIntervalMinutes || 0)}
             items={AUTO_SCAN_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
             onValueChange={(v) => {
-              if (v !== null) autoScanMutation.mutate(Number(v));
+              if (v === null) return;
+              // Re-selecting the current interval would toast "updated" for
+              // an unchanged value.
+              if (Number(v) === (result?.autoScanIntervalMinutes || 0)) return;
+              autoScanMutation.mutate(Number(v));
             }}
           >
             <SelectTrigger id="vuln-auto-scan" className="w-36" aria-label={t("vuln.auto.scan.interval")}>
@@ -330,7 +353,7 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
           </Select>
           {canWriteVulns ? (
             <Button
-              disabled={polling || scanMutation.isPending}
+              disabled={resumePending || polling || scanMutation.isPending}
               onClick={() => scanMutation.mutate()}
             >
               <ScanSearch className="mr-1 h-4 w-4" />
@@ -349,22 +372,42 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
 
       {result?.scanned ? (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {chips.map(([label, value, sev]) => (
-            <span
-              key={label}
-              className="rounded-full px-2 py-0.5 text-xs font-semibold"
-              style={{
-                background: sev ? SEVERITY_STYLE[sev] : "var(--muted)",
-                color: sev ? "var(--primary-foreground)" : "var(--text)",
-              }}
-            >
-              {label}: {value}
-            </span>
-          ))}
+          {chips.map(([label, value, sev]) => {
+            const active = sev !== undefined && sevFilter === sev;
+            if (!sev) {
+              return (
+                <span
+                  key={label}
+                  className="rounded-full px-2 py-0.5 text-xs font-semibold"
+                  style={{ background: "var(--muted)", color: "var(--text)" }}
+                >
+                  {label}: {value}
+                </span>
+              );
+            }
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSevFilter(active ? null : sev)}
+                className={`cursor-pointer rounded-full px-2 py-0.5 text-xs font-semibold transition-opacity ${
+                  active ? "ring-2 ring-[var(--text)] ring-offset-1 ring-offset-[var(--background)]" : ""
+                }`}
+                style={{
+                  background: SEVERITY_STYLE[sev],
+                  color: "var(--primary-foreground)",
+                  opacity: sevFilter && !active ? 0.55 : 1,
+                }}
+              >
+                {label}: {value}
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
-      <div className="mt-3 rounded-lg border">
+      <div className="mt-3 max-h-[60vh] overflow-auto rounded-lg border">
         <Table>
           <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
             <TableRow>
@@ -396,16 +439,24 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
                   {t("vuln.no.scan.results.yet.click.scan")}
                 </TableCell>
               </TableRow>
-            ) : !(result.items || []).length ? (
+            ) : !(result.items || []).some(
+                (item) =>
+                  !sevFilter ||
+                  (item.counts?.[sevFilter.toLowerCase()] ?? 0) > 0,
+              ) ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-muted-foreground">
-                  {t("vuln.no.container.images.found.in.this")}
+                  {sevFilter
+                    ? t("vuln.no.images.match.filter")
+                    : t("vuln.no.container.images.found.in.this")}
                 </TableCell>
               </TableRow>
             ) : (
               result.items!.map((item, idx) => {
-                const workloads = usagesLabel(item.usages);
-                const usedBy = workloads.length ? workloads.join(", ") : "—";
+                if (sevFilter && (item.counts?.[sevFilter.toLowerCase()] ?? 0) === 0) {
+                  return null;
+                }
+                const entries = usageEntries(item.usages);
                 const usagesTitle = (item.usages || [])
                   .map((u) => `${u.namespace || ""}/${u.pod || ""} (${u.container || ""})`)
                   .join(", ");
@@ -439,7 +490,32 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
                         </>
                       ) : null}
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{usedBy}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {entries.length === 0 ? (
+                        "—"
+                      ) : (
+                        entries.map((entry, i) => (
+                          <span key={entry.key}>
+                            {i > 0 ? ", " : null}
+                            {onOpenResource ? (
+                              <button
+                                type="button"
+                                className="cursor-pointer text-primary hover:underline"
+                                title={`${entry.usage.pod || entry.usage.workload || ""} (${entry.usage.container || ""})`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenResource(entry.usage);
+                                }}
+                              >
+                                {entry.label}
+                              </button>
+                            ) : (
+                              entry.label
+                            )}
+                          </span>
+                        ))
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">{item.error ? "—" : countCell(counts.critical || 0)}</TableCell>
                     <TableCell className="text-right">{item.error ? "—" : countCell(counts.high || 0)}</TableCell>
                     <TableCell className="text-right">{item.error ? "—" : countCell(counts.medium || 0)}</TableCell>
@@ -474,7 +550,11 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
             modalVuln ? (
               <VulnDetail vuln={modalVuln} onBack={() => setModalVuln(null)} />
             ) : (
-              <ImageList item={modalImage} onOpenVuln={setModalVuln} />
+              <ImageList
+                item={modalImage}
+                onOpenVuln={setModalVuln}
+                onOpenResource={onOpenResource}
+              />
             )
           ) : null}
         </DialogContent>
@@ -486,14 +566,14 @@ export function VulnsTab({ refLabel }: { refLabel: string }) {
 function ImageList({
   item,
   onOpenVuln,
+  onOpenResource,
 }: {
   item: VulnImage;
   onOpenVuln: (v: VulnFinding) => void;
+  onOpenResource?: (target: { namespace?: string; pod?: string; workload?: string }) => void;
 }) {
   const { t } = useT();
-  const usages = (item.usages || []).map((u) =>
-    `${u.namespace || ""}/${u.workload || u.pod || ""} · ${u.pod || ""} (${u.container || ""})`,
-  );
+  const usages = usageEntries(item.usages);
   const counts = item.counts || {};
   const vulns = item.vulnerabilities || [];
   const vulnSort = useTableSort<"severity" | "id" | "package" | "installed" | "fixed">(
@@ -529,7 +609,26 @@ function ImageList({
         <div>
           <strong>{t("vuln.used.by.2")}:</strong>
           <br />
-          {usages.length ? usages.map((u, i) => <div key={i}>{u}</div>) : "—"}
+          {usages.length
+            ? usages.map((entry) => {
+                const label = `${entry.label} · ${entry.usage.pod || ""} (${entry.usage.container || ""})`;
+                return (
+                  <div key={entry.key}>
+                    {onOpenResource ? (
+                      <button
+                        type="button"
+                        className="cursor-pointer text-left text-primary hover:underline"
+                        onClick={() => onOpenResource(entry.usage)}
+                      >
+                        {label}
+                      </button>
+                    ) : (
+                      label
+                    )}
+                  </div>
+                );
+              })
+            : "—"}
         </div>
       </div>
       {item.error ? (
@@ -553,7 +652,7 @@ function ImageList({
               unknown: counts.unknown || 0,
             })}
           </p>
-          <div className="overflow-hidden rounded-lg border">
+          <div className="max-h-[55vh] overflow-auto rounded-lg border">
             <Table>
               <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
                 <TableRow>
@@ -608,6 +707,9 @@ function VulnDetail({ vuln, onBack }: { vuln: VulnFinding; onBack: () => void })
     ? `${t("vuln.cvss.score.source", { score: String(vuln.cvssScore), source: vuln.cvssSource || "" })}${vuln.cvssVector ? ` · ${vuln.cvssVector}` : ""}`
     : "";
   const refs = [vuln.primaryLink, ...(vuln.references || [])].filter(Boolean) as string[];
+  const cveUrl = /^CVE-\d{4}-\d+$/i.test(vuln.id ?? "")
+    ? `https://www.cve.org/CVERecord?id=${(vuln.id ?? "").toUpperCase()}`
+    : "";
 
   return (
     <div>
@@ -616,7 +718,19 @@ function VulnDetail({ vuln, onBack }: { vuln: VulnFinding; onBack: () => void })
         {t("vuln.back.to.vulnerabilities")}
       </Button>
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
-        <strong className="text-base">{vuln.id || "—"}</strong>
+        {cveUrl ? (
+          <a
+            href={cveUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-base font-bold text-primary hover:underline"
+            title={cveUrl}
+          >
+            {vuln.id}
+          </a>
+        ) : (
+          <strong className="text-base">{vuln.id || "—"}</strong>
+        )}
         <SevBadge severity={vuln.severity} />
       </div>
       <FieldRow label={t("vuln.title")}>{vuln.title || "—"}</FieldRow>

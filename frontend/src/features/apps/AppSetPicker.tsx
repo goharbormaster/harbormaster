@@ -90,6 +90,15 @@ export function AppSetPicker({
     closeEdit();
   };
   const editingApp = editingId ? byId.get(editingId) : undefined;
+  // Required fields left empty block saving the app configuration.
+  const draftMissingKeys = new Set(
+    (editingApp?.fields ?? [])
+      .filter(
+        (f) =>
+          f.required && !(((draft?.fields ?? {})[f.key] ?? f.default ?? "").trim()),
+      )
+      .map((f) => f.key),
+  );
 
   return (
     <div className="grid gap-3">
@@ -191,6 +200,7 @@ export function AppSetPicker({
                   field={f}
                   value={(draft.fields ?? {})[f.key] ?? f.default ?? ""}
                   disabled={draftReadOnly}
+                  invalid={draftMissingKeys.has(f.key)}
                   onChange={(v) =>
                     setDraft({ ...draft, fields: { ...(draft.fields ?? {}), [f.key]: v } })
                   }
@@ -212,7 +222,11 @@ export function AppSetPicker({
             <Button variant="outline" onClick={closeEdit}>
               {draftReadOnly ? t("common.close") : t("settings.cancel")}
             </Button>
-            {draftReadOnly ? null : <Button onClick={saveDraft}>{t("blueprints.save")}</Button>}
+            {draftReadOnly ? null : (
+              <Button disabled={draftMissingKeys.size > 0} onClick={saveDraft}>
+                {t("blueprints.save")}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

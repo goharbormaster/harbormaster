@@ -311,7 +311,7 @@ function UploadAppModal({
       onClose();
       onUploaded();
     } catch (err) {
-      console.error("Upload failed:", err);
+      toast.error(errText(err, t("apps.installation.failed")));
     } finally {
       setSubmitting(false);
     }

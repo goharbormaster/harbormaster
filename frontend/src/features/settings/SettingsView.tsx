@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/auth/AuthProvider";
 import { useT } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import {
   DEFAULT_NODE_AUTOSCALER,
   type DrydockInfo,
@@ -328,7 +329,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: (err) => {
-      console.error("Failed to save settings:", err);
+      toast.error(errText(err, t("settings.failed.to.save.settings")));
     },
   });
 
@@ -343,8 +344,8 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         setTrivyStatus(status);
         toast.success(t("settings.trivy.downloaded.version", { version: status?.version || "" }));
       }
-    } catch {
-      /* api error already surfaced by mutation caller pattern */
+    } catch (err) {
+      toast.error(errText(err, t("common.failed")));
     } finally {
       setDownloading(null);
     }

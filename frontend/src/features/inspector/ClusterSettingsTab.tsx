@@ -16,6 +16,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import type { ClusterRecord } from "@/lib/cluster";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { NodeAutoscalerFields } from "@/features/clusters/NodeAutoscalerFields";
@@ -134,9 +135,7 @@ export function ClusterSettingsTab({
       }
       onApplied?.();
     },
-    onError: (err) => {
-      console.error("Failed to apply cluster settings:", err);
-    },
+    onError: (err) => toast.error(errText(err, t("common.failed"))),
   });
 
   const [blueprintForm, setBlueprintForm] = useState<{ name: string; description: string } | null>(null);

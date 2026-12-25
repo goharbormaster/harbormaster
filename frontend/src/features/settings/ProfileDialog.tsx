@@ -64,7 +64,7 @@ export function ProfileDialog({
       invalidateMe();
     },
     onError: (err) => {
-      toast.error(err instanceof ApiError ? err.body : t("ui.avatar.removed"));
+      toast.error(err instanceof ApiError ? err.body : t("ui.avatar.remove.failed"));
     },
     onSettled: () => setBusy(false),
   });
