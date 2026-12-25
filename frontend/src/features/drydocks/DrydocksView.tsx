@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Anchor, BookOpen, Package, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -49,7 +50,7 @@ export function DrydocksView() {
     queryKey: ["drydocks"],
     queryFn: () => api.get<DrydockInfo[]>("/api/drydocks"),
   });
-  const drydocks = drydocksQuery.data ?? [];
+  const drydocks = useMemo(() => drydocksQuery.data ?? [], [drydocksQuery.data]);
   const readmeDrydock = drydocks.find((d) => d.name === readmeName);
   const fieldsDrydock = drydocks.find((d) => d.name === fieldsName);
   // Filter chips (Apps catalog pattern): counts over the full list.
@@ -63,9 +64,11 @@ export function DrydocksView() {
     return counts;
   }, [drydocks]);
 
-  useEffect(() => {
+  const [prevFilterCounts, setPrevFilterCounts] = useState(filterCounts);
+  if (filterCounts !== prevFilterCounts) {
+    setPrevFilterCounts(filterCounts);
     if (filter && !filterCounts.has(filter)) setFilter(null);
-  }, [filter, filterCounts]);
+  }
 
   const filteredDrydocks = drydocks.filter((d) => {
     if (filter === "settings" && !(d.settingsSchema ?? []).length) return false;
@@ -298,7 +301,11 @@ export function DrydocksView() {
           </DialogHeader>
           <div className="markdown-body text-sm">
             {readmeDrydock?.description ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeRaw]}
+                disallowedElements={UNSAFE_MD_ELEMENTS}
+              >
                 {readmeDrydock.description}
               </ReactMarkdown>
             ) : null}

@@ -193,6 +193,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusBadRequest, "jobsRetentionDays must be >= 0")
 		return
 	}
+	if req.Metrics.HistoryRetentionDays != nil && (*req.Metrics.HistoryRetentionDays < 0 || *req.Metrics.HistoryRetentionDays > config.MaxMetricsHistoryRetentionDays) {
+		writeAuthError(w, http.StatusBadRequest, fmt.Sprintf("metrics.historyRetentionDays must be between 0 and %d", config.MaxMetricsHistoryRetentionDays))
+		return
+	}
 	if err := req.ValidateUpdates(); err != nil {
 		writeAuthError(w, http.StatusBadRequest, err.Error())
 		return
@@ -218,6 +222,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := req.ValidateSessions(); err != nil {
+		writeAuthError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := req.ValidateNetworks(); err != nil {
 		writeAuthError(w, http.StatusBadRequest, err.Error())
 		return
 	}

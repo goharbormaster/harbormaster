@@ -23,3 +23,7 @@ the Node build before compiling the binary.
 
 - Consumed by `internal/backend` (themes discovery) and `internal/backend/handlers` (SPA index, hashed assets, i18n packs, favicons).
 - `dist/` is a build artifact (Vite output) and must exist before `go build`.
+- `npm test` runs the Vitest suite (`src/**/*.test.ts`); `npm run typecheck` checks it too.
+- `npm run lint` runs ESLint (`eslint.config.js`). `typescript` is pinned to the TS 6 API
+  (`@typescript/typescript6`) because typescript-eslint needs it; the TS 7 compiler is
+  installed as `@typescript/native`, so `npx tsc` still uses TS 7.

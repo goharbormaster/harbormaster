@@ -122,13 +122,15 @@ export function NodesTab({
   const nodes = useMemo(() => data?.nodes ?? [], [data]);
 
   // Prune selection of nodes that disappeared from the cluster.
-  useEffect(() => {
+  const [prevNodes, setPrevNodes] = useState(nodes);
+  if (nodes !== prevNodes) {
+    setPrevNodes(nodes);
     setSelected((prev) => {
       const names = new Set(nodes.map((n) => n.name));
       const next = new Set([...prev].filter((n) => names.has(n)));
       return next.size === prev.size ? prev : next;
     });
-  }, [nodes]);
+  }
 
   const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "kubelet">("name");
   const sortedNodes = sortRows(nodes, nodeSort.sortDir, (n) => {

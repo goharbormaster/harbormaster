@@ -80,9 +80,10 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
     running,
   );
 
+  const clusterName = cluster?.name;
   useEffect(() => {
-    if (cluster) document.title = `${cluster.name} — HarborMaster`;
-  }, [cluster?.name]);
+    if (clusterName) document.title = `${clusterName} - HarborMaster`;
+  }, [clusterName]);
 
   // API emits lowercase "provision" (model json tag); the accessor reads
   // both casings.

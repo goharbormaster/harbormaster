@@ -57,14 +57,14 @@ func (s *SQLMetricSampleStore) Append(parentCtx context.Context, samples []model
 		var err error
 		if s.driver == "mysql" {
 			_, err = s.db.ExecContext(ctx,
-				`INSERT INTO metric_samples (cluster_id, ts, cpu_percent, mem_percent, pods) VALUES (?, ?, ?, ?, ?)
-				 ON DUPLICATE KEY UPDATE cpu_percent = VALUES(cpu_percent), mem_percent = VALUES(mem_percent), pods = VALUES(pods)`,
-				sm.ClusterID, ts, sm.CPUPercent, sm.MemPercent, sm.Pods)
+				`INSERT INTO metric_samples (cluster_id, ts, cpu_percent, mem_percent, pods, cpu_total, mem_total) VALUES (?, ?, ?, ?, ?, ?, ?)
+				 ON DUPLICATE KEY UPDATE cpu_percent = VALUES(cpu_percent), mem_percent = VALUES(mem_percent), pods = VALUES(pods), cpu_total = VALUES(cpu_total), mem_total = VALUES(mem_total)`,
+				sm.ClusterID, ts, sm.CPUPercent, sm.MemPercent, sm.Pods, sm.CPUTotalCores, sm.MemTotalBytes)
 		} else {
 			_, err = s.db.ExecContext(ctx,
-				`INSERT INTO metric_samples (cluster_id, ts, cpu_percent, mem_percent, pods) VALUES ($1, $2, $3, $4, $5)
-				 ON CONFLICT (cluster_id, ts) DO UPDATE SET cpu_percent = EXCLUDED.cpu_percent, mem_percent = EXCLUDED.mem_percent, pods = EXCLUDED.pods`,
-				sm.ClusterID, ts, sm.CPUPercent, sm.MemPercent, sm.Pods)
+				`INSERT INTO metric_samples (cluster_id, ts, cpu_percent, mem_percent, pods, cpu_total, mem_total) VALUES ($1, $2, $3, $4, $5, $6, $7)
+				 ON CONFLICT (cluster_id, ts) DO UPDATE SET cpu_percent = EXCLUDED.cpu_percent, mem_percent = EXCLUDED.mem_percent, pods = EXCLUDED.pods, cpu_total = EXCLUDED.cpu_total, mem_total = EXCLUDED.mem_total`,
+				sm.ClusterID, ts, sm.CPUPercent, sm.MemPercent, sm.Pods, sm.CPUTotalCores, sm.MemTotalBytes)
 		}
 		if err != nil {
 			return fmt.Errorf("upsert metric sample: %w", err)

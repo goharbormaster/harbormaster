@@ -306,7 +306,7 @@ export function SchemaField({
             type="button"
             variant="outline"
             size="icon"
-            aria-label={showPassword ? "Hide Password" : "Show Password"}
+            aria-label={showPassword ? t("ui.hide.password") : t("ui.show.password")}
             title={t("ui.show.password")}
             onClick={() => setShowPassword((s) => !s)}
           >

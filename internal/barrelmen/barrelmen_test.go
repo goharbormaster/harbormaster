@@ -202,14 +202,17 @@ func TestConfigsForScopeAreUnique(t *testing.T) {
 
 func TestScopeSecretMergeAndRedact(t *testing.T) {
 	existing := model.BarrelmanScopeConfig{Configs: map[string]map[string]string{
-		"telegram": {"botToken": "real-token", "chatId": "-1"},
+		"telegram": {"botToken": "real-token", "chatId": "-1", "apiKey": "real-api-key"},
 	}}
 	incoming := model.BarrelmanScopeConfig{Configs: map[string]map[string]string{
-		"telegram": {"botToken": RedactedBarrelmanSecret, "chatId": "-2"},
+		"telegram": {"botToken": RedactedBarrelmanSecret, "chatId": "-2", "apiKey": RedactedBarrelmanSecret},
 	}}
 	merged := MergeBarrelmanScopeSecrets(incoming, existing)
 	if merged.Configs["telegram"]["botToken"] != "real-token" {
 		t.Fatalf("sentinel secret not preserved: %v", merged.Configs["telegram"])
+	}
+	if merged.Configs["telegram"]["apiKey"] != "real-api-key" {
+		t.Fatalf("apiKey-like secret not preserved: %v", merged.Configs["telegram"])
 	}
 	if merged.Configs["telegram"]["chatId"] != "-2" {
 		t.Fatalf("non-secret update lost: %v", merged.Configs["telegram"])
@@ -217,6 +220,9 @@ func TestScopeSecretMergeAndRedact(t *testing.T) {
 	redacted := RedactBarrelmanScopeConfig(merged)
 	if redacted.Configs["telegram"]["botToken"] != RedactedBarrelmanSecret {
 		t.Fatalf("secret not redacted: %v", redacted.Configs["telegram"])
+	}
+	if redacted.Configs["telegram"]["apiKey"] != RedactedBarrelmanSecret {
+		t.Fatalf("apiKey-like secret not redacted: %v", redacted.Configs["telegram"])
 	}
 	if err := ValidateBarrelmanScopeConfig(model.BarrelmanScopeConfig{Configs: map[string]map[string]string{"log": {"template": "{{ .Title "}}}); err == nil {
 		t.Fatal("invalid scoped template accepted")

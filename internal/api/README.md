@@ -8,7 +8,7 @@ HTTP client for the HarborMaster REST API, used by the CLI (and tests). Covers c
 
 **Types:** `JobStatus`, `DrydockInfo`, `BarrelmanInfo`, `BarrelmanTestRequest`, `DomainSummary`, `InstalledApp`, `SettingsSubset`, `GlobalAutoscalerSettings`, `AppRepositorySetting`, `UpdatesSettings`, `ToolSettings`, `DeployRequest`, `DomainCreateRequest`, `DomainUpdateRequest`, `ImportClusterRequest`, `ClusterSettingsRequest`, `InstallAppRequest`, `ClientOption`, `Client`
 
-**Functions:** `New`, `WithHTTPClient`, `WithToken`, `WithCookie`
+**Functions:** `New`, `WithToken`, `WithCookie`
 
 **Methods:** `ListClusters`, `ListClustersContext`, `CreateCluster`, `CreateClusterContext`, `DeleteCluster`, `DeleteClusterContext`, `GetStatus`, `GetStatusContext`, `GetClusterStatus`, `GetClusterStatusContext`, `DownloadKubeconfig`, `DownloadKubeconfigContext`, `ListDomains`, `ListDomainsContext`, `GetSettingsSubset`, `GetSettingsSubsetContext`, `ListClusterApps`, `ListClusterAppsContext`, `CreateDomain`, `UpdateDomain`, `ImportCluster`, `UpdateClusterSettings`, `InstallApp`, `GetSettingsRaw`, `PutSettingsRaw`, `ListDrydocks`, `ListDrydocksContext`, `UploadDrydock`, `UploadDrydockContext`, `DeleteDrydock`, `DeleteDrydockContext`, `ListBarrelmen`, `ListBarrelmenContext`, `UploadBarrelman`, `UploadBarrelmanContext`, `DeleteBarrelman`, `DeleteBarrelmanContext`, `TestBarrelman`, `TestBarrelmanContext`, `TestBarrelmanCluster`, `TestBarrelmanDomain`
 

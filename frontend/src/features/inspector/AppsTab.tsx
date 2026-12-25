@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -105,7 +106,13 @@ export function AppDetailModal({
           {app ? <RequirementsList app={app} byId={byId} onOpenDetail={onOpenDetail} /> : null}
           <div className="markdown-body max-h-[60vh] overflow-auto break-words text-sm">
             {app?.readme ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>{app.readme}</ReactMarkdown>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeRaw]}
+                disallowedElements={UNSAFE_MD_ELEMENTS}
+              >
+                {app.readme}
+              </ReactMarkdown>
             ) : (
               "No README.md provided."
             )}
@@ -178,7 +185,7 @@ function AppsTabInner({
     refetchInterval: 5000,
   });
 
-  const releases = releasesQuery.data ?? [];
+  const releases = useMemo(() => releasesQuery.data ?? [], [releasesQuery.data]);
   const manifestGroups = useMemo<ManifestGroup[]>(() => {
     const groups = new Map<string, ManifestGroup>();
     for (const o of manifestsQuery.data ?? []) {
@@ -232,9 +239,11 @@ function AppsTabInner({
     return counts;
   }, [available]);
 
-  useEffect(() => {
+  const [prevCategoryCounts, setPrevCategoryCounts] = useState(categoryCounts);
+  if (categoryCounts !== prevCategoryCounts) {
+    setPrevCategoryCounts(categoryCounts);
     if (category && !categoryCounts.has(category)) setCategory(null);
-  }, [category, categoryCounts]);
+  }
 
   const filteredApps = available.filter(
     (a) =>
@@ -296,9 +305,14 @@ function AppsTabInner({
 
   useEffect(() => {
     if (!polling) return;
-    void pollTick();
+    // Defer the first poll a tick: calling it synchronously here would set
+    // state during the effect (cascading render).
+    const first = window.setTimeout(() => void pollTick(), 0);
     const timer = window.setInterval(() => void pollTick(), 1500);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [polling]);
 
@@ -320,7 +334,6 @@ function AppsTabInner({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refLabel]);
 
   const installMutation = useMutation({
@@ -445,7 +458,7 @@ function AppsTabInner({
         setPolling(true);
       },
       onError: (err) => {
-        console.error("Failed to cancel installation:", err);
+        toast.error(errText(err, t("apps.installation.failed")));
       },
     });
   };
@@ -470,6 +483,7 @@ function AppsTabInner({
       logSink.append(
         t("apps.error.uninstall.failed.message", { message: errText(err, "") }),
       );
+      toast.error(errText(err, t("apps.installation.failed")));
       void r;
     },
   });
@@ -487,7 +501,7 @@ function AppsTabInner({
         logSink.append(
           t("apps.info.uninstalling.release.from.namespace.rel.ns", { rel: r.name, ns: r.namespace }),
         );
-        await uninstallMutation.mutateAsync(r);
+        uninstallMutation.mutate(r);
       },
     });
   };

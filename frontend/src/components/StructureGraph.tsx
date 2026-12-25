@@ -101,7 +101,7 @@ export function StructureGraph({
       });
     });
     return out;
-  }, [edges]);
+  }, [edges, byId]);
 
   // Search-to-zoom: glide the camera onto the focused node.
   const lastFocus = useRef<string | null>(null);
@@ -152,7 +152,7 @@ export function StructureGraph({
   useEffect(() => () => {
     if (animRef.current) cancelAnimationFrame(animRef.current);
   }, []);
-  const animateCamera = (nextScale: number, nextCam: { x: number; y: number }, duration = 180) => {
+  function animateCamera(nextScale: number, nextCam: { x: number; y: number }, duration = 180) {
     const startScale = scale;
     const startCam = { x: viewX, y: viewY };
     const t0 = performance.now();
@@ -168,7 +168,7 @@ export function StructureGraph({
       if (t < 1) animRef.current = requestAnimationFrame(step);
     };
     animRef.current = requestAnimationFrame(step);
-  };
+  }
   // Zoom keeps the view's center fixed, so the "camera" stays where the
   // operator pointed it.
   const zoomBy = (factor: number) => {
@@ -182,7 +182,9 @@ export function StructureGraph({
     animateCamera(1, { x: 0, y: 0 });
   };
   const zoomRef = useRef(zoomBy);
-  zoomRef.current = zoomBy;
+  useEffect(() => {
+    zoomRef.current = zoomBy;
+  });
 
   // Native wheel listener so preventDefault works (React attaches wheel
   // handlers passively at the root).

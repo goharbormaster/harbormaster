@@ -364,7 +364,7 @@ func entryRR(e Entry, zone string) dns.RR {
 		return &dns.CNAME{Hdr: hdr, Target: dns.Fqdn(value)}
 	case "TXT":
 		hdr.Rrtype = dns.TypeTXT
-		return &dns.TXT{Hdr: hdr, Txt: []string{e.Value}}
+		return &dns.TXT{Hdr: hdr, Txt: txtChunks(e.Value)}
 	case "PTR":
 		hdr.Rrtype = dns.TypePTR
 		return &dns.PTR{Hdr: hdr, Ptr: dns.Fqdn(value)}

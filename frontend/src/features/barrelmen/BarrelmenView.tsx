@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { BellRing, BookOpen, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -58,7 +59,7 @@ export function BarrelmenView() {
     queryFn: () => api.get<BarrelmanInfoShape[]>("/api/barrelmen"),
     enabled: canRead,
   });
-  const barrelmen = barrelmenQuery.data ?? [];
+  const barrelmen = useMemo(() => barrelmenQuery.data ?? [], [barrelmenQuery.data]);
   const readmeBarrelman = barrelmen.find((d) => d.name === readmeName);
   const fieldsBarrelman = barrelmen.find((d) => d.name === fieldsName);
   // Filter chips (Apps catalog pattern): built-in + configured scopes.
@@ -76,9 +77,11 @@ export function BarrelmenView() {
     return counts;
   }, [barrelmen]);
 
-  useEffect(() => {
+  const [prevFilterCounts, setPrevFilterCounts] = useState(filterCounts);
+  if (filterCounts !== prevFilterCounts) {
+    setPrevFilterCounts(filterCounts);
     if (filter && !filterCounts.has(filter)) setFilter(null);
-  }, [filter, filterCounts]);
+  }
 
   const matchesFilter = (d: BarrelmanInfoShape) => {
     if (!filter) return true;
@@ -326,7 +329,11 @@ export function BarrelmenView() {
           </DialogHeader>
           <div className="markdown-body text-sm">
             {readmeBarrelman?.description ? (
-              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeRaw]}
+                disallowedElements={UNSAFE_MD_ELEMENTS}
+              >
                 {readmeBarrelman.description}
               </ReactMarkdown>
             ) : null}

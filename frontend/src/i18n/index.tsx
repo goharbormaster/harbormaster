@@ -4,12 +4,12 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { STRINGS as EN_STATIC } from "./en";
 import { api } from "@/lib/api";
+import { readLocal, writeLocal } from "@/hooks/useLocalStorage";
 
 /**
  * Key-based i18n with the same semantics as the legacy UI core
@@ -53,7 +53,8 @@ interface LanguagesResponseItem {
 // uses Lucide icons instead, so strip a leading pictograph cluster
 // from translated text to avoid doubled glyphs. Applies to every
 // pack (community packs follow the same legacy convention).
-const LEADING_ICON_RE = /^(\p{Extended_Pictographic}|[\uFE0F\u200D+\u2022\u00B7\u00BB\u203A\u2192\u2190\u2191\u2193\u2713\u2714\u2716\u2717])+[ \u00A0]*/u;
+// eslint-disable-next-line no-misleading-character-class -- the class intentionally lists emoji joiners (ZWJ, VS16)
+const LEADING_ICON_RE = /^(\p{Extended_Pictographic}|[\u200D+\uFE0F\u2022\u00B7\u00BB\u203A\u2192\u2190\u2191\u2193\u2713\u2714\u2716\u2717])+[ \u00A0]*/u;
 
 export function stripLeadingIcon(text: string): string {
   return text.replace(LEADING_ICON_RE, "");
@@ -101,13 +102,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     { code: FALLBACK_LANG, label: "English", dir: "en" },
   ]);
   const [lang, setLangState] = useState<Lang>(() => {
-    const stored =
-      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
+    const stored = readLocal(STORAGE_KEY) || readLocal(LEGACY_STORAGE_KEY);
     return stored ? stored.toLowerCase().split("-")[0] : FALLBACK_LANG;
   });
-  const packsRef = useRef(packs);
-  packsRef.current = packs;
-
   // Discover packs from the server and load them all (they are
   // small); new folders appear in the switcher automatically.
   useEffect(() => {
@@ -152,7 +149,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     (next: Lang) => {
       const normalized = languages.some((o) => o.code === next) ? next : FALLBACK_LANG;
       setLangState(normalized);
-      localStorage.setItem(STORAGE_KEY, normalized);
+      writeLocal(STORAGE_KEY, normalized);
     },
     [languages],
   );
@@ -162,9 +159,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       lang,
       setLang,
       languages,
-      t: (key, params) => translateWith(packsRef.current, lang, key, params),
+      t: (key, params) => translateWith(packs, lang, key, params),
     }),
-    [lang, setLang, languages],
+    [lang, setLang, languages, packs],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

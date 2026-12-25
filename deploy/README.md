@@ -32,6 +32,7 @@ sudo useradd --system --home-dir /var/lib/harbormaster harbormaster
 sudo install -d -o harbormaster -g harbormaster /opt/harbormaster /var/lib/harbormaster /etc/harbormaster
 sudo cp harbormaster /opt/harbormaster/
 sudo cp -r apps /var/lib/harbormaster/
+sudo cp -r bundles /var/lib/harbormaster/
 sudo mkdir -p /var/lib/harbormaster/plugins
 sudo cp -r plugins/drydocks /var/lib/harbormaster/plugins/
 sudo cp deploy/systemd/harbormaster.env.example /etc/harbormaster/harbormaster.env
@@ -61,8 +62,8 @@ docker compose up -d --build
 
 For HTTPS instead, set `HARBORMASTER_TLS_CERT_FILE` /
 `HARBORMASTER_TLS_KEY_FILE` to mounted PEM files and publish port 8443
-(see `dev-stand.yaml` at the repo root for a working example with the
-local `.certs/` pair).
+(see `demos/tls/` for a working example with a generated `.certs/`
+pair).
 
 The image (`deploy/docker/Dockerfile`) bundles kubectl + helm
 (SHA-256-verified downloads), Pluto, Trivy, `virsh` (for the libvirt

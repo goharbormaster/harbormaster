@@ -27,6 +27,14 @@ repository name only; it now recognizes the published
 `harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
 tarballs).
 
+**1.2.0** (unreleased) is a minor release on the Maiden Voyage line:
+network management and DNS (address pools with usage, DNS zones/records
+with PTR, the embedded DNS server, ExternalDNS webhook, ingress relay),
+Quartermaster coverage everywhere, builtin groups `network-admin` and
+`developer`, stored metric history with configurable retention, app
+bundles, and the Bilge garbage collector. See
+[changelogs/1.2.0.md](changelogs/1.2.0.md).
+
 **1.1.0** (2026-12-21) is a minor release on the Maiden Voyage
 line: persistent login sessions (entity store or optional Redis
 backend), OIDC/LDAP group mapping onto local groups with permission
@@ -49,7 +57,7 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.1.0` today:
+`1.2.0` today:
 
 | Location | Field |
 |---|---|

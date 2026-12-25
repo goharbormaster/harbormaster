@@ -112,7 +112,7 @@ function CreateClusterModalInner({
     [domainsQuery.data],
   );
 
-  const drydocks = drydocksQuery.data ?? [];
+  const drydocks = useMemo(() => drydocksQuery.data ?? [], [drydocksQuery.data]);
   const activeDrydock = drydocks.find((d) => d.name === form.platform);
   const connSchema = activeDrydock?.connSchema ?? [];
   const additionalSchema = activeDrydock?.additionalSchema ?? [];
@@ -139,7 +139,7 @@ function CreateClusterModalInner({
             : prev.existingNodes,
       };
     });
-  }, [open, initialExistingMode]);
+  }, [open, initialExistingMode, update]);
 
   // Apply server defaults once per dialog session (legacy applies at init),
   // then layer a blueprint prefill on top when one was handed over.
@@ -162,7 +162,7 @@ function CreateClusterModalInner({
       }));
     }
     if (!open) defaultsAppliedRef.current = false;
-  }, [open, defaultsQuery.data, initialBlueprint]);
+  }, [open, defaultsQuery.data, initialBlueprint, update]);
 
   // A blueprint's app entries can be bare IDs: seed their fields/values
   // from the catalog. Idempotent (only fills empty entries), so it also
@@ -175,7 +175,7 @@ function CreateClusterModalInner({
       const next = seedAppSpecs(prev.installApps, catalog);
       return next === prev.installApps ? prev : { ...prev, installApps: next };
     });
-  }, [open, appsQuery.data, defaultsQuery.data]);
+  }, [open, appsQuery.data, defaultsQuery.data, update]);
 
   // Default platform: the first installed drydock. A server
   // default naming an uninstalled drydock (or none installed at
@@ -189,7 +189,7 @@ function CreateClusterModalInner({
     if (!drydocks.some((d) => d.name === form.platform)) {
       update((prev) => ({ ...prev, platform: drydocks[0].name }));
     }
-  }, [open, form.platform, drydocks]);
+  }, [open, form.platform, drydocks, update]);
 
   // Seed conn/additional values from schema defaults (legacy:
   // initialValue = defaultValue ?? field.default) once per platform.
@@ -220,7 +220,7 @@ function CreateClusterModalInner({
         additional: hasAdditional ? prev.additional : initValues(dep.additionalSchema, baseAdditional),
       };
     });
-  }, [open, form.platform, drydocks, defaultsQuery.data]);
+  }, [open, form.platform, drydocks, defaultsQuery.data, update]);
 
 
   const setExistingMode = (on: boolean) =>

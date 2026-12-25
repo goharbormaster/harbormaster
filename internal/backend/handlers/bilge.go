@@ -24,7 +24,7 @@ const (
 )
 
 // bilgeRuleTypes are the scannable object types.
-var bilgeRuleTypes = []string{"pods", "jobs", "cronjobs", "replicasets", "orphans", "crds"}
+var bilgeRuleTypes = []string{"pods", "jobs", "orphans", "crds", "pvcs", "pvs"}
 
 // effectiveBilgeRules returns the configured per-type rules with defaults
 // (every type scanned, safe) for missing or invalid entries.
@@ -39,7 +39,7 @@ func effectiveBilgeRules(cfg model.GarbageCollectorConfig) []model.GarbageRule {
 		if !ok || (rule.Risk != k8s.GarbageRiskSafe && rule.Risk != "dangerous") {
 			// Data-destroying types are never auto-deleted by default.
 			risk := k8s.GarbageRiskSafe
-			if typ == "crds" || typ == "cronjobs" {
+			if typ == "crds" || typ == "pvcs" || typ == "pvs" {
 				risk = "dangerous"
 			}
 			rule = model.GarbageRule{Type: typ, Enabled: true, Risk: risk}
@@ -81,9 +81,9 @@ func (s *Server) HandleScanGarbage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "Failed to connect to cluster: "+err.Error())
 		return
 	}
-	minAge := 24 * time.Hour
-	if rec.Config.GarbageCollector.MinAgeHours > 0 {
-		minAge = time.Duration(rec.Config.GarbageCollector.MinAgeHours) * time.Hour
+	minAge := 15 * time.Minute
+	if rec.Config.GarbageCollector.MinAgeMinutes > 0 {
+		minAge = time.Duration(rec.Config.GarbageCollector.MinAgeMinutes) * time.Minute
 	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("minAgeHours")); raw != "" {
 		if hours, err := strconv.Atoi(raw); err == nil && hours > 0 {
@@ -173,7 +173,7 @@ func (s *Server) HandlePutGarbageSettings(w http.ResponseWriter, r *http.Request
 		Enabled         bool                `json:"enabled"`
 		IntervalMinutes int                 `json:"intervalMinutes"`
 		Rules           []model.GarbageRule `json:"rules"`
-		MinAgeHours     int                 `json:"minAgeHours"`
+		MinAgeMinutes   int                 `json:"minAgeMinutes"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
@@ -194,11 +194,11 @@ func (s *Server) HandlePutGarbageSettings(w http.ResponseWriter, r *http.Request
 	rec.Config.GarbageCollector.Enabled = req.Enabled
 	rec.Config.GarbageCollector.IntervalMinutes = req.IntervalMinutes
 	rec.Config.GarbageCollector.Rules = req.Rules
-	if req.MinAgeHours < 0 || req.MinAgeHours > 720 {
-		writeError(w, http.StatusBadRequest, "minAgeHours must be between 0 and 720")
+	if req.MinAgeMinutes < 0 || req.MinAgeMinutes > 10080 {
+		writeError(w, http.StatusBadRequest, "minAgeMinutes must be between 0 and 10080")
 		return
 	}
-	rec.Config.GarbageCollector.MinAgeHours = req.MinAgeHours
+	rec.Config.GarbageCollector.MinAgeMinutes = req.MinAgeMinutes
 	if err := s.store.Upsert(r.Context(), rec); err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save Bilge settings: "+err.Error())
 		return

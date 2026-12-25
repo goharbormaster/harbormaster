@@ -87,7 +87,7 @@ export function Tutorial() {
   // First-run auto-start (only inside the authenticated shell,
   // which is where this component mounts).
   useEffect(() => {
-    let done = false;
+    let done: boolean;
     try {
       done = localStorage.getItem(DONE_KEY) === "1";
     } catch {

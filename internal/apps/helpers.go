@@ -893,6 +893,12 @@ func renderManifestsForApply(ctx context.Context, env []string, target AppPackag
 		docs = sb.String()
 	}
 
+	// Quartermaster templates in rendered manifests ({{ Quartermaster.x }} /
+	// {{ qm:<id> }}), resolved server-side like Helm values.
+	docs, err := renderSecretRefs(ctx, docs, resolve)
+	if err != nil {
+		return "", nil, fmt.Errorf("manifests for %s: %w", target.ID, err)
+	}
 	labeled, err := injectManifestLabels(docs, managedLabels(target, release))
 	if err != nil {
 		return "", nil, fmt.Errorf("label manifests for %s: %w", target.ID, err)

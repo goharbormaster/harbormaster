@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Layers, ListTree, Network, Package, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -152,10 +153,13 @@ export function InstallAppModal({
     fields: {},
   });
 
-  // Applied once per app change (the initial object is not memoized by
-  // callers, so it must not be a dependency).
+  // Applied once per app/step change (the initial object is not
+  // memoized by callers, so it must not be a dependency). The step
+  // index matters when consecutive wizard steps install the same app.
   const initialRef = useRef(initial);
-  initialRef.current = initial;
+  useEffect(() => {
+    initialRef.current = initial;
+  });
   useEffect(() => {
     if (app) {
       const seed = initialRef.current;
@@ -169,20 +173,36 @@ export function InstallAppModal({
           Object.fromEntries((app.fields ?? []).map((f) => [f.key, f.default ?? ""])),
       });
     }
-  }, [app]);
+  }, [app, step?.index]);
+
+  // Preview runs helm template server-side; debounce the keystroke-driven
+  // form so typing YAML does not fire one request per character.
+  const [previewInput, setPreviewInput] = useState(form);
+  useEffect(() => {
+    const timer = setTimeout(() => setPreviewInput(form), 400);
+    return () => clearTimeout(timer);
+  }, [form]);
 
   const previewQuery = useQuery<{
     objects?: { kind: string; name: string; namespace?: string; ownerKind?: string; ownerName?: string }[];
   }>({
-    queryKey: ["app-preview", app?.id, clusterRef, form.namespace, form.release, form.valuesYaml, form.fields],
+    queryKey: [
+      "app-preview",
+      app?.id,
+      clusterRef,
+      previewInput.namespace,
+      previewInput.release,
+      previewInput.valuesYaml,
+      previewInput.fields,
+    ],
     queryFn: () =>
       api.post("/api/apps/preview", {
         appId: app?.id,
         cluster: clusterRef,
-        namespace: form.namespace,
-        release: form.release,
-        valuesYaml: form.valuesYaml,
-        fields: form.fields,
+        namespace: previewInput.namespace,
+        release: previewInput.release,
+        valuesYaml: previewInput.valuesYaml,
+        fields: previewInput.fields,
       }),
     enabled: previewOpen && !!app && !!clusterRef && ["helm", "manifest", "kustomize"].includes(String(app.type)),
     retry: false,
@@ -245,7 +265,13 @@ export function InstallAppModal({
             <Label>{t("apps.readme.md")}</Label>
             <div className="markdown-body mt-1 max-h-[300px] overflow-auto break-words rounded-md border p-3 text-sm">
               {app.readme ? (
-                <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>{app.readme}</ReactMarkdown>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  rehypePlugins={[rehypeRaw]}
+                  disallowedElements={UNSAFE_MD_ELEMENTS}
+                >
+                  {app.readme}
+                </ReactMarkdown>
               ) : (
                 "No README.md provided."
               )}

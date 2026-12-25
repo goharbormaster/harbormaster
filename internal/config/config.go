@@ -35,6 +35,9 @@ const (
 	// DefaultMetricsHistoryRetentionDays bounds the Monitoring metric
 	// history (one sample per cluster and minute; 0 disables it).
 	DefaultMetricsHistoryRetentionDays = 7
+	// MaxMetricsHistoryRetentionDays caps the Monitoring metric history
+	// retention (Settings / HARBORMASTER_METRICS_HISTORY_DAYS).
+	MaxMetricsHistoryRetentionDays = 90
 
 	// DefaultUpdateCheckIntervalMinutes is the default GitHub release
 	// check cadence for the update badge; 0 disables checking.
@@ -496,6 +499,9 @@ func FromEnv() Config {
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_METRICS_HISTORY_DAYS")); v != "" {
 		if parsed, err := strconv.Atoi(v); err == nil && parsed >= 0 {
+			if parsed > MaxMetricsHistoryRetentionDays {
+				parsed = MaxMetricsHistoryRetentionDays
+			}
 			cfg.MetricsHistoryRetentionDays = parsed
 		}
 	}

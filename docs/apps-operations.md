@@ -29,7 +29,10 @@ defaults and validation) and the Helm values editor - a syntax-highlighted
 YAML editor prefilled with the catalog's `values.yaml` template. Values
 templates can use `{{ .Fields.<key> }}`, `{{ .Domain }}`,
 `{{ .ClusterName }}` and Quartermaster references (`{{ Quartermaster.<name> }}`
-or `{{ qm:<id> }}`, see [quartermaster.md](quartermaster.md)).
+or `{{ qm:<id> }}`, see [quartermaster.md](quartermaster.md)). Before
+installing, expand the **Structure preview** to see the resources the
+app will create as a graph or a grouped list (rendered with the current
+values; Helm, manifest and kustomize apps).
 
 Installs run as jobs (visible in the Logs tab and Jobs view). Requirements
 are installed first, then the app itself (`helm upgrade --install` for Helm
@@ -73,8 +76,6 @@ server answers them - see [networks.md](networks.md). Records created that
 way show source `app`; the zone view's manual sync remains available for
 on-demand refreshes. ExternalDNS can register hosts itself through the
 webhook instead.
-
-Curated sets of apps with a resolved install order are **bundles** - see [bundles.md](bundles.md).
 
 ## App repositories
 

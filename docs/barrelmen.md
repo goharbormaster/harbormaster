@@ -76,6 +76,7 @@ which lists plugins and their schemas but installs nothing).
 | `baremetal.host-removed` | warning | a bare-metal host is removed from the inventory |
 | `domain.created` | info | a managed domain record is created |
 | `domain.deleted` | warning | a managed domain record is deleted |
+| `garbage.collected` | info | Bilge deleted stale objects (manual delete or automatic cleanup; body carries the deleted count) |
 | `app.installed` | info | an app install finishes successfully |
 | `app.install-failed` | critical | an app install fails or is cancelled (body carries the job error) |
 | `app.updated` | info | an app update finishes successfully |
@@ -118,11 +119,13 @@ Each rule matches on five dimensions (empty = match all):
   `install.*` (the job's action + state)
 - `actions` — job actions as in the Jobs view: `deploy`, `destroy`,
   `clean`, `reconfigure`, `add-node`, `remove-node`, `start`,
-  `stop`, `install`, `update`, `k8s-upgrade`, `vuln-scan`.
+  `stop`, `install`, `update`, `k8s-upgrade`, `vuln-scan`,
+  `bundle-install`, `garbage-collect`.
   Combine with `events`: `job.failed` + `deploy` = failed deploys only.
   (Operational events above are selected directly via `events`;
   their own action values — `autoscaler`, `uninstall`, `pluto-scan`,
-  `login`, `plugin`, … — still match here when named via the API.)
+  `login`, `plugin`, `bilge`, … — still match here when named via the
+  API.)
 - `minSeverity` — `info` < `warning` < `critical`
 - `clusters` — cluster IDs or names
 - `domains` — domain names
@@ -311,7 +314,10 @@ fields in Settings → Barrelmen, route events to it, and hit
   response (settings, cluster list/detail, scoped endpoints), and
   empty/sentinel submissions keep the stored value — same
   write-only semantics as plugin settings. Configuring one scope
-  never reads or rewrites another scope's secrets.
+  never reads or rewrites another scope's secrets. Secret fields also
+  accept `qm:<credential-id>` (or use a schema `credential` field, which
+  renders a Quartermaster picker): the reference is stored and resolved
+  from Quartermaster only when the barrelman is invoked, in every scope.
 - Dispatch failures never fail the underlying job; they are logged
   with rule/target context.
 - The template engine is `text/template` with a fixed function set;

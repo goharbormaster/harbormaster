@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, memo } from "react";
+import { useMemo, useState, memo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import type { ClusterRecord } from "@/lib/cluster";
 import { cn } from "@/lib/utils";
 
@@ -44,13 +45,15 @@ function ImportClusterModalInner({
     enabled: open,
   });
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     if (open) {
       setName("");
       setKubeconfig("");
       setClusterDomain("");
     }
-  }, [open]);
+  }
 
   const existingNames = useMemo(
     () => new Set((clustersQuery.data ?? []).map((c) => String(c.name || "").toLowerCase())),
@@ -73,6 +76,9 @@ function ImportClusterModalInner({
       void queryClient.invalidateQueries({ queryKey: ["clusters"] });
     },
     onSettled: () => setSubmitting(false),
+    onError: (err) => {
+      toast.error(errText(err, t("common.failed")));
+    },
   });
 
   const onFile = async (file: File | undefined) => {

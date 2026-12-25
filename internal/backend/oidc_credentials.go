@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -28,6 +29,7 @@ const oidcCredentialPrefix = "system/oidc-credential/"
 type vaultCredentialBackend struct {
 	vault    *quartermaster.Service
 	dataDir  string
+	mu       sync.Mutex
 	migrated bool
 }
 
@@ -85,14 +87,16 @@ func (b *vaultCredentialBackend) Save(ctx context.Context, creds []auth.OIDCCred
 // migrateLegacyFile imports credentials/oidc.json once, then renames it
 // (kept as a migration source, never rewritten).
 func (b *vaultCredentialBackend) migrateLegacyFile(ctx context.Context) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.migrated {
 		return nil
 	}
-	b.migrated = true
 	path := filepath.Join(b.dataDir, "credentials", "oidc.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			b.migrated = true
 			return nil
 		}
 		return err
@@ -105,7 +109,7 @@ func (b *vaultCredentialBackend) migrateLegacyFile(ctx context.Context) error {
 	}
 	for _, cred := range list {
 		name := oidcCredentialName(cred)
-		if _, err := b.vault.GetByName(ctx, name); err == nil {
+		if _, err := b.vault.GetSystemByName(ctx, name, model.QuartermasterKindOIDCRefreshToken); err == nil {
 			continue
 		} else if !errors.Is(err, storage.ErrQuartermasterEntryNotFound) {
 			return err
@@ -118,5 +122,9 @@ func (b *vaultCredentialBackend) migrateLegacyFile(ctx context.Context) error {
 			return err
 		}
 	}
-	return os.Rename(path, path+".migrated")
+	if err := os.Rename(path, path+".migrated"); err != nil {
+		return err
+	}
+	b.migrated = true
+	return nil
 }

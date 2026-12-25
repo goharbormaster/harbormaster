@@ -134,8 +134,8 @@ func joinHost(name, zone string) string {
 }
 
 // PTRTargets collects the reverse-lookup names for the cluster addresses
-// inside the pool: the control VIP maps to api.<domain>, each node to
-// <node>.<domain>.
+// inside the pool: the control VIP maps to <cluster>.<domain>, each node
+// to <node>.<domain>.
 func PTRTargets(pool model.NetworkPool, clusters []model.ClusterRecord) []PTRTarget {
 	seen := map[string]bool{}
 	var out []PTRTarget

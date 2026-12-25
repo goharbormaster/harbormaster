@@ -137,6 +137,36 @@ func TestAuthoritativeAnswers(t *testing.T) {
 	}
 }
 
+func TestLongTXTRecordIsChunkedAndPacks(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	entries := []Entry{
+		{Name: "@", Type: "SOA", TTL: 60, Source: "soa"},
+		{Name: "@", Type: "NS", Value: "ns1.prod.example.com", TTL: 60, Source: "ns"},
+		{Name: "txt", Type: "TXT", Value: long, TTL: 60, Source: "manual"},
+	}
+	srv := testServer(t, Options{
+		Provider: fakeProvider{zones: []ZoneData{{Zone: model.DNSZone{Domain: "prod.example.com", Serial: 42}, Entries: entries}}},
+	})
+	w := queryWriter(t, srv, "192.0.2.1", "txt.prod.example.com", dns.TypeTXT)
+	m := w.last()
+	if m == nil || len(m.Answer) != 1 {
+		t.Fatalf("TXT answer = %+v", m)
+	}
+	txt, ok := m.Answer[0].(*dns.TXT)
+	if !ok {
+		t.Fatalf("TXT record = %T", m.Answer[0])
+	}
+	if got := strings.Join(txt.Txt, ""); got != long {
+		t.Fatalf("TXT value = %d bytes, want %d", len(got), len(long))
+	}
+	if len(txt.Txt) < 2 {
+		t.Fatalf("expected the value split into multiple character-strings, got %d", len(txt.Txt))
+	}
+	if _, err := m.Pack(); err != nil {
+		t.Fatalf("TXT answer does not pack: %v", err)
+	}
+}
+
 func TestForwardingAndAllowList(t *testing.T) {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { useT } from "@/i18n";
@@ -34,29 +34,32 @@ export function OverviewTab({
   onOpenNamespace?: (namespace: string) => void;
 }) {
   const { t } = useT();
-  const historyRef = useRef<MetricPoint[]>([]);
-  const [, setTick] = useState(0);
+  const [points, setPoints] = useState<MetricPoint[]>([]);
+  const [now, setNow] = useState(() => Date.now());
   const [trendRange, setTrendRange] = useState("15m");
 
+  const metrics = data?.metrics;
+  const cpuPercent = metrics?.cpuPercent;
+  const memPercent = metrics?.memPercent;
   useEffect(() => {
-    const m = data?.metrics;
-    if (!m) return;
-    const cpuPct = Math.min(100, Math.max(0, Number(m.cpuPercent || 0)));
-    const memPct = Math.min(100, Math.max(0, Number(m.memPercent || 0)));
+    if (cpuPercent === undefined && memPercent === undefined) return;
+    const cpuPct = Math.min(100, Math.max(0, Number(cpuPercent || 0)));
+    const memPct = Math.min(100, Math.max(0, Number(memPercent || 0)));
     const label = new Date().toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
     });
-    const hist = historyRef.current;
-    hist.push({ label, ts: Date.now(), cpuPct, memPct });
-    if (hist.length > MAX_METRIC_POINTS) hist.shift();
-    setTick((n) => n + 1);
-  }, [data?.metrics?.cpuPercent, data?.metrics?.memPercent]);
+    const ts = Date.now();
+    setNow(ts);
+    setPoints((hist) => {
+      const next = [...hist, { label, ts, cpuPct, memPct }];
+      return next.length > MAX_METRIC_POINTS ? next.slice(next.length - MAX_METRIC_POINTS) : next;
+    });
+  }, [cpuPercent, memPercent]);
 
   const crds = (data?.resources || []).filter((r) => r.isCustom);
   const m = data?.metrics;
-  const points = historyRef.current;
   // Trend range: short windows read the kept live samples, long ones the
   // stored server history (survives page refresh, shared across replicas).
   const activeRange = METRIC_RANGES.find((r) => r.id === trendRange) ?? METRIC_RANGES[1];
@@ -77,7 +80,7 @@ export function OverviewTab({
   // The stored history is the base for every range (survives reloads);
   // local samples newer than the last stored one are appended.
   const lastStored = serverPoints.length > 0 ? serverPoints[serverPoints.length - 1].ts : 0;
-  const windowStart = Date.now() - activeRange.minutes * 60_000;
+  const windowStart = now - activeRange.minutes * 60_000;
   const liveTail = points.filter((p) => p.ts > lastStored && p.ts >= windowStart);
   const visiblePoints: MetricPoint[] = [...serverPoints, ...liveTail];
   const pointLabels = visiblePoints.map((p) => p.label);

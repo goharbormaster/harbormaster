@@ -60,7 +60,7 @@ function highlightTemplate(src: string): ReactNode[] {
   while (i < src.length) {
     const start = src.indexOf("{{", i);
     if (start < 0) {
-      out.push(<span key={key++}>{src.slice(i)}</span>);
+      out.push(<span key={key}>{src.slice(i)}</span>);
       break;
     }
     if (start > i) {

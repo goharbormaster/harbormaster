@@ -45,7 +45,7 @@ function highlightLine(line: string, keyPrefix: string): ReactNode[] {
     if (m[0].length === 0) YAML_TOKEN_RE.lastIndex++;
   }
   if (last < line.length) {
-    out.push(<span key={`${keyPrefix}-${k++}`}>{line.slice(last)}</span>);
+    out.push(<span key={`${keyPrefix}-${k}`}>{line.slice(last)}</span>);
   }
   return out;
 }

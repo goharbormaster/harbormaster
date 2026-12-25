@@ -291,10 +291,6 @@ func WaitForSSH(ctx context.Context, ip string, timeout time.Duration) error {
 	}
 }
 
-func RunSSH(ip string, cfg SSHConfig, command string) (string, error) {
-	return RunSSHContext(context.Background(), ip, cfg, command)
-}
-
 func RunSSHContext(ctx context.Context, ip string, cfg SSHConfig, command string) (string, error) {
 	sshCfg, err := buildClientConfig(cfg)
 	if err != nil {

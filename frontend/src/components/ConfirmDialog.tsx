@@ -8,7 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -40,9 +40,11 @@ export function ConfirmDialog({
   const { t } = useT();
   const [checked, setChecked] = useState(false);
   // Each new confirm starts with the optional checkbox unchecked.
-  useEffect(() => {
+  const [checkedFor, setCheckedFor] = useState(options);
+  if (options !== checkedFor) {
+    setCheckedFor(options);
     setChecked(false);
-  }, [options]);
+  }
   const open = options !== null;
   return (
     <AlertDialog

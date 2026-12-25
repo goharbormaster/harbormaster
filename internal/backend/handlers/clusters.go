@@ -1057,9 +1057,7 @@ func (s *Server) enrichSummaryWithLiveStats(parentCtx context.Context, rec model
 	summary.K8sVersion = overview.ServerVersion
 	summary.Healthy = overview.Healthy
 	summary.Metrics = overview.Metrics
-	for _, n := range overview.Nodes {
-		summary.LiveNodeStats = append(summary.LiveNodeStats, n)
-	}
+	summary.LiveNodeStats = append(summary.LiveNodeStats, overview.Nodes...)
 }
 
 func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettingsRequest) {
@@ -1211,7 +1209,19 @@ func mergeProviderFields(incoming, existing map[string]string) map[string]string
 	return out
 }
 
+// secretKeyMarkers are the substrings that mark a config key as
+// credential-bearing. The same list drives both response redaction and
+// write-only restore on save, so a redacted key is always preserved.
+var secretKeyMarkers = []string{"password", "secret", "token", "credential", "api_key", "apikey", "api-key"}
+
+// isSecretPluginKey reports whether a plugin-config key looks like a
+// credential (shared by redaction and merge-preserve).
 func isSecretPluginKey(key string) bool {
 	k := strings.ToLower(key)
-	return strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token")
+	for _, marker := range secretKeyMarkers {
+		if strings.Contains(k, marker) {
+			return true
+		}
+	}
+	return false
 }

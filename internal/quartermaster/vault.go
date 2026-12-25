@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -42,12 +43,31 @@ var (
 	// purpose its kind does not allow. Errors never contain secret
 	// material.
 	ErrKindMismatch = errors.New("credential kind does not allow this use")
+	// ErrReservedName is returned when a user credential tries to use the
+	// reserved "system/" name prefix, which belongs to HarborMaster-owned
+	// system records.
+	ErrReservedName = errors.New("quartermaster entry name is reserved for HarborMaster system records")
 )
+
+// systemNamePrefix is the reserved name namespace of system records.
+const systemNamePrefix = "system/"
+
+// isSystemName reports whether name is inside the reserved system namespace.
+func isSystemName(name string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(name)), systemNamePrefix)
+}
 
 // Service wraps a Quartermaster entry store with envelope encryption.
 type Service struct {
 	store storage.QuartermasterStore
 	kek   []byte
+	// mu serializes mutating operations (create/rotate/metadata/delete and
+	// the LastUsedAt stamp), so a concurrent resolve cannot overwrite a
+	// rotation with a stale copy of the record.
+	mu sync.Mutex
+	// lastUsedAt throttles LastUsedAt writes per credential ID (the vault
+	// record is rewritten in full on every write).
+	lastUsedAt map[string]time.Time
 }
 
 func New(store storage.QuartermasterStore, kek []byte) (*Service, error) {
@@ -58,7 +78,7 @@ func New(store storage.QuartermasterStore, kek []byte) (*Service, error) {
 		return nil, fmt.Errorf("quartermaster: KEK must be 32 bytes, got %d", len(kek))
 	}
 	cp := append([]byte(nil), kek...)
-	return &Service{store: store, kek: cp}, nil
+	return &Service{store: store, kek: cp, lastUsedAt: map[string]time.Time{}}, nil
 }
 
 // Open loads the KEK (explicit flag values win over the
@@ -150,6 +170,9 @@ func (v *Service) Create(ctx context.Context, name, kind, secret string) (model.
 	if len(name) > 128 {
 		return model.QuartermasterEntry{}, errors.New("quartermaster entry name is too long (max 128 chars)")
 	}
+	if isSystemName(name) {
+		return model.QuartermasterEntry{}, ErrReservedName
+	}
 	if model.IsSystemQuartermasterKind(kind) {
 		return model.QuartermasterEntry{}, ErrSystemEntry
 	}
@@ -176,6 +199,12 @@ func (v *Service) CreateSystem(ctx context.Context, name, kind, secret string) (
 }
 
 func (v *Service) create(ctx context.Context, name, kind, secret string, system bool) (model.QuartermasterEntry, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.createLocked(ctx, name, kind, secret, system)
+}
+
+func (v *Service) createLocked(ctx context.Context, name, kind, secret string, system bool) (model.QuartermasterEntry, error) {
 	id, err := newCredentialID()
 	if err != nil {
 		return model.QuartermasterEntry{}, err
@@ -221,12 +250,29 @@ func (v *Service) GetByName(ctx context.Context, name string) (model.Quartermast
 	return model.QuartermasterEntry{}, fmt.Errorf("%w: %q", storage.ErrQuartermasterEntryNotFound, name)
 }
 
+// GetSystemByName returns the system record with the given name and kind.
+// User credentials with the same name are ignored, so a user entry can
+// never shadow a system record. Returns storage.ErrQuartermasterEntryNotFound
+// when none matches.
+func (v *Service) GetSystemByName(ctx context.Context, name, kind string) (model.QuartermasterEntry, error) {
+	list, err := v.store.List(ctx)
+	if err != nil {
+		return model.QuartermasterEntry{}, err
+	}
+	for _, c := range list {
+		if c.System && c.Kind == kind && strings.EqualFold(c.Name, name) {
+			return c, nil
+		}
+	}
+	return model.QuartermasterEntry{}, fmt.Errorf("%w: %q", storage.ErrQuartermasterEntryNotFound, name)
+}
+
 // EnsureSystemByName returns the decrypted secret of the system
 // record named name, creating it with secretIfAbsent on first use.
 // Used for one-time import of HarborMaster-generated secrets
 // (e.g. the webhook signing key) into vault custody.
 func (v *Service) EnsureSystemByName(ctx context.Context, name, kind, secretIfAbsent string) (model.QuartermasterEntry, string, error) {
-	if cred, err := v.GetByName(ctx, name); err == nil {
+	if cred, err := v.GetSystemByName(ctx, name, kind); err == nil {
 		plain, err := v.decrypt(cred)
 		if err != nil {
 			return model.QuartermasterEntry{}, "", err
@@ -249,9 +295,11 @@ func (v *Service) UpsertSystemByName(ctx context.Context, name, kind, secret str
 	if secret == "" {
 		return model.QuartermasterEntry{}, errors.New("system quartermaster entry secret is required")
 	}
-	cred, err := v.GetByName(ctx, name)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	cred, err := v.GetSystemByName(ctx, name, kind)
 	if errors.Is(err, storage.ErrQuartermasterEntryNotFound) {
-		return v.CreateSystem(ctx, name, kind, secret)
+		return v.createLocked(ctx, name, kind, secret, true)
 	}
 	if err != nil {
 		return model.QuartermasterEntry{}, err
@@ -279,6 +327,8 @@ func (v *Service) SetMetadata(ctx context.Context, id string, expiresAt *time.Ti
 	if rotateAfterDays < 0 {
 		return model.QuartermasterEntry{}, errors.New("rotateAfterDays must be >= 0")
 	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	cred, err := v.store.GetByID(ctx, id)
 	if err != nil {
 		return model.QuartermasterEntry{}, err
@@ -300,6 +350,8 @@ func (v *Service) Rotate(ctx context.Context, id, secret string) (model.Quarterm
 	if secret == "" {
 		return model.QuartermasterEntry{}, errors.New("quartermaster entry secret is required")
 	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	cred, err := v.store.GetByID(ctx, id)
 	if err != nil {
 		return model.QuartermasterEntry{}, err
@@ -323,6 +375,8 @@ func (v *Service) Rotate(ctx context.Context, id, secret string) (model.Quarterm
 // Delete removes a user credential. System records refuse deletion
 // via this path (ErrSystemEntry).
 func (v *Service) Delete(ctx context.Context, id string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	cred, err := v.store.GetByID(ctx, id)
 	if err != nil {
 		return err
@@ -335,9 +389,10 @@ func (v *Service) Delete(ctx context.Context, id string) error {
 
 // Resolve decrypts one credential. Server-internal only — the
 // result must never be persisted or returned over the API. Also
-// stamps LastUsedAt (metadata only, never the secret).
+// stamps LastUsedAt (metadata only, never the secret), throttled.
 func (v *Service) Resolve(ctx context.Context, id string) (string, error) {
-	cred, err := v.store.GetByID(ctx, strings.TrimSpace(id))
+	id = strings.TrimSpace(id)
+	cred, err := v.store.GetByID(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -345,10 +400,38 @@ func (v *Service) Resolve(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	now := time.Now().UTC()
-	cred.LastUsedAt = &now
-	_ = v.store.Upsert(ctx, cred)
+	v.stampLastUsed(ctx, id)
 	return string(plain), nil
+}
+
+// lastUsedPersist throttles LastUsedAt writes per credential (like the
+// personal API-token last-used throttle): resolutions happen on every
+// webhook authentication, barrelman delivery and plugin Init, and each
+// write rewrites the whole vault record.
+const lastUsedPersist = time.Minute
+
+// stampLastUsed records one credential's last use at most once per
+// lastUsedPersist. It runs under the service mutex so the read-modify-write
+// cannot overwrite a concurrent rotation/metadata update.
+func (v *Service) stampLastUsed(ctx context.Context, id string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	now := time.Now().UTC()
+	if last, ok := v.lastUsedAt[id]; ok && now.Sub(last) < lastUsedPersist {
+		return
+	}
+	cred, err := v.store.GetByID(ctx, id)
+	if err != nil {
+		return
+	}
+	cred.LastUsedAt = &now
+	if err := v.store.Upsert(ctx, cred); err != nil {
+		return
+	}
+	if v.lastUsedAt == nil {
+		v.lastUsedAt = map[string]time.Time{}
+	}
+	v.lastUsedAt[id] = now
 }
 
 // ValidateRef checks that id references an existing user credential

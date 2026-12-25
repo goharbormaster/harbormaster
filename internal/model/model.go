@@ -514,9 +514,9 @@ type GarbageCollectorConfig struct {
 	// (dangerous items are never removed automatically). Empty = every
 	// type scanned as safe.
 	Rules []GarbageRule `json:"rules,omitempty" yaml:"rules,omitempty"`
-	// MinAgeHours protects recent objects from scans and auto cleanup
-	// (0 = 24h).
-	MinAgeHours int `json:"minAgeHours,omitempty" yaml:"minAgeHours,omitempty"`
+	// MinAgeMinutes protects recent objects from scans and auto cleanup
+	// (0 = 15 minutes for scans, 24h for auto cleanup).
+	MinAgeMinutes int `json:"minAgeMinutes,omitempty" yaml:"minAgeMinutes,omitempty"`
 }
 
 // GarbageRule configures one scannable object type of the Bilge.

@@ -234,9 +234,27 @@ func validateBundles(list []model.AppBundle) ([]model.AppBundle, error) {
 		if list[i].ID == "" {
 			return nil, fmt.Errorf("bundle id is required")
 		}
+		if !ValidBundleID(list[i].ID) {
+			return nil, fmt.Errorf("invalid bundle id %q: use letters, digits, '.', '_' or '-' only", list[i].ID)
+		}
 	}
 	if len(list) == 0 {
 		return nil, fmt.Errorf("no bundles found")
 	}
 	return list, nil
+}
+
+// ValidBundleID reports whether id is a safe bundle identifier (and directory
+// name): letters, digits, '.', '_' and '-' only, no path separators and no
+// '..' sequence.
+func ValidBundleID(id string) bool {
+	if id == "" || len(id) > 128 || id == "." || id == ".." || strings.Contains(id, "..") {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.') {
+			return false
+		}
+	}
+	return true
 }

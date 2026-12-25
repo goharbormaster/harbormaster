@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
 )
@@ -42,6 +43,27 @@ func FQDN(zone, name string) string {
 		return zone + "."
 	}
 	return name + "." + zone + "."
+}
+
+// txtChunks splits a TXT value into the 255-byte character-strings the DNS
+// wire format requires (a single longer string fails to pack).
+func txtChunks(value string) []string {
+	if len(value) <= 255 {
+		return []string{value}
+	}
+	chunks := make([]string, 0, len(value)/255+1)
+	for len(value) > 255 {
+		cut := 255
+		for cut > 0 && !utf8.RuneStart(value[cut]) {
+			cut--
+		}
+		if cut == 0 {
+			cut = 255
+		}
+		chunks = append(chunks, value[:cut])
+		value = value[cut:]
+	}
+	return append(chunks, value)
 }
 
 // SerialFor derives a stable, content-based SOA serial for generated
@@ -219,7 +241,12 @@ func RenderZone(zone model.DNSZone, entries []Entry) string {
 		case "CNAME", "NS", "PTR":
 			rdata = fqdn(e.Value)
 		case "TXT":
-			rdata = strconv.Quote(e.Value)
+			parts := txtChunks(e.Value)
+			quoted := make([]string, 0, len(parts))
+			for _, part := range parts {
+				quoted = append(quoted, strconv.Quote(part))
+			}
+			rdata = strings.Join(quoted, " ")
 		default:
 			rdata = e.Value
 		}

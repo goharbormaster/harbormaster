@@ -191,6 +191,7 @@ export function ClusterSettingsTab({
           <div className="grid gap-1.5">
             <Label>{t("cluster.drydock.template")}</Label>
             <Input
+              aria-label={t("cluster.drydock.template")}
               value={form.template}
               disabled={!canSettings}
               placeholder="ubuntu-template / vm id / image alias"
@@ -374,8 +375,8 @@ export function ClusterSettingsTab({
                   type="button"
                   variant="outline"
                   size="icon"
-                  aria-label={t("ui.show.password")}
-                  title={t("ui.show.password")}
+                  aria-label={showPassword ? t("ui.hide.password") : t("ui.show.password")}
+                  title={showPassword ? t("ui.hide.password") : t("ui.show.password")}
                   onClick={() => setShowPassword((s) => !s)}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

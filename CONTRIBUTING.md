@@ -31,6 +31,7 @@ cd harbormaster
 # clone it into src/plugins/drydocks/<name>/ (gitignored here).
 
 make apps            # generate apps/builtin from scripts/apps.yaml (required on a fresh checkout; tests read it from disk)
+make bundles         # generate bundles/builtin from scripts/bundles.yaml
 make frontend        # npm ci + npm run build in frontend/
 make plugins         # build drydock plugin binaries into plugins/
 make build           # frontend + plugins + Go binary (./harbormaster)
@@ -62,7 +63,8 @@ gofmt -l .           # must print nothing
 ```
 
 The SQL store integration tests are build-tagged and need live
-PostgreSQL/MySQL (see the Tests section in the README).
+PostgreSQL/MySQL (`go test -tags=integration ./internal/storage/stores/ -run Integration -v -count=1`,
+with `HM_TEST_PG_DSN` / `HM_TEST_MYSQL_DSN`, as in `.github/workflows/ci-go.yml`).
 
 ## Making changes
 
@@ -73,8 +75,10 @@ PostgreSQL/MySQL (see the Tests section in the README).
 3. **Go**: follow existing package layout (`internal/`, `pkg/`,
    `cmd/`); new user-visible behavior needs tests. Handlers live in
    `internal/backend/` (auth/settings) or
-   `internal/backend/handlers/` (clusters/apps/jobs); keep the
-   `{error: "..."}` JSON error shape.
+   `internal/backend/handlers/` (clusters/apps/jobs, networks/DNS,
+   Bilge `/garbage`, bundles, Quartermaster); routes are registered in
+   `internal/backend/routes.go` and bundles are served by
+   `GET/POST /api/bundles`; keep the `{error: "..."}` JSON error shape.
 4. **Frontend** (`frontend/`): React 19 + TypeScript strict +
    Tailwind v4 + shadcn/ReUI components (`components.json` style
    `base-nova`, Base UI — not Radix). Add components with the

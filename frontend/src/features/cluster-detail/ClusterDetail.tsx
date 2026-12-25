@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useT } from "@/i18n";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { api, ApiError } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import {
   clusterRef,
 } from "@/lib/cluster";
@@ -172,7 +173,7 @@ export function ClusterDetail() {
       invalidate();
     },
     onError: (err) => {
-      console.error("Cluster action failed:", err);
+      toast.error(errText(err, t("cluster.failed")));
     },
   });
 
@@ -183,6 +184,7 @@ export function ClusterDetail() {
       toast.warning(t("cluster.cancelling.active.job.for.name", { name: cluster?.name ?? ref }));
       invalidate();
     },
+    onError: (err) => toast.error(errText(err, t("cluster.failed"))),
   });
 
   const webhookKubeconfigMutation = useMutation({
@@ -217,6 +219,7 @@ export function ClusterDetail() {
       );
       window.location.href = "/";
     },
+    onError: (err) => toast.error(errText(err, t("cluster.failed"))),
   });
 
   const askLifecycle = (endpoint: LifecycleEndpoint) => {
@@ -229,7 +232,7 @@ export function ClusterDetail() {
       variant: spec.variant,
       onConfirm: async () => {
         setConfirm(null);
-        await actionMutation.mutateAsync({ endpoint, force: false });
+        actionMutation.mutate({ endpoint, force: false });
       },
       // Deploy confirm carries the force-recreate choice: when
       // checked, existing VMs are deleted and recreated instead of
@@ -239,7 +242,7 @@ export function ClusterDetail() {
             checkboxLabel: t("common.force.recreate.existing.vms"),
             onConfirmChecked: async (force: boolean) => {
               setConfirm(null);
-              await actionMutation.mutateAsync({ endpoint, force });
+              actionMutation.mutate({ endpoint, force });
             },
           }
         : {}),
@@ -255,7 +258,7 @@ export function ClusterDetail() {
       variant: "danger",
       onConfirm: async () => {
         setConfirm(null);
-        await destroyMutation.mutateAsync({ cleanNodes: false });
+        destroyMutation.mutate({ cleanNodes: false });
       },
       // Optional node clean: kubeadm-reset every node over SSH before
       // the destroy proceeds (the job aborts if a node cannot be
@@ -264,7 +267,7 @@ export function ClusterDetail() {
       checkboxLabel: t("cluster.destroy.clean.nodes.first"),
       onConfirmChecked: async (cleanNodes: boolean) => {
         setConfirm(null);
-        await destroyMutation.mutateAsync({ cleanNodes });
+        destroyMutation.mutate({ cleanNodes });
       },
     });
   };

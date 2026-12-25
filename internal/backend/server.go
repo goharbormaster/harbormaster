@@ -125,12 +125,6 @@ func (s *Server) SetDNSStats(fn func() dns.Stats) {
 	s.dnsStats = fn
 }
 
-// DNSProvider returns the zone provider the embedded DNS listener reads
-// (the handlers server, backed by the shared entity store).
-func (s *Server) DNSProvider() dns.Provider {
-	return s.h
-}
-
 // StartIngressRelay starts the optional app ingress relay on addr
 // ("" = off): it proxies zone hostnames to the owning cluster's ingress
 // controller through the Kubernetes API. TLS is used when a cert pair is

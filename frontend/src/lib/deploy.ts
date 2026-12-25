@@ -421,7 +421,9 @@ export function buildCreateClusterPayload(
   base: DefaultsResponse,
   form: CreateClusterForm,
 ): Record<string, unknown> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic server payload, shape owned by the API
   const payload = deepClone(base || {}) as Record<string, any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic server payload, shape owned by the API
   const cluster: Record<string, any> = payload.cluster || {};
   payload.cluster = cluster;
 
@@ -448,6 +450,7 @@ export function buildCreateClusterPayload(
 
   for (const def of POOL_DEFS) {
     const poolSpec = form[def.key];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic server payload, shape owned by the API
     const pool: Record<string, any> = cluster[def.wireKey] || {};
     const disks = poolSpec.disks
       .map((d) => {

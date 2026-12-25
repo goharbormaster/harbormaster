@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -50,16 +50,17 @@ export function ScopedBarrelmenSection({
   });
 
   // Seed the form from the server copy once per endpoint.
-  useEffect(() => {
-    if (!scopeQuery.data) return;
+  const seedKey = `${getPath}:${scopeQuery.dataUpdatedAt}`;
+  const [prevSeedKey, setPrevSeedKey] = useState<string | null>(null);
+  if (scopeQuery.data && seedKey !== prevSeedKey) {
+    setPrevSeedKey(seedKey);
     setForm({
       enabled: Boolean(scopeQuery.data.enabled),
       configs: scopeQuery.data.configs ?? {},
       rules: scopeQuery.data.rules ?? [],
       reminderIntervalMinutes: scopeQuery.data.reminderIntervalMinutes ?? 0,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getPath, scopeQuery.dataUpdatedAt]);
+  }
 
   const saveMutation = useMutation({
     mutationFn: async (value: BarrelmanScopeConfigShape) =>

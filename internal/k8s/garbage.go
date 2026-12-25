@@ -24,8 +24,8 @@ type GarbageItem struct {
 	Namespace  string `json:"namespace,omitempty"`
 	Name       string `json:"name"`
 	UID        string `json:"uid"`
-	Category   string `json:"category"` // workloads | orphans
-	Type       string `json:"type"`     // pods | jobs | replicasets | orphans
+	Category   string `json:"category"` // workloads | orphans | crds | volumes
+	Type       string `json:"type"`     // pods | jobs | orphans | crds | pvcs | pvs
 	Reason     string `json:"reason"`
 	Risk       string `json:"risk"` // safe
 	AgeSeconds int64  `json:"ageSeconds"`
@@ -47,6 +47,8 @@ const (
 	GarbageCategoryOrphans = "orphans"
 	// GarbageCategoryCRDs: CRDs with no instances.
 	GarbageCategoryCRDs = "crds"
+	// GarbageCategoryVolumes: unused PVCs and unbound/released PVs.
+	GarbageCategoryVolumes = "volumes"
 
 	// GarbageRiskSafe marks items the automatic cleanup may remove.
 	GarbageRiskSafe = "safe"
@@ -73,10 +75,11 @@ var ownerResources = map[string]schema.GroupVersionResource{
 	"CronJob":     {Group: "batch", Version: "v1", Resource: "cronjobs"},
 }
 
-// ScanGarbage finds safe-to-delete objects: finished pods, completed jobs,
-// superseded replica sets and orphans whose owner is gone. It never
+// ScanGarbage finds stale and unused objects: completed, failed and
+// evicted pods, finished jobs, orphans whose owner is gone, unused CRDs,
+// unused/unbound PVCs and unbound/released/failed PVs. It never
 // deletes anything, and it skips protected namespaces, objects younger
-// than MinAge and anything labeled harboraster.io/keep.
+// than MinAge and anything labeled harbormaster.io/keep.
 func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]GarbageItem, error) {
 	if opts.MinAge <= 0 {
 		opts.MinAge = 24 * time.Hour
@@ -147,57 +150,86 @@ func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]Garbag
 		})
 	}
 
-	sets, err := c.ClusterClient.AppsV1().ReplicaSets("").List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("list replicasets: %w", err)
+	// PVCs no running pod uses, and PVs with no live claim. Data-bearing,
+	// so flagged dangerous by default at the handler layer.
+	usedPVCs := map[string]bool{}
+	for _, pod := range pods.Items {
+		if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
+			continue
+		}
+		for _, vol := range pod.Spec.Volumes {
+			if vol.PersistentVolumeClaim != nil {
+				usedPVCs[pod.Namespace+"/"+vol.PersistentVolumeClaim.ClaimName] = true
+			}
+		}
 	}
-	for _, rs := range sets.Items {
-		if protectedNamespaces[rs.Namespace] || rs.Labels[KeepLabel] != "" || !old(rs.CreationTimestamp) {
+	pvcs, err := c.ClusterClient.CoreV1().PersistentVolumeClaims("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list pvcs: %w", err)
+	}
+	claimExists := make(map[string]bool, len(pvcs.Items))
+	for _, pvc := range pvcs.Items {
+		claimExists[pvc.Namespace+"/"+pvc.Name] = true
+	}
+	for _, pvc := range pvcs.Items {
+		if protectedNamespaces[pvc.Namespace] || pvc.Labels[KeepLabel] != "" || !old(pvc.CreationTimestamp) || pvc.DeletionTimestamp != nil {
 			continue
 		}
-		if rs.Status.Replicas > 0 || (rs.Spec.Replicas != nil && *rs.Spec.Replicas > 0) {
-			continue
+		reason := ""
+		switch pvc.Status.Phase {
+		case corev1.ClaimPending:
+			reason = "unbound PVC (never bound)"
+		case corev1.ClaimLost:
+			reason = "lost PVC (bound volume is gone)"
+		case corev1.ClaimBound:
+			if !usedPVCs[pvc.Namespace+"/"+pvc.Name] {
+				reason = "unused PVC (no pod uses it)"
+			}
 		}
-		if len(rs.OwnerReferences) == 0 {
+		if reason == "" {
 			continue
 		}
 		add(GarbageItem{
-			Group: "apps", Version: "v1", Resource: "replicasets", Kind: "ReplicaSet", Namespace: rs.Namespace, Name: rs.Name,
-			UID: string(rs.UID), Category: GarbageCategoryWorkloads, Type: "replicasets", Reason: "superseded replica set (0 replicas)",
-			Risk: GarbageRiskSafe, AgeSeconds: age(rs.CreationTimestamp),
+			Version: "v1", Resource: "persistentvolumeclaims", Kind: "PersistentVolumeClaim", Namespace: pvc.Namespace, Name: pvc.Name,
+			UID: string(pvc.UID), Category: GarbageCategoryVolumes, Type: "pvcs", Reason: reason,
+			Risk: GarbageRiskSafe, AgeSeconds: age(pvc.CreationTimestamp),
 		})
 	}
 
-	// CronJobs that are suspended or idle for a month (still listed with a
-	// dangerous risk by default - a paused schedule may be intentional).
-	cronJobs, err := c.ClusterClient.BatchV1().CronJobs("").List(ctx, metav1.ListOptions{})
+	pvs, err := c.ClusterClient.CoreV1().PersistentVolumes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return nil, fmt.Errorf("list cronjobs: %w", err)
+		return nil, fmt.Errorf("list pvs: %w", err)
 	}
-	for _, cj := range cronJobs.Items {
-		if protectedNamespaces[cj.Namespace] || cj.Labels[KeepLabel] != "" || !old(cj.CreationTimestamp) {
+	for _, pv := range pvs.Items {
+		if pv.Labels[KeepLabel] != "" || !old(pv.CreationTimestamp) || pv.DeletionTimestamp != nil {
 			continue
 		}
-		suspended := cj.Spec.Suspend != nil && *cj.Spec.Suspend
-		lastRun := cj.CreationTimestamp.Time
-		if cj.Status.LastSuccessfulTime != nil {
-			lastRun = cj.Status.LastSuccessfulTime.Time
-		} else if cj.Status.LastScheduleTime != nil {
-			lastRun = cj.Status.LastScheduleTime.Time
+		reason := ""
+		switch pv.Status.Phase {
+		case corev1.VolumeAvailable:
+			reason = "unbound PV (no claim)"
+		case corev1.VolumeReleased:
+			reason = "released PV (claim deleted, data retained)"
+		case corev1.VolumeFailed:
+			reason = "failed PV"
+		case corev1.VolumeBound:
+			if pv.Spec.ClaimRef != nil && !claimExists[pv.Spec.ClaimRef.Namespace+"/"+pv.Spec.ClaimRef.Name] {
+				reason = "bound PV whose claim no longer exists"
+			}
 		}
-		idle := len(cj.Status.Active) == 0 && now.Sub(lastRun) > 30*24*time.Hour
-		if !suspended && !idle {
+		if reason == "" {
 			continue
-		}
-		reason := "idle CronJob (no runs for 30d)"
-		if suspended {
-			reason = "suspended CronJob"
 		}
 		add(GarbageItem{
-			Group: "batch", Version: "v1", Resource: "cronjobs", Kind: "CronJob", Namespace: cj.Namespace, Name: cj.Name,
-			UID: string(cj.UID), Category: GarbageCategoryWorkloads, Type: "cronjobs", Reason: reason,
-			Risk: GarbageRiskSafe, AgeSeconds: age(cj.CreationTimestamp),
+			Version: "v1", Resource: "persistentvolumes", Kind: "PersistentVolume", Name: pv.Name,
+			UID: string(pv.UID), Category: GarbageCategoryVolumes, Type: "pvs", Reason: reason,
+			Risk: GarbageRiskSafe, AgeSeconds: age(pv.CreationTimestamp),
 		})
+	}
+
+	sets, err := c.ClusterClient.AppsV1().ReplicaSets("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list replicasets: %w", err)
 	}
 
 	// CRDs without any instance (Helm-managed and kept ones are skipped:
@@ -209,9 +241,6 @@ func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]Garbag
 	}
 	for _, crd := range crdList.Items {
 		if crd.GetLabels()[KeepLabel] != "" || !old(crd.GetCreationTimestamp()) {
-			continue
-		}
-		if crd.GetAnnotations()["meta.helm.sh/release-name"] != "" || crd.GetLabels()["app.kubernetes.io/managed-by"] == "Helm" {
 			continue
 		}
 		specGroup, _, _ := unstructured.NestedString(crd.Object, "spec", "group")
@@ -237,10 +266,14 @@ func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]Garbag
 		if used {
 			continue
 		}
+		reason := "unused CRD (no instances)"
+		if owner := crd.GetAnnotations()["meta.helm.sh/release-name"]; owner != "" {
+			reason += fmt.Sprintf(", owned by release %s", owner)
+		}
 		add(GarbageItem{
 			Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions",
 			Kind: "CustomResourceDefinition", Name: crd.GetName(), UID: string(crd.GetUID()),
-			Category: GarbageCategoryCRDs, Type: "crds", Reason: "unused CRD (no instances)",
+			Category: GarbageCategoryCRDs, Type: "crds", Reason: reason,
 			Risk: GarbageRiskSafe, AgeSeconds: age(crd.GetCreationTimestamp()),
 		})
 	}

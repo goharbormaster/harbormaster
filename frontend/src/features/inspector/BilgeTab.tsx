@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Filter, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -54,10 +54,10 @@ interface BilgeRule {
 const RULE_DEFAULTS: BilgeRule[] = [
   { type: "pods", enabled: true, risk: "safe" },
   { type: "jobs", enabled: true, risk: "safe" },
-  { type: "cronjobs", enabled: true, risk: "dangerous" },
-  { type: "replicasets", enabled: true, risk: "safe" },
   { type: "orphans", enabled: true, risk: "safe" },
   { type: "crds", enabled: true, risk: "dangerous" },
+  { type: "pvcs", enabled: true, risk: "dangerous" },
+  { type: "pvs", enabled: true, risk: "dangerous" },
 ];
 
 /** 3700 -> "1h 1m", 90000 -> "1d 1h". */
@@ -95,7 +95,7 @@ export function BilgeTab({
   const scanQuery = useQuery<{
     items?: GarbageItem[];
     scannedAt?: string;
-    settings?: { enabled?: boolean; intervalMinutes?: number; lastRunAt?: string; minAgeHours?: number };
+    settings?: { enabled?: boolean; intervalMinutes?: number; lastRunAt?: string; minAgeMinutes?: number };
     rules?: BilgeRule[];
   }>({
     queryKey: ["bilge", refLabel],
@@ -103,7 +103,7 @@ export function BilgeTab({
       api.get<{
         items?: GarbageItem[];
         scannedAt?: string;
-        settings?: { enabled?: boolean; intervalMinutes?: number; lastRunAt?: string; minAgeHours?: number };
+        settings?: { enabled?: boolean; intervalMinutes?: number; lastRunAt?: string; minAgeMinutes?: number };
         rules?: BilgeRule[];
       }>(
         `/api/clusters/${encodeURIComponent(refLabel)}/garbage`,
@@ -114,10 +114,11 @@ export function BilgeTab({
   const items = useMemo(() => scanQuery.data?.items ?? [], [scanQuery.data]);
 
   // Every fresh scan starts fully selected - the operator unchecks what to keep.
-  useEffect(() => {
-    if (!scanQuery.data) return;
-    setSelected(new Set(items.map(itemKey)));
-  }, [scanQuery.data, items]);
+  const [prevScanData, setPrevScanData] = useState(scanQuery.data);
+  if (scanQuery.data !== prevScanData) {
+    setPrevScanData(scanQuery.data);
+    if (scanQuery.data) setSelected(new Set(items.map(itemKey)));
+  }
 
   const visible = sortRows(
     category ? items.filter((i) => i.category === category) : items,
@@ -188,22 +189,27 @@ export function BilgeTab({
   const storedSettings = scanQuery.data?.settings;
   const [autoEnabled, setAutoEnabled] = useState(false);
   const [interval, setInterval] = useState(60);
-  const [minAgeHours, setMinAgeHours] = useState(24);
+  const [minAgeMinutes, setMinAgeMinutes] = useState(15);
   const [rules, setRules] = useState<BilgeRule[]>(RULE_DEFAULTS);
   const storedRules = scanQuery.data?.rules;
-  useEffect(() => {
-    if (!storedSettings) return;
-    setAutoEnabled(Boolean(storedSettings.enabled));
-    setInterval(storedSettings.intervalMinutes || 60);
-    setMinAgeHours(storedSettings.minAgeHours || 24);
-  }, [storedSettings]);
-  useEffect(() => {
+  const [prevStoredSettings, setPrevStoredSettings] = useState(storedSettings);
+  if (storedSettings !== prevStoredSettings) {
+    setPrevStoredSettings(storedSettings);
+    if (storedSettings) {
+      setAutoEnabled(Boolean(storedSettings.enabled));
+      setInterval(storedSettings.intervalMinutes || 60);
+      setMinAgeMinutes(storedSettings.minAgeMinutes || 15);
+    }
+  }
+  const [prevStoredRules, setPrevStoredRules] = useState(storedRules);
+  if (storedRules !== prevStoredRules) {
+    setPrevStoredRules(storedRules);
     if (storedRules && storedRules.length > 0) setRules(storedRules);
-  }, [storedRules]);
+  }
   const dirty =
     Boolean(storedSettings?.enabled) !== autoEnabled ||
     (storedSettings?.intervalMinutes || 60) !== interval ||
-    (storedSettings?.minAgeHours || 24) !== minAgeHours ||
+    (storedSettings?.minAgeMinutes || 15) !== minAgeMinutes ||
     JSON.stringify(storedRules ?? RULE_DEFAULTS) !== JSON.stringify(rules);
   const lastRunAt = storedSettings?.lastRunAt;
   const lastRunLabel =
@@ -214,6 +220,7 @@ export function BilgeTab({
         enabled: autoEnabled,
         intervalMinutes: interval,
         rules,
+        minAgeMinutes,
       }),
     onSuccess: () => {
       toast.success(t("bilge.saved"));
@@ -291,24 +298,26 @@ export function BilgeTab({
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {t("bilge.minage")}
           <Select
-            value={String(minAgeHours)}
+            value={String(minAgeMinutes)}
             items={[
-              { value: "1", label: "1h" },
-              { value: "6", label: "6h" },
-              { value: "24", label: "24h" },
-              { value: "168", label: "7d" },
+              { value: "15", label: "15m" },
+              { value: "60", label: "1h" },
+              { value: "360", label: "6h" },
+              { value: "1440", label: "24h" },
+              { value: "10080", label: "7d" },
             ]}
             disabled={!canSettings}
-            onValueChange={(v) => v && setMinAgeHours(Number(v))}
+            onValueChange={(v) => v && setMinAgeMinutes(Number(v))}
           >
             <SelectTrigger className="h-7 w-20" aria-label={t("bilge.minage")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="1">1h</SelectItem>
-              <SelectItem value="6">6h</SelectItem>
-              <SelectItem value="24">24h</SelectItem>
-              <SelectItem value="168">7d</SelectItem>
+              <SelectItem value="15">15m</SelectItem>
+              <SelectItem value="60">1h</SelectItem>
+              <SelectItem value="360">6h</SelectItem>
+              <SelectItem value="1440">24h</SelectItem>
+              <SelectItem value="10080">7d</SelectItem>
             </SelectContent>
           </Select>
         </span>
@@ -381,7 +390,7 @@ export function BilgeTab({
             variant={category === cat ? "default" : "outline"}
             onClick={() => setCategory(category === cat ? null : cat)}
           >
-            {cat === "orphans" ? t("bilge.category.orphans") : t("bilge.category.workloads")} ({count})
+            {cat === "orphans" ? t("bilge.category.orphans") : cat === "volumes" ? t("bilge.category.volumes") : cat === "crds" ? t("bilge.category.crds") : t("bilge.category.workloads")} ({count})
           </Button>
         ))}
       </div>

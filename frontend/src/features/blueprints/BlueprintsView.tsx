@@ -72,7 +72,7 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
       try {
         parsed = yaml.parse(text);
       } catch (err) {
-        throw new Error(`${t("blueprints.invalid.yaml")} ${String(err)}`);
+        throw new Error(`${t("blueprints.invalid.yaml")} ${String(err)}`, { cause: err });
       }
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         throw new Error(t("blueprints.invalid.yaml"));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ShieldCheck } from "lucide-react";
@@ -64,11 +64,14 @@ export function TLSSettingsCard() {
   });
   const info = infoQuery.data;
 
-  useEffect(() => {
-    if (!info) return;
-    setWarnDays(String(info.warnDays || 30));
-    setCriticalDays(String(info.criticalDays || 14));
-  }, [info]);
+  const [prevInfo, setPrevInfo] = useState(info);
+  if (info !== prevInfo) {
+    setPrevInfo(info);
+    if (info) {
+      setWarnDays(String(info.warnDays || 30));
+      setCriticalDays(String(info.criticalDays || 14));
+    }
+  }
 
   const save = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.put<TLSInfo>("/api/settings/tls", body),

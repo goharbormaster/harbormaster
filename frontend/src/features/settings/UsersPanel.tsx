@@ -131,7 +131,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
   });
 
   const users = usersQuery.data?.users ?? [];
-  const groups = groupsQuery.data?.groups ?? [];
+  const groups = useMemo(() => groupsQuery.data?.groups ?? [], [groupsQuery.data]);
   // Builtin groups are flagged by the server: permanent presets that are
   // never edited or deleted from here.
   const builtinGroupNames = useMemo(

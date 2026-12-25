@@ -39,22 +39,13 @@ them, and patches ship fixes on the supported lines (see
   multi-URI/hypervisor targeting and Incus cluster-member
   targeting.
 
-- **Extend Quartermaster coverage** — carry encrypted credential
-  references beyond SSH passwords/keys to every remaining secret:
-  - **Plugin secrets (drydocks and barrelmen alike)**: a
-    `credential` schema field type, resolved server-side at
-    operation/delivery time, with delete-refusal scanning plugin
-    configs too:
-    - *Drydocks* — connection, additional and per-node fields.
-    - *Barrelmen* — channel configs in all three scopes
-      (global/domain/cluster), including test sends.
-  - **Settings secrets**: OIDC client secret and LDAP bind
-    password as references instead of plaintext in settings.
-  - **Generated secrets**: per-cluster webhook secrets and OIDC
-    refresh tokens move from the legacy credential files into
-    vault system records (signing-key custody already shipped).
-  - **Vault ergonomics**: expiry/rotation reminders, and per-user
-    vaults if demand shows.
+- **Quartermaster follow-ups** — credential references now reach every
+  remaining secret (shipped in 1.2.0: `credential` schema field type,
+  plugin config `qm:<id>` refs for drydocks and barrelmen in every
+  scope, settings secrets as refs, vault system records for webhook
+  secrets and OIDC refresh tokens, expiry/rotation reminders, app-values
+  templating). Still open:
+  - **Per-user vaults** if demand shows.
   - **External quartermasters**: reference-only entries resolved
     through external custodians (Vault KV v2 first, then cloud
     secret managers / Kubernetes Secrets), transparently alongside
@@ -108,8 +99,9 @@ them, and patches ship fixes on the supported lines (see
   inspector tabs; Sonobuoy-style inspection reports via the
   pinned-binary job pattern.
 
-- **Observability bundle**: one-click Prometheus/Grafana/Loki stack
-  from the catalog wired into the Overview tab (metrics beyond
+- **Observability bundle**: the bundle mechanism and the `observability`
+  builtin bundle shipped in 1.2.0; remaining is wiring the
+  Prometheus/Grafana/Loki stack into the Overview tab (metrics beyond
   sparklines, alert rules for cluster health) — no in-server TSDB.
 
 - **Hosted clouds (EKS/AKS/GKE)**: a "managed drydock" contract

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, Globe, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -67,8 +67,12 @@ export function ZoneDetail({
   });
   const detail = detailQuery.data;
 
+  // Seed the SOA form once per zone: a background refetch (window focus,
+  // another admin's edit) must not overwrite values being typed.
+  const soaSeededFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!detail) return;
+    if (!detail || soaSeededFor.current === domain) return;
+    soaSeededFor.current = domain;
     setSoa({
       primaryNs: detail.zone.primaryNs ?? "",
       adminEmail: detail.zone.adminEmail ?? "",
@@ -78,7 +82,7 @@ export function ZoneDetail({
       minimum: detail.zone.minimum ?? 60,
       ptrEnabled: Boolean(detail.zone.ptrEnabled),
     });
-  }, [detail]);
+  }, [detail, domain]);
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["dns-zone", domain] });
@@ -560,7 +564,7 @@ function RecordDialog({
           </Field>
           <Field label={t("networks.dns.type")}>
             <Select value={form.type} onValueChange={(v) => v && set("type", v)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-label={t("networks.dns.type")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -608,7 +612,7 @@ function RecordDialog({
               </Field>
               <Field label={t("networks.dns.tag")}>
                 <Select value={form.tag} onValueChange={(v) => v && set("tag", v)}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full" aria-label={t("networks.dns.tag")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

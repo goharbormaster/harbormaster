@@ -11,6 +11,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, type ThemeFamily } from "@/lib/api";
+import { readLocal, writeLocal } from "@/hooks/useLocalStorage";
 
 const STORAGE_KEY = "hm_theme";
 const DEFAULT_THEME = "default-dark";
@@ -37,7 +38,7 @@ function splitThemeId(id: string): { family: string; mode: "dark" | "light" } {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeId, setThemeId] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEY) ?? DEFAULT_THEME,
+    () => readLocal(STORAGE_KEY, DEFAULT_THEME),
   );
 
   const { data: families } = useQuery<ThemeFamily[]>({
@@ -70,16 +71,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.setAttribute("data-theme", themeId);
     root.classList.toggle("dark", mode === "dark");
-    localStorage.setItem(STORAGE_KEY, themeId);
+    writeLocal(STORAGE_KEY, themeId);
   }, [themeId, mode]);
 
   // Stored preferences for removed families fall back to Default
   // (same mode) once the server family list is known.
-  useEffect(() => {
-    if (!families || families.length === 0) return;
-    if (families.some((f) => f.id === family)) return;
-    setThemeId(`default-${mode}`);
-  }, [families, family, mode]);
+  const [prevFamilies, setPrevFamilies] = useState(families);
+  if (families !== prevFamilies) {
+    setPrevFamilies(families);
+    if (families?.length && !families.some((f) => f.id === family)) {
+      setThemeId(`default-${mode}`);
+    }
+  }
 
   // Runtime (non-embedded) themes ship their CSS from the server;
   // inject it when selected so their legacy palette vars override

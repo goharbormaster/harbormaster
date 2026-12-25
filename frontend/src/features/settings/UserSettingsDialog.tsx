@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -22,6 +22,7 @@ import {
 import { useAuth } from "@/auth/AuthProvider";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { readLocal, writeLocal } from "@/hooks/useLocalStorage";
 import { useTheme } from "@/theme/ThemeProvider";
 import { START_TUTORIAL_EVENT } from "@/features/tutorial/Tutorial";
 
@@ -82,27 +83,30 @@ export function UserSettingsDialog({
 
   const editable = me?.provider === "local" || me?.provider === "managed";
 
-  useEffect(() => {
-    if (!open) return;
-    const saved = localStorage.getItem(DEFAULT_VIEW_STORAGE_KEY);
-    setDefaultView(
-      saved && DEFAULT_VIEWS.some((v) => v.id === saved) ? saved : "cluster",
-    );
-    setProfile({
-      firstName: me?.firstName || "",
-      lastName: me?.lastName || "",
-      displayName: me?.displayName || "",
-      email: me?.email || "",
-      title: me?.title || "",
-      bio: me?.bio || "",
-      // Server-stored for local/managed users; browser-local pref
-      // for IdP/token identities (see App.tsx showConsole gate).
-      showConsole:
-        me?.provider === "local" || me?.provider === "managed"
-          ? me.showConsole !== false
-          : localStorage.getItem("hm_show_console") !== "0",
-    });
-  }, [open, me]);
+  const [prevSeed, setPrevSeed] = useState({ open, me });
+  if (prevSeed.open !== open || prevSeed.me !== me) {
+    setPrevSeed({ open, me });
+    if (open) {
+      const saved = readLocal(DEFAULT_VIEW_STORAGE_KEY);
+      setDefaultView(
+        saved && DEFAULT_VIEWS.some((v) => v.id === saved) ? saved : "cluster",
+      );
+      setProfile({
+        firstName: me?.firstName || "",
+        lastName: me?.lastName || "",
+        displayName: me?.displayName || "",
+        email: me?.email || "",
+        title: me?.title || "",
+        bio: me?.bio || "",
+        // Server-stored for local/managed users; browser-local pref
+        // for IdP/token identities (see App.tsx showConsole gate).
+        showConsole:
+          me?.provider === "local" || me?.provider === "managed"
+            ? me.showConsole !== false
+            : readLocal("hm_show_console") !== "0",
+      });
+    }
+  }
 
   const families =
     theme.families.length > 0
@@ -132,7 +136,7 @@ export function UserSettingsDialog({
     } else {
       // IdP/token identities have no server profile: the console
       // preference is a browser-local pref.
-      localStorage.setItem("hm_show_console", next.showConsole ? "1" : "0");
+      writeLocal("hm_show_console", next.showConsole ? "1" : "0");
     }
     void queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   };
@@ -297,7 +301,7 @@ export function UserSettingsDialog({
                   onValueChange={(v) => {
                     if (!v) return;
                     setDefaultView(v);
-                    localStorage.setItem(DEFAULT_VIEW_STORAGE_KEY, v);
+                    writeLocal(DEFAULT_VIEW_STORAGE_KEY, v);
                   }}
                 >
                   <SelectTrigger className="w-full" aria-label={t("ui.default.page")}>

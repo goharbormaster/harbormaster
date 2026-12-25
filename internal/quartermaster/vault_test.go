@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/storage"
@@ -113,6 +114,95 @@ func TestVaultRoundtripAndNoPlaintextAtRest(t *testing.T) {
 	}
 	if _, err := v2.Resolve(ctx, cred.ID); err == nil {
 		t.Error("resolve with wrong KEK succeeded")
+	}
+}
+
+func TestSystemRecordsAreNotShadowedByUserEntries(t *testing.T) {
+	v, store := testVault(t)
+	ctx := context.Background()
+
+	// The system/ name prefix is reserved: the user API path rejects it.
+	if _, err := v.Create(ctx, "system/webhook-signing-key", model.QuartermasterKindGenericSecret, "hijack"); !errors.Is(err, ErrReservedName) {
+		t.Fatalf("Create reserved name = %v, want ErrReservedName", err)
+	}
+
+	// Even a legacy user record with a system-looking name is ignored by the
+	// system lookups: ensure and upsert both create/use the real system record.
+	ct, wrapped, err := v.encrypt([]byte("hijack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := model.QuartermasterEntry{
+		ID: "cred_legacy_user", Name: "system/webhook-signing-key",
+		Kind: model.QuartermasterKindGenericSecret, Ciphertext: ct, WrappedDEK: wrapped, KeyVersion: 1,
+	}
+	if err := store.Upsert(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+
+	sys, plain, err := v.EnsureSystemByName(ctx, "system/webhook-signing-key", model.QuartermasterKindWebhookSigning, "real-signing-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sys.ID == legacy.ID || !sys.System || sys.Kind != model.QuartermasterKindWebhookSigning {
+		t.Fatalf("EnsureSystemByName used the user entry: %+v", sys)
+	}
+	if plain != "real-signing-key" {
+		t.Fatalf("EnsureSystemByName plain = %q, want real-signing-key", plain)
+	}
+
+	upserted, err := v.UpsertSystemByName(ctx, "system/webhook-signing-key", model.QuartermasterKindWebhookSigning, "rotated-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if upserted.ID != sys.ID {
+		t.Fatalf("UpsertSystemByName id = %q, want %q", upserted.ID, sys.ID)
+	}
+	if got, err := v.Resolve(ctx, sys.ID); err != nil || got != "rotated-key" {
+		t.Fatalf("Resolve system = %q, %v", got, err)
+	}
+	legacyAfter, err := store.GetByID(ctx, legacy.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacyAfter.System || !bytes.Equal(legacyAfter.Ciphertext, ct) {
+		t.Fatalf("legacy user record was modified: %+v", legacyAfter)
+	}
+}
+
+func TestResolveStampsLastUsedAtThrottled(t *testing.T) {
+	v, store := testVault(t)
+	ctx := context.Background()
+	cred, err := v.Create(ctx, "throttle", model.QuartermasterKindGenericSecret, "s3cret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Resolve(ctx, cred.ID); err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.GetByID(ctx, cred.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.LastUsedAt == nil {
+		t.Fatal("LastUsedAt not stamped on first resolve")
+	}
+	// Simulate an older persisted stamp: a second resolve inside the
+	// throttle window must not rewrite the vault record.
+	old := time.Now().UTC().Add(-24 * time.Hour)
+	first.LastUsedAt = &old
+	if err := store.Upsert(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.Resolve(ctx, cred.ID); err != nil || got != "s3cret" {
+		t.Fatalf("resolve = %q, %v", got, err)
+	}
+	after, err := store.GetByID(ctx, cred.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.LastUsedAt == nil || !after.LastUsedAt.Equal(old) {
+		t.Errorf("LastUsedAt rewritten inside the throttle window: %v", after.LastUsedAt)
 	}
 }
 

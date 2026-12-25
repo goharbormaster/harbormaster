@@ -4,6 +4,7 @@ import { Layers, Package, Upload } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import {
   Dialog,
   DialogContent,
@@ -237,7 +238,11 @@ export function BundlesView() {
               </div>
               {active.readme || active.description ? (
                 <div className="markdown-body max-h-[50vh] overflow-auto break-words text-sm">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    rehypePlugins={[rehypeRaw]}
+                    disallowedElements={UNSAFE_MD_ELEMENTS}
+                  >
                     {active.readme || active.description || ""}
                   </ReactMarkdown>
                 </div>

@@ -29,6 +29,7 @@ const STATUS_CLASSES: Record<string, string> = {
  */
 export function StatusBadge({
   status,
+  badgeStatus: explicitBadgeStatus,
   label,
   className,
 }: {
@@ -39,7 +40,7 @@ export function StatusBadge({
   className?: string;
 }) {
   const { t } = useT();
-  const badgeStatus = getBadgeStatus(status);
+  const badgeStatus = explicitBadgeStatus ?? getBadgeStatus(status);
   const text = label ?? t(statusLabelKey(status) || String(status || CLUSTER_STATUS.UNKNOWN));
   return (
     <Badge variant="outline" className={cn("whitespace-nowrap capitalize", STATUS_CLASSES[badgeStatus], className)}>

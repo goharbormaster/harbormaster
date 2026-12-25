@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +52,7 @@ export function ResourceLogsDialog({
   const [containers, setContainers] = useState<string[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
-  const fetchLogs = async (nextPod: string, nextContainer: string) => {
+  const fetchLogs = useCallback(async (nextPod: string, nextContainer: string) => {
     if (!target) return;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -84,7 +84,7 @@ export function ResourceLogsDialog({
       if ((err as Error).name === "AbortError") return;
       setBody(`Error: ${errText(err, "Failed to load logs")}`);
     }
-  };
+  }, [target, refLabel]);
 
   // Opening another object starts from the first pod/container.
   useEffect(() => {
@@ -93,8 +93,7 @@ export function ResourceLogsDialog({
     setContainer("");
     void fetchLogs("", "");
     return () => abortRef.current?.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
+  }, [target, fetchLogs]);
 
   return (
     <Dialog

@@ -16,11 +16,13 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -517,7 +519,12 @@ func Save(path string, st Settings) error {
 // credential (mirrors the cluster-record redaction heuristic).
 func isSecretPluginKey(key string) bool {
 	k := strings.ToLower(key)
-	return strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token")
+	for _, marker := range []string{"password", "secret", "token", "credential", "api_key", "apikey", "api-key"} {
+		if strings.Contains(k, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func clonePluginSettings(in map[string]map[string]string) map[string]map[string]string {
@@ -678,6 +685,26 @@ func (s Settings) ApplyNetworks(cfg *config.Config) {
 	if s.Networks.ExternalDNSToken != nil {
 		cfg.ExternalDNSToken = strings.TrimSpace(*s.Networks.ExternalDNSToken)
 	}
+}
+
+// ValidateNetworks checks the Networks settings: the embedded DNS listen
+// address, when set, must be a host:port address.
+func (s Settings) ValidateNetworks() error {
+	if s.Networks.DNSAddr == nil {
+		return nil
+	}
+	addr := strings.TrimSpace(*s.Networks.DNSAddr)
+	if addr == "" {
+		return nil
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("dnsAddr %q must be a host:port address (e.g. 127.0.0.1:53)", addr)
+	}
+	if p, err := strconv.Atoi(port); err != nil || p < 0 || p > 65535 {
+		return fmt.Errorf("dnsAddr %q has an invalid port", addr)
+	}
+	return nil
 }
 
 // AutoCreateZones reports whether creating a domain also creates its DNS
@@ -928,7 +955,14 @@ var appRepoBranchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
 func (s Settings) ApplyMetrics(cfg *config.Config) {
 	cfg.PrometheusEnabled = s.Metrics.Enabled
 	if s.Metrics.HistoryRetentionDays != nil {
-		cfg.MetricsHistoryRetentionDays = *s.Metrics.HistoryRetentionDays
+		days := *s.Metrics.HistoryRetentionDays
+		if days < 0 {
+			days = 0
+		}
+		if days > config.MaxMetricsHistoryRetentionDays {
+			days = config.MaxMetricsHistoryRetentionDays
+		}
+		cfg.MetricsHistoryRetentionDays = days
 	}
 }
 

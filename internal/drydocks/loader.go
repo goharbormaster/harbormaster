@@ -212,34 +212,6 @@ func LoadPluginSchema(baseDir, platform string) ([]model.ConnFieldSchema, []mode
 	return conn, additional, perNode, settings, nil
 }
 
-// LoadPluginConnSchema is retained for callers needing only the connection
-// schema; it shares the LoadPluginSchema cache/dispense.
-func LoadPluginConnSchema(baseDir, platform string) ([]model.ConnFieldSchema, error) {
-	conn, _, _, _, err := LoadPluginSchema(baseDir, platform)
-	return conn, err
-}
-
-// LoadPluginAdditionalSchema is retained for callers needing only the
-// additional schema; it shares the LoadPluginSchema cache/dispense.
-func LoadPluginAdditionalSchema(baseDir, platform string) ([]model.AdditionalFieldSchema, error) {
-	_, additional, _, _, err := LoadPluginSchema(baseDir, platform)
-	return additional, err
-}
-
-// LoadPluginPerNodeSchema returns only the per-node schema; it
-// shares the LoadPluginSchema cache/dispense.
-func LoadPluginPerNodeSchema(baseDir, platform string) ([]model.PerNodeFieldSchema, error) {
-	_, _, perNode, _, err := LoadPluginSchema(baseDir, platform)
-	return perNode, err
-}
-
-// LoadPluginSettingsSchema returns only the plugin-settings schema; it
-// shares the LoadPluginSchema cache/dispense.
-func LoadPluginSettingsSchema(baseDir, platform string) ([]model.SettingsFieldSchema, error) {
-	_, _, _, settings, err := LoadPluginSchema(baseDir, platform)
-	return settings, err
-}
-
 func NewDrydock(baseDir, name string, config model.PluginConfig) (*Drydock, error) {
 	provider, closeFn, err := LoadPlugin(baseDir, name, config)
 	if err != nil {

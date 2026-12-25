@@ -120,3 +120,16 @@ func TestFirstAlternative(t *testing.T) {
 		t.Errorf("single = %q", got)
 	}
 }
+
+func TestParseBundlesRejectsUnsafeID(t *testing.T) {
+	for _, id := range []string{"../escape", `..\escape`, "a/b", `a\b`, "..", ".", "has space", ""} {
+		if _, err := ParseBundles([]byte("id: '" + id + "'\nname: Bad\n")); err == nil {
+			t.Errorf("ParseBundles accepted unsafe id %q", id)
+		}
+	}
+	for _, id := range []string{"base", "my-bundle_2", "Team.Bundle"} {
+		if _, err := ParseBundles([]byte("id: '" + id + "'\nname: Good\n")); err != nil {
+			t.Errorf("ParseBundles rejected valid id %q: %v", id, err)
+		}
+	}
+}

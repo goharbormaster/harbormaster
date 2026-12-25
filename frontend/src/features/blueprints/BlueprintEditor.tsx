@@ -218,15 +218,18 @@ export function BlueprintEditor({
     enabled: open,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const nextSpec = normalizePoolCounts(
-      cleanSpec(initial ? (blueprintSpec(initial) as unknown as Spec) : STARTER_SPEC),
-    );
-    setName(initial?.name ?? "");
-    setDescription(initial?.description ?? "");
-    setSpec(nextSpec);
-  }, [open, initial]);
+  const [prevSeed, setPrevSeed] = useState({ open, initial });
+  if (prevSeed.open !== open || prevSeed.initial !== initial) {
+    setPrevSeed({ open, initial });
+    if (open) {
+      const nextSpec = normalizePoolCounts(
+        cleanSpec(initial ? (blueprintSpec(initial) as unknown as Spec) : STARTER_SPEC),
+      );
+      setName(initial?.name ?? "");
+      setDescription(initial?.description ?? "");
+      setSpec(nextSpec);
+    }
+  }
 
   const cluster = asDict(spec.cluster);
   const provision = asDict(cluster.provision);
@@ -323,18 +326,18 @@ export function BlueprintEditor({
           <div className="grid min-w-0 content-start gap-3">
             <div className="grid gap-1.5">
               <Label>{t("blueprints.name")}</Label>
-              <Input value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} />
+              <Input aria-label={t("blueprints.name")} value={name} disabled={readOnly} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="grid gap-1.5">
               <Label>{t("blueprints.description")}</Label>
-              <Input value={description} disabled={readOnly} onChange={(e) => setDescription(e.target.value)} />
+              <Input aria-label={t("blueprints.description")} value={description} disabled={readOnly} onChange={(e) => setDescription(e.target.value)} />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label>{t("blueprints.platform")}</Label>
                 <Select value={platform} disabled={readOnly} onValueChange={(v) => v && apply({ ...spec, platform: v })}>
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full" aria-label={t("blueprints.platform")}>
                     <SelectValue placeholder={t("blueprints.platform.pick")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -353,7 +356,7 @@ export function BlueprintEditor({
                   disabled={readOnly}
                   onValueChange={(v) => v && patchProvision("KubernetesVersion", v)}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full" aria-label={t("blueprints.k8s.version")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -368,6 +371,7 @@ export function BlueprintEditor({
               <div className="grid gap-1.5">
                 <Label>{t("blueprints.cluster.name")}</Label>
                 <Input
+                  aria-label={t("blueprints.cluster.name")}
                   disabled={readOnly}
                   value={str(cluster.clusterName)}
                   onChange={(e) => patchCluster("clusterName", e.target.value)}
@@ -376,6 +380,7 @@ export function BlueprintEditor({
               <div className="grid gap-1.5">
                 <Label>{t("blueprints.cluster.domain")}</Label>
                 <Input
+                  aria-label={t("blueprints.cluster.domain")}
                   disabled={readOnly}
                   value={str(cluster.clusterDomain)}
                   onChange={(e) => patchCluster("clusterDomain", e.target.value)}
@@ -384,6 +389,7 @@ export function BlueprintEditor({
               <div className="grid gap-1.5">
                 <Label>{t("common.pod.cidr")}</Label>
                 <Input
+                  aria-label={t("common.pod.cidr")}
                   disabled={readOnly}
                   value={str(provision.PodCIDR)}
                   placeholder="10.244.0.0/16"
@@ -393,6 +399,7 @@ export function BlueprintEditor({
               <div className="grid gap-1.5">
                 <Label>{t("common.ssh.user")}</Label>
                 <Input
+                  aria-label={t("common.ssh.user")}
                   disabled={readOnly}
                   value={str(ssh.SSHUser)}
                   onChange={(e) => patchProvision("SSHConfig", { ...ssh, SSHUser: e.target.value })}

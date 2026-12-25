@@ -11,10 +11,6 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
-func NewPostgresCredentialStore(connURL string) (*SQLQuartermasterStore, error) {
-	return NewSQLQuartermasterStore("pgx", connURL)
-}
-
 func NewSQLQuartermasterStore(driver, dsn string) (*SQLQuartermasterStore, error) {
 	tuning, err := SQLTuningFromEnv()
 	if err != nil {

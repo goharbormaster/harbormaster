@@ -15,8 +15,8 @@ export interface AppBundle {
   description?: string;
   extends?: string[];
   apps: BundleApp[];
-  readme?: string;
-  /** Set at load time: builtin | uploaded. */
+  readme?: string;
+  /** Set at load time: builtin | uploaded. */
   source?: string;
 }
 

@@ -71,6 +71,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { hasPermission, PERMS } from "@/lib/perms";
 import type { ClusterBlueprint } from "@/lib/blueprints";
 import { cn } from "@/lib/utils";
+import { readLocal } from "@/hooks/useLocalStorage";
 
 // Mirrors the legacy MENU_ITEMS (frontend/js/views.js): same view
 // ids and the same i18n keys for labels. `perm` gates both the
@@ -149,7 +150,7 @@ function currentView(): string {
   const fromUrl = params.get("view");
   if (fromUrl && VIEW_IDS.has(fromUrl)) return fromUrl;
   // Honor the legacy per-user default view (hm_default_view).
-  const stored = localStorage.getItem("hm_default_view");
+  const stored = readLocal("hm_default_view");
   if (stored && VIEW_IDS.has(stored)) return stored;
   return "cluster";
 }
@@ -519,7 +520,7 @@ export default function App() {
   const showConsole =
     me?.provider === "local" || me?.provider === "managed"
       ? me.showConsole !== false
-      : typeof localStorage === "undefined" || localStorage.getItem("hm_show_console") !== "0";
+      : readLocal("hm_show_console") !== "0";
 
   return (
     <div className="min-h-screen">

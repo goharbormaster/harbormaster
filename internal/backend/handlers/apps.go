@@ -204,7 +204,12 @@ func (s *Server) HandleUploadBundle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to create bundles dir: "+err.Error())
 		return
 	}
-	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+	target := filepath.Join(dir, name)
+	if _, err := os.Stat(target); err == nil {
+		writeError(w, http.StatusConflict, fmt.Sprintf("bundle file %q already exists; rename the file or remove it first", name))
+		return
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save bundle: "+err.Error())
 		return
 	}

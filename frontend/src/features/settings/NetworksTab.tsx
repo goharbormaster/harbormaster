@@ -80,7 +80,7 @@ export function NetworksTab({
               value=""
               onValueChange={(id) => id && onChange({ ...v, externalDnsToken: "qm:" + id })}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-label={t("networks.settings.externalDnsToken.pick")}>
                 <SelectValue placeholder={t("networks.settings.externalDnsToken.pick")} />
               </SelectTrigger>
               <SelectContent>

@@ -7,7 +7,7 @@ is [`docs/README.md`](docs/README.md).
 
 ## What this is
 
-HarborMaster (v1.0.0) provisions Kubernetes clusters (kubeadm +
+HarborMaster (v1.2.0) provisions Kubernetes clusters (kubeadm +
 kube-vip + selectable CNI/CRI catalog apps over SSH — containerd is
 the builtin CRI, other catalog runtimes install via `installScript`
 with `criFields` substituted) on VMs created by pluggable drydock plugins,
@@ -21,13 +21,17 @@ names allowed; name resolution 409s when ambiguous).
 |---|---|
 | `cmd/harbormaster/` | CLI entry (`serve`, `cluster`, `drydock`, `credential`, …) |
 | `cmd/tools/makebuiltinapps/` | Generates `apps/builtin/**` from `scripts/apps.yaml` |
+| `cmd/tools/makebuiltinbundles/` | Generates `bundles/builtin/**` from `scripts/bundles.yaml` |
 | `cmd/tools/buildplugins/` | Builds drydock plugin binaries |
 | `internal/backend/` | HTTP server, routes, handlers (`handlers/` subpackage) |
 | `internal/provisioner/` | kubeadm deploy/join/upgrade, guest disk prep (`disks.go`) |
 | `internal/drydocks/` | go-plugin loader (dispense + Init + schema cache) |
-| `internal/apps/` | App catalog manager: install (helm/manifest/kustomize), values templating, repositories |
+| `internal/apps/` | App catalog manager: install (helm/manifest/kustomize), values templating, repositories, bundles (`bundle-install` job, structure preview, edit values) |
 | `internal/auth/` | RBAC, tokens, managed users/groups, OIDC credential store, cluster JWTs |
-| `internal/k8s/` | client-go inspection (nodes, pods, releases) |
+| `internal/k8s/` | client-go inspection (nodes, pods, releases), Bilge garbage scan/delete (`garbage.go`: `ScanGarbage`, `DeleteGarbage`) |
+| `internal/dns/` | Embedded authoritative DNS server (UDP/TCP forwarding with allow-list, AXFR/TSIG, reverse PTR zones) |
+| `internal/quartermaster/` | Encrypted credential vault (`qm:<id>` refs, system records, expiry metadata) |
+| `internal/backend/oidc_credentials.go` | Vault-backed OIDC refresh-token custody (legacy `credentials/oidc.json` import) |
 | `internal/jobs/` | In-memory job manager (status/logs per cluster) |
 | `internal/model/` | Shared types: cluster config, statuses, bare-metal host, plugin SDK mirror |
 | `pkg/plugins/` | Plugin SDK contract (`PluginProvider` RPC interface) |
@@ -38,6 +42,7 @@ names allowed; name resolution 409s when ambiguous).
 | `frontend/packs/<lang>/` | Pluggable i18n packs (`lang.json` + `index.js`); only `en` ships in-tree |
 | `frontend/themes/<family>/` | Built-in theme metadata; runtime themes via `<data-dir>/themes/` |
 | `scripts/apps.yaml` | **Catalog source of truth** (the `apps/` tree is generated, gitignored) |
+| `scripts/bundles.yaml` | **Bundles source of truth** (the `bundles/` tree is generated, gitignored); new entries start from `scripts/bundle_template.yaml` |
 | `scripts/app_template.yaml` | Commented starting point for new catalog entries |
 | `src/plugins/drydocks/<name>/` | Drydock plugin sources - **each its own repo, gitignored here** (local checkouts only) |
 | `src/plugins/barrelmen/<name>/` | Barrelman plugin sources - **each its own repo, gitignored here** (local checkouts only) |
@@ -55,10 +60,11 @@ cd frontend && npm ci && npm run build && cd ..   # Node 22
 go build -trimpath -o harbormaster ./cmd/harbormaster      # from repo root!
 go run ./cmd/tools/buildplugins                          # drydock plugins (once)
 make apps                                                # generate apps/ catalog (fresh checkout!)
+make bundles                                             # generate bundles/ builtin bundles
 ```
 
 - `go build` **must run from the repo root** (fails from `frontend/`).
-- `make` targets: `build`, `run`, `test`, `vet`, `typecheck`, `frontend`, `frontend-dev`, `apps`, `plugins`, `lint` (= vet + fmt-check + typecheck), `fmt-check`, `docker`, `helm-lint`, `helm-template`, `helm-package`, `clean`.
+- `make` targets: `build`, `run`, `test`, `vet`, `typecheck`, `frontend`, `frontend-dev`, `apps`, `bundles`, `plugins`, `lint` (= vet + fmt-check + typecheck), `fmt-check`, `docker`, `helm-lint`, `helm-template`, `helm-package`, `clean`.
 - Dev server pattern:
   `harbormaster serve --addr 127.0.0.1:18081 --data-dir <tmp> --store cluster.json --auth-username admin --auth-password <invented-test-password>`
   (never the operator's real password in a dev copy).
@@ -90,10 +96,20 @@ README).
 - App `fields` (ConnFieldSchema-shaped) work for **any** type: the
   install dialog renders them; entered values reach the values
   template as `.Fields.<key>` (`quote` helper for YAML-safe secrets).
-  For `oidc` provider apps they instead drive the create-cluster
+  A field of type `credential` renders a Quartermaster picker and
+  stores the `qm:<id>` reference; values and rendered manifests
+  support `{{ Quartermaster.<name-or-id> }}` / `{{ qm:<id> }}`
+  templating, resolved server-side at install time and never persisted
+  or logged.
+  For `oidc` provider apps fields instead drive the create-cluster
   OIDC picker (`issuerUrl`/`clientId` → apiserver flags, extras →
   `providerFields`). `cni`/`lb`/`oidc` are never installable
   (`isProvisioningManagedType` guard in `resolveInstallTarget`).
+- Edit **`scripts/bundles.yaml` only** for bundles; never hand-edit
+  `bundles/builtin/**` (gitignored; regenerated by
+  `go run ./cmd/tools/makebuiltinbundles`, `-check` verifies sync).
+  `extends` ordering is `max(inherited order) + order`; `a|b` entries
+  are alternatives.
 
 ## Frontend conventions
 
@@ -131,6 +147,16 @@ README).
   passwords/keys and credential-looking plugin-config keys
   (`handlers/redact.go` blanks; bare-metal hosts use a `********`
   sentinel). Updates treat empty/sentinel as keep-existing.
+  Quartermaster (`internal/quartermaster/vault.go`) stores encrypted
+  entries (`quartermaster.json`/`quartermasters` table); `qm:<id>`
+  references in plugin configs, settings secrets, webhook secrets and
+  app values are resolved server-side at use time and never persisted
+  in plaintext. OIDC refresh tokens, per-cluster webhook secrets and
+  the webhook signing key are Quartermaster system records (legacy
+  `credentials/` files imported once). Deleting an entry still
+  referenced is refused (409). The Quartermaster key
+  (`HARBORMASTER_QUARTERMASTER_KEY` / `--quartermaster-key[-file]`)
+  is required.
 - Cluster status: stored status is never mutated by read paths.
   Display status is computed per request into `effectiveStatus`
   (node-readiness degraded logic + running-job mirroring in
@@ -242,5 +268,10 @@ README).
 [`docs/apps-structure.md`](docs/apps-structure.md) (catalog manifest) ·
 [`docs/oidc-clusters.md`](docs/oidc-clusters.md) (brokered OIDC, apiserver OIDC, webhook auth) ·
 [`docs/node-autoscaling.md`](docs/node-autoscaling.md) (Experimental autoscaler + bare-metal) ·
+[`docs/networks.md`](docs/networks.md) (address pools, DNS zones/records) ·
+[`docs/dns-server.md`](docs/dns-server.md) (embedded DNS, upstreams, TSIG, forwarding) ·
+[`docs/quartermaster.md`](docs/quartermaster.md) (credential vault) ·
+[`docs/bundles.md`](docs/bundles.md) (app bundles) ·
+[`docs/bilge.md`](docs/bilge.md) (garbage collector) ·
 [`docs/cli.md`](docs/cli.md) (CLI reference) ·
 [`docs/themes.md`](docs/themes.md) · [`docs/translations.md`](docs/translations.md)

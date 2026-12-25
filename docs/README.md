@@ -30,6 +30,7 @@
 - [Networks and DNS](networks.md)
 - [DNS server setup](dns-server.md) - running the embedded DNS, upstreams and recursion allow-lists, TSIG transfers, and forwarding zones from BIND/Windows DNS/Pi-hole/dnsmasq/unbound/CoreDNS — address pools with usage, authoritative DNS zones (forward and PTR), records, the embedded DNS server, ExternalDNS webhook and the app ingress relay
 - [Monitoring](monitoring.md) — fleet/domain/cluster resource dashboard: capacity KPIs, charts, live utilization trends
+- [Bilge](bilge.md) — the garbage collector: stale pods/jobs, orphans, unused CRDs/PVCs/PVs, per-type safe/dangerous rules, protection window, automatic cleanup
 - [OIDC cluster connections](oidc-clusters.md) — brokered OIDC login (exec credential helper), exec-plugin kubeconfigs (kubelogin/aws-iam-authenticator), webhook auth
 - [Translations](translations.md) — pluggable frontend language packs, plugin field localization, documentation translation conventions
 

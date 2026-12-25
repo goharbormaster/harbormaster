@@ -58,7 +58,7 @@ alternative wins.
 | Endpoint | Permission | Purpose |
 |---|---|---|
 | `GET /api/bundles` | `apps:read` | every bundle with its extends chain resolved |
-| `POST /api/bundles` | `apps:catalog` | upload a bundle YAML (multipart `file`); validated against the existing set, stored under `<data-dir>/bundles/` |
+| `POST /api/bundles` | `apps:catalog` | upload a bundle YAML (multipart `file`); validated against the existing set (ids must be letters, digits, `.`, `_` or `-`), stored under `<data-dir>/bundles/`; an existing file name or bundle id is refused (409) |
 | `POST /api/clusters/{id}/bundles/install` | `apps:install` | install a bundle into a cluster as one job (body: `bundleId`, `name`, `steps[{appId, namespace, release, valuesYaml, force, fields}]`) |
 
 The Bundles view has the upload button (file picker) for operators with

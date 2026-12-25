@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -20,6 +21,10 @@ export default defineConfig({
     // embed succeeds on a fresh checkout before the first npm build.
     // Stale hashed assets in local dist/ are gitignored and harmless.
     emptyOutDir: false,
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["./src/test/setup.ts"],
   },
   server: {
     port: 5173,

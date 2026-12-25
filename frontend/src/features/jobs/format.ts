@@ -1,10 +1,9 @@
 import type { JobRecord } from "./types";
 
-export function formatStarted(iso: string | undefined, t: (k: string) => string): string {
+export function formatStarted(iso: string | undefined, _t: (k: string) => string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-  void t;
 }
 
 export function formatDuration(job: JobRecord): string {

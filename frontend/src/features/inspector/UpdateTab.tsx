@@ -89,12 +89,17 @@ export function UpdateTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentVersion]);
 
-  useEffect(() => {
+  const [prevTargetState, setPrevTargetState] = useState({
+    options: targetOptions,
+    selected: selectedTarget,
+  });
+  if (prevTargetState.options !== targetOptions || prevTargetState.selected !== selectedTarget) {
+    setPrevTargetState({ options: targetOptions, selected: selectedTarget });
     if (selectedTarget && !targetOptions.some((o) => o.value === selectedTarget)) {
       setSelectedTarget("");
       setScanResult(null);
     }
-  }, [targetOptions, selectedTarget]);
+  }
 
   const removedFindings = (scanResult?.data?.items || []).filter((f) => f.removed);
   const scanReady = !!scanResult && scanResult.target === selectedTarget && !scanning;

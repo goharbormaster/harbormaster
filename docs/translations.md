@@ -74,8 +74,8 @@ How it works:
   uses `en.ts` for first render and the pack as fallback) — and to
   any community packs you maintain, then call `t('your.key')` in
   the component. Namespace by area: `settings.*`, `update.*`,
-  `vuln.*`, `jobs.*`, `cluster.*`, `apps.*`, `inspector.*`, `nodes.*`,
-  `drydocks.*`, `ui.*`, `common.*`.
+  `vuln.*`, `jobs.*`, `cluster.*`, `apps.*`, `bundles.*`, `networks.*`,
+  `bilge.*`, `inspector.*`, `nodes.*`, `drydocks.*`, `ui.*`, `common.*`.
 - Changing wording: edit the values in every pack — keys (and all
   call sites) stay untouched. Renaming a key means renaming it in
   every pack and at every call site (grep the key).

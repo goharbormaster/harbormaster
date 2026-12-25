@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useState,
   type CSSProperties,
@@ -201,6 +200,9 @@ export function MonitoringView() {
   const canDomains = usePermission(PERMS.domainsRead);
   const canJobs = usePermission(PERMS.jobsRead);
   const [scope, setScope] = useState<Scope>("whole");
+  // Wall-clock reference for the live-tail windows: a state initializer is
+  // the only place `Date.now()` is allowed, and query updates re-render us.
+  const [mountedAt] = useState(() => Date.now());
   const [domain, setDomain] = useState<string>("");
   const [clusterId, setClusterId] = useState<string>("");
 
@@ -219,13 +221,21 @@ export function MonitoringView() {
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [overview, allClusters]);
 
-  // Default selections once data lands.
-  useEffect(() => {
-    if (!domain && domainNames.length > 0) setDomain(domainNames[0]);
-  }, [domain, domainNames]);
-  useEffect(() => {
-    if (!clusterId && allClusters.length > 0) setClusterId(allClusters[0].id);
-  }, [clusterId, allClusters]);
+  // Default selections once data lands, and drop a selection that
+  // disappeared from the refreshed overview.
+  const [prevSelections, setPrevSelections] = useState({ domainNames, domain, allClusters, clusterId });
+  if (
+    prevSelections.domainNames !== domainNames ||
+    prevSelections.domain !== domain ||
+    prevSelections.allClusters !== allClusters ||
+    prevSelections.clusterId !== clusterId
+  ) {
+    setPrevSelections({ domainNames, domain, allClusters, clusterId });
+    if (domainNames.length > 0 && !domainNames.includes(domain)) setDomain(domainNames[0]);
+    if (allClusters.length > 0 && !allClusters.some((c) => c.id === clusterId)) {
+      setClusterId(allClusters[0].id);
+    }
+  }
 
   const scopedClusters = useMemo(() => {
     if (scope === "domain") return allClusters.filter((c) => c.domain === domain);
@@ -276,10 +286,11 @@ export function MonitoringView() {
   const lastCapacityStored =
     serverCapacity.length > 0 ? serverCapacity[serverCapacity.length - 1].ts : 0;
   const capacityWindowMs = activeCapacityRange.minutes * 60_000;
+  const capacityNow = Math.max(mountedAt, capacityHistoryQuery.dataUpdatedAt);
   const capacityTrend = [
     ...serverCapacity,
     ...capacityHistory.filter(
-      (p) => p.ts > lastCapacityStored && p.ts >= Date.now() - capacityWindowMs,
+      (p) => p.ts > lastCapacityStored && p.ts >= capacityNow - capacityWindowMs,
     ),
   ];
   const capacityLabels = capacityTrend.map((p) => {
@@ -329,7 +340,8 @@ export function MonitoringView() {
   // on every HA replica); live samples newer than the last stored one are
   // appended for a smooth within-the-minute update.
   const lastStored = serverTrend.length > 0 ? serverTrend[serverTrend.length - 1].ts : 0;
-  const liveTail = liveHistory.filter((p) => p.ts > lastStored && p.ts >= Date.now() - trendMs);
+  const trendNow = Math.max(mountedAt, quickQuery.dataUpdatedAt);
+  const liveTail = liveHistory.filter((p) => p.ts > lastStored && p.ts >= trendNow - trendMs);
   const trendHistory = [...serverTrend, ...liveTail];
   const trendLabels = trendHistory.map((p) => {
     const d = new Date(p.ts);
@@ -659,7 +671,11 @@ export function MonitoringView() {
                   </SectionCard>
                 ) : (
                   <SectionCard title={t("monitoring.byDomain")} icon={<Globe2 className="size-3.5" />} delay={180}>
-                    <p className="text-sm text-muted-foreground">{domain || "—"}</p>
+                    <BarList
+                      items={Object.entries(overview?.byDomain ?? {})
+                        .filter(([label]) => label === domain)
+                        .map(([label, value]) => ({ label, value }))}
+                    />
                   </SectionCard>
                 )}
               </div>

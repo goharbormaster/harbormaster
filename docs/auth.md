@@ -8,7 +8,7 @@ HarborMaster can sign people in three ways:
 
 Whatever the source, a signed-in person ends up with a set of
 **permissions** (what they may do) derived from their **local groups**
-(admin/operator/user or custom groups you create). Directory **groups**
+(admin/operator/user/network-admin/developer or custom groups you create). Directory **groups**
 are mapped onto those local groups. Nothing here is required to run
 HarborMaster: the local administrator keeps working even when SSO is
 configured.
@@ -16,9 +16,11 @@ configured.
 ## How groups are resolved
 
 HarborMaster attaches OIDC groups to **managed local groups** (the builtin
-`admin`, `operator` and `user` groups, plus any groups you create). For
-OIDC and LDAP users the login response's group names are resolved like
-this, and the results are unioned:
+`admin`, `operator`, `user`, `network-admin` and `developer` groups, plus
+any groups you create). Builtin groups are flagged `builtin: true` by the
+API, cannot be deleted, and their permissions are read-only in the UI (only
+custom groups are edited there). For OIDC and LDAP users the login
+response's group names are resolved like this, and the results are unioned:
 
 1. **Group mapping** (see [Mapping directory groups](#mapping-directory-groups-onto-local-groups)):
    each mapped local group contributes *its* permissions, and its name
@@ -80,7 +82,9 @@ HARBORMASTER_OIDC_GROUPS_CLAIM=groups
 ```
 
 The client secret is write-only: the UI shows a sentinel, and saving
-without retyping it keeps the stored value. Settings apply live.
+without retyping it keeps the stored value. It also accepts a
+`qm:<credential-id>` Quartermaster reference, resolved server-side at
+use time. Settings apply live.
 
 ### 3. Verify
 
@@ -120,7 +124,8 @@ In **Settings → LDAP (Directory)**:
 
 1. Enter the URL(s) — comma-separated for failover.
 2. Enter the bind DN and password (write-only; prefer a read-only
-   service account).
+   service account). The password may also be a `qm:<credential-id>`
+   Quartermaster reference.
 3. Set the user base DN, filter (`%s` is the escaped username/email),
    and the username/email attributes.
 4. Optionally enable the group search: group base DN, group filter

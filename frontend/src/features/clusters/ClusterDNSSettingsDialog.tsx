@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -33,11 +33,15 @@ export function ClusterDNSSettingsDialog({
   const [domain, setDomain] = useState("");
   const [ingress, setIngress] = useState("");
 
-  useEffect(() => {
-    if (!cluster) return;
-    setDomain(String(config.clusterDomain ?? ""));
-    setIngress(String(config.ingressAddress ?? ""));
-  }, [cluster, config.clusterDomain, config.ingressAddress]);
+  const seed = { cluster, domain: config.clusterDomain, ingress: config.ingressAddress };
+  const [prevSeed, setPrevSeed] = useState(seed);
+  if (prevSeed.cluster !== seed.cluster || prevSeed.domain !== seed.domain || prevSeed.ingress !== seed.ingress) {
+    setPrevSeed(seed);
+    if (cluster) {
+      setDomain(String(config.clusterDomain ?? ""));
+      setIngress(String(config.ingressAddress ?? ""));
+    }
+  }
 
   const save = useMutation({
     mutationFn: () =>
@@ -71,6 +75,7 @@ export function ClusterDNSSettingsDialog({
           <div className="grid gap-1.5">
             <Label>{t("cluster.dns.domain")}</Label>
             <Input
+              aria-label={t("cluster.dns.domain")}
               value={domain}
               placeholder="prod.example.com"
               onChange={(e) => setDomain(e.target.value)}
@@ -80,6 +85,7 @@ export function ClusterDNSSettingsDialog({
           <div className="grid gap-1.5">
             <Label>{t("cluster.dns.ingress")}</Label>
             <Input
+              aria-label={t("cluster.dns.ingress")}
               value={ingress}
               placeholder="10.0.0.10"
               onChange={(e) => setIngress(e.target.value)}

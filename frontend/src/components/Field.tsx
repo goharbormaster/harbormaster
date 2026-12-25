@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Info, X } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
@@ -6,6 +16,10 @@ import { useT } from "@/i18n";
 /**
  * Form field wrapper: a label row (optional Restart badge and hint popover)
  * above the control. Shared by the Settings and Networks forms.
+ *
+ * When the control is a single element, the label is associated with it:
+ * an existing `id` is reused, otherwise one is generated and injected.
+ * Composite children (e.g. an input plus a toggle button) are left alone.
  */
 export function Field({
   label,
@@ -18,10 +32,17 @@ export function Field({
   badge?: boolean;
   children: ReactNode;
 }) {
+  const generatedId = useId();
+  const single: ReactElement<{ id?: string }> | null =
+    Children.count(children) === 1 && isValidElement(children)
+      ? (children as ReactElement<{ id?: string }>)
+      : null;
+  const controlId = single ? (single.props.id ?? generatedId) : undefined;
+
   return (
     <div className="grid content-start gap-1.5">
       <div className="flex min-h-5 items-center gap-1.5">
-        <Label>
+        <Label htmlFor={controlId}>
           {label}{" "}
           {badge ? (
             <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase">
@@ -31,7 +52,9 @@ export function Field({
         </Label>
         {hint ? <FieldHint lines={[hint]} /> : null}
       </div>
-      {children}
+      {single && !single.props.id
+        ? cloneElement(single, { id: generatedId })
+        : children}
     </div>
   );
 }

@@ -21,7 +21,9 @@ to start without it.
 | `oidc-refresh-token` | system | Brokered OIDC refresh tokens |
 
 System records are created by HarborMaster itself and cannot be deleted
-or rotated from the API.
+or rotated from the API. The `system/` name prefix is reserved for them:
+user credentials cannot use it, and a system lookup never matches a user
+entry.
 
 Permissions: `quartermaster:read` (list metadata - also what fills the
 credential pickers), `quartermaster:write` (create/rotate/delete/metadata),

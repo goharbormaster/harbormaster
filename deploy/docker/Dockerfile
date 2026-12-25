@@ -50,6 +50,11 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go run ./cmd/tools/makebuiltinapps
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    go run ./cmd/tools/makebuiltinbundles
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -ldflags="-s -w" -o /out/harbormaster ./cmd/harbormaster
 # Plugin builds last: plugin sources change often and must not invalidate

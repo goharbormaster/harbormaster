@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Package, Trash2, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
+import { errText } from "@/lib/errors";
 import { usePermission, PERMS } from "@/lib/perms";
 import {
   appMatchesSearch,
@@ -51,7 +52,7 @@ export function AppsCatalogView() {
     queryKey: ["apps"],
     queryFn: () => api.get<CatalogApp[]>("/api/apps"),
   });
-  const catalog = catalogQuery.data ?? [];
+  const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const byId = useMemo(() => appsById(catalog), [catalog]);
 
   // Category filter (same pattern as the cluster Apps tab):
@@ -66,9 +67,11 @@ export function AppsCatalogView() {
     return counts;
   }, [catalog]);
 
-  useEffect(() => {
+  const [prevCategoryCounts, setPrevCategoryCounts] = useState(categoryCounts);
+  if (categoryCounts !== prevCategoryCounts) {
+    setPrevCategoryCounts(categoryCounts);
     if (category && !categoryCounts.has(category)) setCategory(null);
-  }, [category, categoryCounts]);
+  }
 
   const filtered = catalog.filter(
     (a) =>
@@ -87,7 +90,7 @@ export function AppsCatalogView() {
       invalidate();
     },
     onError: (err) => {
-      console.error("Delete app failed:", err);
+      toast.error(errText(err, t("apps.installation.failed")));
     },
   });
 
@@ -100,7 +103,7 @@ export function AppsCatalogView() {
       variant: "danger",
       onConfirm: async () => {
         setConfirm(null);
-        await deleteMutation.mutateAsync(app.id);
+        deleteMutation.mutate(app.id);
       },
     });
   };
@@ -318,7 +321,6 @@ function UploadAppModal({
     label: string,
     file: File | null,
     placeholder: string,
-    trigger: () => void,
     onPick: (f: File | undefined) => void,
     accept: string,
     inputRef: React.RefObject<HTMLInputElement | null>,
@@ -332,9 +334,14 @@ function UploadAppModal({
           placeholder={placeholder}
           aria-label={label}
           className="cursor-pointer"
-          onClick={trigger}
+          onClick={() => inputRef.current?.click()}
         />
-        <Button type="button" variant="outline" className="shrink-0" onClick={trigger}>
+        <Button
+          type="button"
+          variant="outline"
+          className="shrink-0"
+          onClick={() => inputRef.current?.click()}
+        >
           {t("apps.browse")}
         </Button>
         <input
@@ -381,7 +388,6 @@ function UploadAppModal({
             t("apps.upload.path.tgz.tar.gz.or"),
             mainFile,
             t("common.no.file.selected"),
-            () => mainRef.current?.click(),
             onMainFile,
             ".tgz,.tar.gz,.yaml,.yml",
             mainRef,
@@ -392,7 +398,6 @@ function UploadAppModal({
                 t("apps.upload.readme.md.optional"),
                 readmeFile,
                 t("common.select.readme.md"),
-                () => readmeRef.current?.click(),
                 (f) => setReadmeFile(f ?? null),
                 ".md,text/markdown,text/plain",
                 readmeRef,
@@ -401,7 +406,6 @@ function UploadAppModal({
                 t("apps.upload.icon.png.optional.512.512"),
                 iconFile,
                 t("common.select.icon.png.jpg.svg"),
-                () => iconRef.current?.click(),
                 (f) => setIconFile(f ?? null),
                 "image/png,image/jpeg,image/webp,image/svg+xml",
                 iconRef,

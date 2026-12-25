@@ -37,7 +37,7 @@ export function UserInfoModal({ job, onClose }: { job: JobRecord | null; onClose
   });
 
   const users = usersQuery.data?.users ?? [];
-  const groupsList = groupsQuery.data?.groups ?? [];
+  const groupsList = useMemo(() => groupsQuery.data?.groups ?? [], [groupsQuery.data]);
   const managedID = job?.subject?.startsWith("user:") ? job.subject.slice("user:".length) : "";
   const directoryUser =
     job
@@ -59,17 +59,15 @@ export function UserInfoModal({ job, onClose }: { job: JobRecord | null; onClose
   const displayName = directoryUser?.displayName || "";
   const fullName = [directoryUser?.firstName, directoryUser?.lastName].filter(Boolean).join(" ");
   const groups = directoryUser?.groups?.length ? directoryUser.groups : job?.groups || [];
-  const permissions = useMemo(() => {
-    if (!directoryUser || !groupsList.length) return [] as string[];
+  const permissions: string[] = [];
+  if (directoryUser && groupsList.length) {
     const byName = new Map(groupsList.map((g) => [g.name, g]));
-    const out: string[] = [];
     for (const gname of directoryUser.groups || []) {
       for (const p of byName.get(gname)?.permissions || []) {
-        if (!out.includes(p)) out.push(p);
+        if (!permissions.includes(p)) permissions.push(p);
       }
     }
-    return out;
-  }, [directoryUser, groupsList]);
+  }
 
   const rows: [string, string][] = job
     ? ([

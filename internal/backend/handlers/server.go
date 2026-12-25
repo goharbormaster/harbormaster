@@ -23,21 +23,6 @@ import (
 
 const shutdownDelay = 300 * time.Millisecond
 
-func NewServer(cfg config.Config) (*Server, error) {
-	cfg.Normalize()
-	b, err := storage.OpenBackend(cfg.StoreDSN, cfg.DataDir)
-	if err != nil {
-		return nil, fmt.Errorf("initialize store backend: %w", err)
-	}
-	s, err := NewServerWithBackend(cfg, b)
-	if err != nil {
-		_ = b.Close()
-		return nil, err
-	}
-	s.ownedBackend = b
-	return s, nil
-}
-
 // NewServerWithBackend builds the handlers server on an already-open
 // unified storage backend (owned/closed by the caller).
 func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error) {

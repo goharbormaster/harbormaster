@@ -179,6 +179,7 @@ export function BarrelmanScopeEditor({
         </div>
         <Input
           type="number"
+          aria-label={t("barrelmen.reminderInterval")}
           min={0}
           max={10080}
           disabled={!canWrite}
@@ -329,6 +330,7 @@ export function BarrelmanScopeEditor({
               <div className="grid gap-1.5">
                 <Label>{t("settings.barrelmen.ruleName")}</Label>
                 <Input
+                  aria-label={t("settings.barrelmen.ruleName")}
                   value={rule.name || ""}
                   disabled={!canWrite}
                   placeholder="job-failures"
@@ -412,6 +414,7 @@ export function BarrelmanScopeEditor({
                   <div className="grid gap-1.5">
                     <Label>{t("settings.barrelmen.clusters")}</Label>
                     <Input
+                      aria-label={t("settings.barrelmen.clusters")}
                       value={(rule.clusters ?? []).join(", ")}
                       disabled={!canWrite}
                       placeholder="edge-01, prod-1"
@@ -432,6 +435,7 @@ export function BarrelmanScopeEditor({
                   <div className="grid gap-1.5">
                     <Label>{t("barrelmen.domains")}</Label>
                     <Input
+                      aria-label={t("barrelmen.domains")}
                       value={(rule.domains ?? []).join(", ")}
                       disabled={!canWrite}
                       placeholder="prod, k8s.local"

@@ -103,7 +103,7 @@ function DiskField({
         ]}
         onValueChange={(v) => onChange({ ...disk, layout: v === "custom" ? "custom" : "default" })}
       >
-        <SelectTrigger className="w-full">
+        <SelectTrigger className="w-full" aria-label={t("cluster.disk.layout")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -123,7 +123,7 @@ function DiskField({
             ]}
             onValueChange={(v) => onChange({ ...disk, manager: v === "parted" ? "parted" : "lvm" })}
           >
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="w-full" aria-label={t("cluster.disk.manager")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

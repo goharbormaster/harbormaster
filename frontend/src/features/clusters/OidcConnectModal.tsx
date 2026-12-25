@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -55,13 +55,14 @@ export function OidcConnectModal({
     enabled: open,
   });
 
-  useEffect(() => {
+  const [prevInfo, setPrevInfo] = useState({ open, data: infoQuery.data });
+  if (prevInfo.open !== open || prevInfo.data !== infoQuery.data) {
+    setPrevInfo({ open, data: infoQuery.data });
+    // Prefill once per open, and only when the issuer is still empty.
     if (open && infoQuery.data?.issuer && !issuer) {
       setIssuer(infoQuery.data.issuer);
     }
-    // Prefill once per open (issuer state intentionally not a dep).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, infoQuery.data]);
+  }
 
   const connectMutation = useMutation({
     mutationFn: async () =>

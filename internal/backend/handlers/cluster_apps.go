@@ -389,6 +389,8 @@ func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.Complete(nil, "")
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
 		s.dispatchEvent("app.uninstalled", "info",
 			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
 			"uninstall", &rec,

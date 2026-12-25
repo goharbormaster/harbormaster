@@ -87,8 +87,8 @@ export function ClusterList({
     setCreateOpen(true);
     onBlueprintConsumed?.();
   }, [blueprintPrefill, onBlueprintConsumed]);
-  const closeImport = useCallback(() => setImportOpen(false), []);
   const [importOpen, setImportOpen] = useState(false);
+  const closeImport = useCallback(() => setImportOpen(false), []);
   const [oidcOpen, setOidcOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");

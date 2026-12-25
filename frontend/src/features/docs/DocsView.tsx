@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import {
   BookOpen,
   Check,
@@ -147,16 +148,18 @@ export function DocsView() {
   const entries = useMemo(() => indexQuery.data ?? [], [indexQuery.data]);
 
   // Land on INSTALL.md when no doc was requested.
-  useEffect(() => {
+  const [prevDocState, setPrevDocState] = useState({ entries, doc });
+  if (prevDocState.entries !== entries || prevDocState.doc !== doc) {
+    setPrevDocState({ entries, doc });
     if (!doc && entries.length) {
       const preferred = entries.find((e) => e.path === "INSTALL.md") ?? entries[0];
       setDoc(preferred.path);
     }
-  }, [doc, entries]);
+  }
 
   const bodyQuery = useQuery<DocBody>({
     queryKey: ["doc", doc],
-    queryFn: () => api.get<DocBody>(`/api/docs/${doc}`),
+    queryFn: () => api.get<DocBody>(`/api/docs/${encodeURI(doc)}`),
     enabled: !!doc,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -292,6 +295,7 @@ export function DocsView() {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw]}
+        disallowedElements={UNSAFE_MD_ELEMENTS}
         components={components}
       >
         {content}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -46,9 +46,11 @@ export function AppValuesDialog({
     retry: false,
   });
 
-  useEffect(() => {
+  const [prevValues, setPrevValues] = useState(valuesQuery.data);
+  if (valuesQuery.data !== prevValues) {
+    setPrevValues(valuesQuery.data);
     if (valuesQuery.data) setValuesYaml(valuesQuery.data.values ?? "");
-  }, [valuesQuery.data]);
+  }
 
   const saveMutation = useMutation({
     mutationFn: () =>

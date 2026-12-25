@@ -70,8 +70,8 @@ func (s *Server) startBilgeJob(rec model.ClusterRecord) {
 		}
 		job.SetStage(20, "Scanning stale objects...")
 		minAge := bilgeAutoMinAge
-		if rec.Config.GarbageCollector.MinAgeHours > 0 {
-			minAge = time.Duration(rec.Config.GarbageCollector.MinAgeHours) * time.Hour
+		if configured := time.Duration(rec.Config.GarbageCollector.MinAgeMinutes) * time.Minute; configured > minAge {
+			minAge = configured
 		}
 		items, err := client.ScanGarbage(ctx, k8s.GarbageOptions{MinAge: minAge, MaxItems: 500})
 		if err != nil {

@@ -114,10 +114,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
   // (exact label/id, then prefix, then substring).
   useEffect(() => {
     const q = appSearch.trim().toLowerCase();
-    if (!q) {
-      setFocusAppId(null);
-      return;
-    }
+    if (!q) return;
     const timer = window.setTimeout(() => {
       const matches = nodes.filter((n) => `${n.label} ${n.id}`.toLowerCase().includes(q));
       const best =
@@ -250,7 +247,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
           edges={edges}
           onSelect={onSelect}
           selectable={selectable}
-          focusId={focusAppId}
+          focusId={appSearch.trim() ? focusAppId : null}
           topRight={
             <Input
               value={appSearch}

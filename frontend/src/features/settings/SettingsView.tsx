@@ -40,7 +40,7 @@ interface SettingsResponse {
 /** Live byte counters of a running Pluto/Trivy binary download. */
 
 
-import { useRefLoaded, collectPluginValues } from "@/features/settings/helpers";
+import { collectPluginValues } from "@/features/settings/helpers";
 import { TABS, isExperimentalTab, type TabId } from "@/features/settings/presets";
 import type { BinaryStatus, DownloadProgress } from "@/features/settings/types";
 
@@ -109,12 +109,11 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     queryFn: () => api.get<CatalogApp[]>("/api/apps"),
   });
 
-  const loadedRef = useRefLoaded();
-  useEffect(() => {
-    const resp = settingsQuery.data;
-    if (!resp || loadedRef.current) return;
-    loadedRef.current = true;
-    const st = resp.settings || {};
+  const [seeded, setSeeded] = useState(false);
+  const settingsResp = settingsQuery.data;
+  if (settingsResp && !seeded) {
+    setSeeded(true);
+    const st = settingsResp.settings || {};
     setForm({
       server: st.server,
       storage: st.storage,
@@ -135,9 +134,9 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
     setPluginValues(st.plugins || {});
     const repos = st.repositories?.helmRepositories || [];
     setHelmRepos(repos.length ? repos.map((r) => ({ name: r.name || "", url: r.url || "" })) : [{ name: "", url: "" }]);
-    if (resp.pluto) setPlutoStatus(resp.pluto);
-    if (resp.trivy) setTrivyStatus(resp.trivy);
-  }, [settingsQuery.data, loadedRef]);
+    if (settingsResp.pluto) setPlutoStatus(settingsResp.pluto);
+    if (settingsResp.trivy) setTrivyStatus(settingsResp.trivy);
+  }
 
   // Binary status refresh when its tab activates (legacy parity).
   useEffect(() => {
@@ -331,7 +330,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         toast.success(t("settings.settings.saved.and.applied"));
       }
       window.dispatchEvent(new CustomEvent("km:update-check-settings"));
-      loadedRef.current = false;
+      setSeeded(false);
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
     },
     onError: (err) => {

@@ -34,7 +34,7 @@ Notes:
   with its data intact. Never use these keys for anything real.
 - Ports bind to `127.0.0.1` only; expose them deliberately.
 - The `tls/` certificate is self-signed - accept the browser warning.
-- Every demo is seeded with a fake fleet (`seed/`): four clusters with
+- Every demo is seeded with a fake fleet (`seed/`): five clusters with
   different statuses and a mixed job history (completed, failed, cancelled,
   running; app installs and uninstalls). JSON-store demos copy the seed
   files into the data volume; SQL-store demos load `seed/seed.sql` with a

@@ -419,6 +419,15 @@ while IFS= read -r spec; do
 $(printf '%s' "$mounts_csv" | tr ',' '\n')
 HM_MOUNTS_EOF
 	else
+		# A reclaimed disk was already partitioned and mounted by an
+		# earlier run (pick_prepared_parted verified every mount), so
+		# there is nothing left to do: the filesystem guard below would
+		# otherwise refuse it and fail the whole (already prepared)
+		# deploy on a retry.
+		if [ "$reclaimed" = 1 ]; then
+			note "disk $dev already prepared by an earlier run (mounts verified)"
+			continue
+		fi
 		# Never repartition a disk that already carries filesystems:
 		# an earlier run prepared it (reclaimed above when its
 		# mounts are in place) or it holds foreign data — mklabel

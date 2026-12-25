@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Terminal,
+  Trash2,
   TrendingUp,
   User,
   Wrench,
@@ -194,6 +195,7 @@ const DOCS = [
   { icon: FileCode2, labelKey: "docs.as-code.title", path: "docs/as-code.md" },
   { icon: Server, labelKey: "docs.ha.title", path: "docs/ha.md" },
   { icon: Activity, labelKey: "monitoring.title", path: "docs/monitoring.md" },
+  { icon: Trash2, labelKey: "bilge.title", path: "docs/bilge.md" },
 ] as const;
 
 /**

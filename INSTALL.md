@@ -103,14 +103,20 @@ Notes that apply to both:
   (gitignored here) and `buildplugins` builds it per-platform.
 - **Network reachability:** SSH (22) to nodes of clusters it
   provisions/joins; Kubernetes API (6443) of every managed/imported
-  cluster.
-- **Builtin app catalog is generated.** `apps/` is gitignored, produced
-  from [`scripts/apps.yaml`](scripts/apps.yaml) by
-  `go run ./cmd/tools/makebuiltinapps` (or `make apps`) into
-  `apps/builtin/`. Docker builds generate it in-image. Source/systemd
-  installs must run the generator and install the tree under
-  `<data-dir>/apps/`. See
-  [docs/apps-structure.md](docs/apps-structure.md).
+  cluster. Optional listeners: the embedded DNS server (`--dns-addr`,
+  UDP/TCP 53 by default) and the app ingress relay (`--ingress-addr`,
+  HTTP/HTTPS 80/443 by default) — both off unless configured.
+- **Builtin app catalog and bundles are generated.** `apps/` and
+  `bundles/` are gitignored, produced from
+  [`scripts/apps.yaml`](scripts/apps.yaml) and
+  [`scripts/bundles.yaml`](scripts/bundles.yaml) by
+  `go run ./cmd/tools/makebuiltinapps` (`make apps`) into
+  `apps/builtin/` and `go run ./cmd/tools/makebuiltinbundles`
+  (`make bundles`) into `bundles/builtin/`. Docker builds generate
+  them in-image. Source/systemd installs must run the generators and
+  install the trees under `<data-dir>/apps/` and `<data-dir>/bundles/`.
+  See [docs/apps-structure.md](docs/apps-structure.md) and
+  [docs/bundles.md](docs/bundles.md).
 
 ### Sizing
 
@@ -174,6 +180,7 @@ cd frontend && npm ci && npm run build && cd ..
 go build -trimpath -o harbormaster ./cmd/harbormaster
 go run ./cmd/tools/buildplugins        # -> plugins/drydocks/<os>/<arch>/*.hdp
 make apps                              # generate the apps/ catalog tree
+make bundles                           # generate the bundles/ tree
 ```
 
 ### Install
@@ -293,6 +300,7 @@ without it the UI returns 503:
 ```bash
 cd frontend && npm ci && npm run build && cd ..   # embedded UI
 make apps                                               # generate apps/builtin catalog
+make bundles                                            # generate bundles/builtin
 ./scripts/build_plugins.sh   # or scripts\build_plugins.ps1 on Windows
 HARBORMASTER_TOKEN=dev-token \
 HARBORMASTER_AUTH_USERNAME=admin HARBORMASTER_AUTH_PASSWORD=dev-pass \
@@ -342,9 +350,10 @@ Paths are relative to `--data-dir` (default `.`). With a file store
 outside the data dir, auxiliary JSON stores sit next to the cluster
 store file. With a SQL store (`postgres://`/`mysql://` via
 `HARBORMASTER_STORE`), **every** entity — settings, clusters, tokens,
-users, groups, jobs, domains, bare-metal hosts — lives in tables on
-the one selected database; the first SQL start imports existing JSON
-files once and renames them to `*.migrated`.
+users, groups, jobs, domains, bare-metal hosts, Quartermaster vault,
+blueprints, network pools, DNS zones and records, metric samples —
+lives in tables on the one selected database; the first SQL start
+imports existing JSON files once and renames them to `*.migrated`.
 
 | Path | Contents |
 |---|---|
@@ -355,10 +364,14 @@ files once and renames them to `*.migrated`.
 | `jobs.json` (0600, JSON store only) | Job-history records; SQL store: `jobs`/`job_groups` tables. Retention: `HARBORMASTER_JOBS_RETENTION_DAYS` |
 | `domains.json` (0600, JSON store only) | Managed domain records (see [docs/domains.md](docs/domains.md)); SQL store: `domains` table |
 | `baremetal-hosts.json` (0600, JSON store only) | Bare-metal inventory with per-host SSH user/password/key (write-only over API); managed from a cluster's Nodes tab — see [docs/node-autoscaling.md](docs/node-autoscaling.md#bare-metal-hosts-not-autoscaled); SQL store: `baremetal_hosts` table |
-| `credentials/` (dir 0700) | `oidc.json` brokered OIDC credentials (refresh/access/ID tokens, 0600) and `webhook-signing.key` cluster-token signing key (0600, generated on first use) — see [docs/oidc-clusters.md](docs/oidc-clusters.md). Never commit |
+| `quartermaster.json` (0600, JSON store only) | Encrypted Quartermaster vault — SSH secrets, generic secrets, API tokens, and system records (OIDC refresh tokens, per-cluster webhook secrets, webhook signing key); SQL store: `quartermasters` table. Requires `HARBORMASTER_QUARTERMASTER_KEY`/`--quartermaster-key` (or key file) |
+| `networks.json`, `dns-zones.json`, `dns-records.json` (0600, JSON store only) | Address pools and DNS zones/records (see [docs/networks.md](docs/networks.md)); SQL store: network pools, DNS zones and records tables |
+| `metric-samples.json` (0600, JSON store only) | Stored metric-history samples (one per cluster per minute; retention `HARBORMASTER_METRICS_HISTORY_DAYS`, default 7, 0 disables, max 90); SQL store: metric samples table |
+| `credentials/` (dir 0700) | Legacy only since 1.2: `oidc.json` is imported once into Quartermaster system records at startup and renamed `oidc.json.migrated`; `webhook-signing.key` is imported once and then ignored - see [docs/oidc-clusters.md](docs/oidc-clusters.md). Never commit |
 | `avatars/` | Per-user avatar images (named by subject hash) |
 | `kubeconfigs/` | Imported/provisioned kubeconfig files (0600) |
 | `apps/builtin/` | Generated builtin catalog (from `scripts/apps.yaml`; `make apps`) |
+| `bundles/builtin/` | Generated builtin bundles (from `scripts/bundles.yaml`; `make bundles`); uploaded bundles live in `bundles/` |
 | `apps/` | Custom uploaded app packages (dirs and `.tgz`/`.tar.gz`) |
 | `app-repos/<slug>/` | Clones of git app repositories configured in Settings → Apps |
 | `plugins/drydocks/<os>/<arch>/` | Drydock plugin binaries (`<name>.hdp`) + optional `<name>.md` |
@@ -376,7 +389,9 @@ files once and renames them to `*.migrated`.
   fresh checkout, `apps/` is generated and gitignored: run `make apps`
   (`go run ./cmd/tools/makebuiltinapps`), then restart (dev) or copy
   the tree to `<data-dir>/apps/` (systemd). Docker builds generate
-  `apps/builtin` in-image (`deploy/docker/Dockerfile`).
+  `apps/builtin` in-image (`deploy/docker/Dockerfile`). The same
+  applies to builtin bundles: `make bundles`
+  (`go run ./cmd/tools/makebuiltinbundles`) → `<data-dir>/bundles/builtin/`.
 - **Drydock missing in UI** — binary absent, wrong OS/arch folder, or
   not executable. Check `<data-dir>/plugins/drydocks/<os>/<arch>/`
   and server logs; `harbormaster drydock list` shows what the server sees.
@@ -400,6 +415,9 @@ files once and renames them to `*.migrated`.
   [App repositories](docs/app-repositories.md)
 - [OIDC cluster connections](docs/oidc-clusters.md) — brokered OIDC,
   apiserver OIDC at provision time, webhook authentication, Helm Dex
+- [Networks and DNS](docs/networks.md) · [DNS server setup](docs/dns-server.md) ·
+  [Quartermaster](docs/quartermaster.md) · [App bundles](docs/bundles.md) ·
+  [Bilge](docs/bilge.md)
 - [Node autoscaling (Experimental)](docs/node-autoscaling.md) ·
   [Domains](docs/domains.md) · [Themes](docs/themes.md)
 - [Deployment assets](deploy/README.md) — annotated Helm values and

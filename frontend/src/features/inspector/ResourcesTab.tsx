@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -174,12 +174,14 @@ export function ResourcesTab({
     return pods ? kindKey(pods) : "";
   });
   // Default to core Pod once inspect data first arrives.
-  useEffect(() => {
+  const [prevResources, setPrevResources] = useState(resources);
+  if (resources !== prevResources) {
+    setPrevResources(resources);
     if (!kindSel && resources.length) {
       const pods = resources.find((r) => r.kind === "Pod" && !r.group);
       setKindSel(pods ? kindKey(pods) : kindKey(resources[0]));
     }
-  }, [resources, kindSel]);
+  }
 
   const allKinds = kindSel === ALL_KINDS;
   const meta = useMemo(
@@ -215,11 +217,13 @@ export function ResourcesTab({
 
   // Changing kind/namespace starts a fresh list: clear the detail
   // selection and status filter.
-  useEffect(() => {
+  const [prevListKey, setPrevListKey] = useState({ kindSel, namespaceSel });
+  if (prevListKey.kindSel !== kindSel || prevListKey.namespaceSel !== namespaceSel) {
+    setPrevListKey({ kindSel, namespaceSel });
     setSelectedKey(null);
     setStatusFilter(null);
     setCheckedKeys(new Set());
-  }, [kindSel, namespaceSel]);
+  }
 
   // Manifest editor state
   const [editing, setEditing] = useState<{ meta: InspectResource; obj: K8sResourceObject } | null>(null);
@@ -250,7 +254,7 @@ export function ResourcesTab({
     enabled: inspectable && (allKinds || !!meta),
   });
 
-  const objects = listQuery.data ?? [];
+  const objects = useMemo(() => listQuery.data ?? [], [listQuery.data]);
   const searched = useMemo(
     () =>
       objects.filter((item) =>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { sanitizeSvg } from "./sanitizeSvg";
 
 let mermaidSeq = 0;
 
@@ -32,7 +33,7 @@ export function MermaidBlock({ code, dark }: { code: string; dark: boolean }) {
         const id = `hm-mermaid-${++mermaidSeq}`;
         const { svg } = await mermaid.render(id, code);
         if (!cancelled && ref.current) {
-          ref.current.innerHTML = svg;
+          ref.current.innerHTML = sanitizeSvg(svg);
           setFailed(false);
         }
       } catch {

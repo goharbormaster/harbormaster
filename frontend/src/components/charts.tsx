@@ -121,7 +121,6 @@ export function DonutChart({
   }
   const r = 52;
   const circumference = 2 * Math.PI * r;
-  let offset = 0;
   return (
     <div className="flex items-center gap-4">
       <svg viewBox="0 0 140 140" className="size-36 shrink-0" role="img" aria-label={centerLabel || ""}>
@@ -129,6 +128,9 @@ export function DonutChart({
         {items.map((seg, i) => {
           const frac = seg.value / total;
           const dash = frac * circumference;
+          const offset = items
+            .slice(0, i)
+            .reduce((sum, prev) => sum + (prev.value / total) * circumference, 0);
           const el = (
             <circle
               key={`${seg.label}-${i}`}
@@ -150,7 +152,6 @@ export function DonutChart({
               onMouseLeave={() => setHover(null)}
             />
           );
-          offset += dash;
           return el;
         })}
         {centerValue !== undefined ? (
