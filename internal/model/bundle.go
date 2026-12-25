@@ -18,6 +18,6 @@ type AppBundle struct {
 	Extends     []string    `json:"extends,omitempty" yaml:"extends,omitempty"`
 	Apps        []BundleApp `json:"apps" yaml:"apps"`
 	Readme      string      `json:"readme,omitempty" yaml:"readme,omitempty"`
-	// Source is set at load time (builtin | uploaded), never stored.
+	// Source is set at load time (builtin | uploaded | repository), never stored.
 	Source string `json:"source,omitempty" yaml:"-"`
 }

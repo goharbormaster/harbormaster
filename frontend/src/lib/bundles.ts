@@ -54,7 +54,13 @@ export function bundleGraph(
   const present = new Set(ids);
   const nodes: GraphNode[] = ids.map((id) => {
     const app = byId.get(id);
-    return { id, label: app?.name ?? id, sub: app?.category ?? id, status: "catalog" };
+    return {
+      id,
+      label: app?.name ?? id,
+      sub: app?.category ?? id,
+      status: "catalog",
+      iconDataURL: app?.iconDataURL,
+    };
   });
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();

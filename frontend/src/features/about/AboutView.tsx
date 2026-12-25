@@ -101,7 +101,12 @@ const FEATURES = [
   {
     icon: Package,
     titleKey: "common.app.catalog.dependencies",
-    body: "60 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI.",
+    body: "64 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI, and a structure preview shows what an install will create.",
+  },
+  {
+    icon: Layers,
+    titleKey: "bundles.title",
+    body: "Curated, ordered app sets with alternatives (a|b), inheritance via extends, and a resolved install order. Browse builtin/uploaded/repository bundles, preview their structure graph, or install a whole bundle in one server-side job from the cluster Apps tab.",
   },
   {
     icon: Layers,
@@ -131,7 +136,7 @@ const FEATURES = [
   {
     icon: Network,
     titleKey: "networks.title",
-    body: "Underlay address pools with live usage, authoritative DNS zones (forward and PTR) with generated and manual records, an embedded DNS server, an ExternalDNS webhook, and an ingress relay for home labs.",
+    body: "Underlay address pools with live usage, authoritative DNS zones (forward and PTR) with generated and manual records, an embedded DNS server, an ExternalDNS webhook, per-cluster DNS settings, and an ingress relay for home labs.",
   },
   {
     icon: Lock,
@@ -156,7 +161,12 @@ const FEATURES = [
   {
     icon: Activity,
     titleKey: "monitoring.title",
-    body: "Fleet, domain, and cluster dashboards with capacity trends, job history with JSON/CSV audit export, and an authenticated Prometheus exporter at GET /metrics.",
+    body: "Fleet, domain, and cluster dashboards with capacity trends backed by stored metric history (up to 90 days, shared across HA replicas), job history with JSON/CSV audit export, and an authenticated Prometheus exporter at GET /metrics.",
+  },
+  {
+    icon: Trash2,
+    titleKey: "bilge.title",
+    body: "Per-cluster garbage collector for completed/failed/evicted pods, finished jobs, orphans, unused CRDs/PVCs/PVs and empty namespaces: UID-matched deletion, per-type Safe/Dangerous rules, a protection window, and optional automatic cleanup of Safe items only.",
   },
   {
     icon: Terminal,

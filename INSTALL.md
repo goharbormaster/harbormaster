@@ -371,7 +371,9 @@ imports existing JSON files once and renames them to `*.migrated`.
 | `avatars/` | Per-user avatar images (named by subject hash) |
 | `kubeconfigs/` | Imported/provisioned kubeconfig files (0600) |
 | `apps/builtin/` | Generated builtin catalog (from `scripts/apps.yaml`; `make apps`) |
-| `bundles/builtin/` | Generated builtin bundles (from `scripts/bundles.yaml`; `make bundles`); uploaded bundles live in `bundles/` |
+| `bundles/builtin/` | Generated builtin bundles (from `scripts/bundles.yaml`; `make bundles`) |
+| `bundles/<id>/` | Uploaded bundles (`<id>.yaml` + `README.md`) |
+| `bundles/repos/<slug>/<id>/` | Bundles synced from app repositories (`<id>.yaml` + `README.md`) |
 | `apps/` | Custom uploaded app packages (dirs and `.tgz`/`.tar.gz`) |
 | `app-repos/<slug>/` | Clones of git app repositories configured in Settings → Apps |
 | `plugins/drydocks/<os>/<arch>/` | Drydock plugin binaries (`<name>.hdp`) + optional `<name>.md` |

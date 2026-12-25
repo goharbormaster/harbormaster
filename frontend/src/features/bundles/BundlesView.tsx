@@ -126,6 +126,14 @@ export function BundlesView() {
         >
           {t("bundles.filter.uploaded")} ({bundles.filter((b) => b.source === "uploaded").length})
         </Button>
+        <Button
+          size="sm"
+          variant={source === "repository" ? "default" : "outline"}
+          onClick={() => setSource("repository")}
+        >
+          {t("bundles.filter.repository")} (
+          {bundles.filter((b) => b.source === "repository").length})
+        </Button>
       </div>
 
       {query.isPending ? (

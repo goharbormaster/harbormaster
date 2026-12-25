@@ -24,7 +24,7 @@ const (
 )
 
 // bilgeRuleTypes are the scannable object types.
-var bilgeRuleTypes = []string{"pods", "jobs", "orphans", "crds", "pvcs", "pvs"}
+var bilgeRuleTypes = []string{"pods", "jobs", "orphans", "crds", "pvcs", "pvs", "namespaces"}
 
 // effectiveBilgeRules returns the configured per-type rules with defaults
 // (every type scanned, safe) for missing or invalid entries.
@@ -39,7 +39,7 @@ func effectiveBilgeRules(cfg model.GarbageCollectorConfig) []model.GarbageRule {
 		if !ok || (rule.Risk != k8s.GarbageRiskSafe && rule.Risk != "dangerous") {
 			// Data-destroying types are never auto-deleted by default.
 			risk := k8s.GarbageRiskSafe
-			if typ == "crds" || typ == "pvcs" || typ == "pvs" {
+			if typ == "crds" || typ == "pvcs" || typ == "pvs" || typ == "namespaces" {
 				risk = "dangerous"
 			}
 			rule = model.GarbageRule{Type: typ, Enabled: true, Risk: risk}

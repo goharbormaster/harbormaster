@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
 )
 
 // GarbageItem is one deletable object found by the Bilge scan. UID pins
@@ -49,6 +50,8 @@ const (
 	GarbageCategoryCRDs = "crds"
 	// GarbageCategoryVolumes: unused PVCs and unbound/released PVs.
 	GarbageCategoryVolumes = "volumes"
+	// GarbageCategoryNamespaces: namespace objects with nothing left in them.
+	GarbageCategoryNamespaces = "namespaces"
 
 	// GarbageRiskSafe marks items the automatic cleanup may remove.
 	GarbageRiskSafe = "safe"
@@ -227,6 +230,31 @@ func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]Garbag
 		})
 	}
 
+	// Empty namespaces: nothing left but per-namespace boilerplate. Always
+	// skipped for the default and kube-* namespaces; structural (deleting a
+	// namespace cascades), so the handler defaults this type to dangerous.
+	nsList, err := c.ClusterClient.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("list namespaces: %w", err)
+	}
+	for _, ns := range nsList.Items {
+		if protectedNamespaces[ns.Name] || ns.Name == "default" || strings.HasPrefix(ns.Name, "kube-") ||
+			ns.Labels[KeepLabel] != "" || !old(ns.CreationTimestamp) ||
+			ns.DeletionTimestamp != nil || ns.Status.Phase != corev1.NamespaceActive {
+			continue
+		}
+		empty, err := c.namespaceIsEmpty(ctx, ns.Name)
+		if err != nil || !empty {
+			continue
+		}
+		add(GarbageItem{
+			Version: "v1", Resource: "namespaces", Kind: "Namespace", Name: ns.Name,
+			UID: string(ns.UID), Category: GarbageCategoryNamespaces, Type: "namespaces",
+			Reason: "empty namespace (no objects)", Risk: GarbageRiskSafe,
+			AgeSeconds: age(ns.CreationTimestamp),
+		})
+	}
+
 	sets, err := c.ClusterClient.AppsV1().ReplicaSets("").List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("list replicasets: %w", err)
@@ -329,6 +357,83 @@ func (c *Client) ScanGarbage(ctx context.Context, opts GarbageOptions) ([]Garbag
 func (c *Client) checkOwner(ctx context.Context, gvr schema.GroupVersionResource, namespace, name string) error {
 	_, err := c.DynamicClient.Resource(gvr).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
 	return err
+}
+
+// namespaceIsEmpty reports whether namespace holds no objects beyond the
+// boilerplate every namespace gets (default ServiceAccount, kube-root-ca
+// ConfigMap, service-account token Secrets) and transient Events. It walks
+// the discovered namespaced resource types so custom resources count too;
+// when a type cannot be listed, emptiness cannot be proven and the
+// namespace is reported non-empty.
+func (c *Client) namespaceIsEmpty(ctx context.Context, namespace string) (bool, error) {
+	if c.RestConfig == nil {
+		return false, nil
+	}
+	dc, err := discovery.NewDiscoveryClientForConfig(c.RestConfig)
+	if err != nil {
+		return false, err
+	}
+	lists, err := dc.ServerPreferredNamespacedResources()
+	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
+		return false, err
+	}
+	for _, list := range lists {
+		gv, err := schema.ParseGroupVersion(list.GroupVersion)
+		if err != nil {
+			continue
+		}
+		for _, res := range list.APIResources {
+			if strings.Contains(res.Name, "/") || !hasVerb(res.Verbs, "list") {
+				continue
+			}
+			gvr := gv.WithResource(res.Name)
+			if ignorableNamespaceResource(gvr) {
+				continue
+			}
+			objs, err := c.DynamicClient.Resource(gvr).Namespace(namespace).List(ctx, metav1.ListOptions{Limit: 100})
+			if err != nil {
+				return false, nil
+			}
+			for _, obj := range objs.Items {
+				if !ignoreNamespaceObject(gvr, obj) {
+					return false, nil
+				}
+			}
+			if objs.GetContinue() != "" {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// ignorableNamespaceResource lists resource types that never make a
+// namespace non-empty: transient Events and metrics.
+func ignorableNamespaceResource(gvr schema.GroupVersionResource) bool {
+	return gvr.Resource == "events" || gvr.Group == "metrics.k8s.io"
+}
+
+// ignoreNamespaceObject skips the objects Kubernetes creates in every
+// namespace (default ServiceAccount, root CA ConfigMap, SA token Secrets).
+func ignoreNamespaceObject(gvr schema.GroupVersionResource, obj unstructured.Unstructured) bool {
+	switch gvr.Resource {
+	case "serviceaccounts":
+		return obj.GetName() == "default"
+	case "configmaps":
+		return obj.GetName() == "kube-root-ca.crt"
+	case "secrets":
+		return obj.Object["type"] == "kubernetes.io/service-account-token"
+	}
+	return false
+}
+
+func hasVerb(verbs []string, want string) bool {
+	for _, v := range verbs {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 // IsNotFound reports a Kubernetes NotFound error.

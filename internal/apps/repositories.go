@@ -36,6 +36,7 @@ type AppRepositoryStatus struct {
 	Branch       string `json:"branch,omitempty"`
 	State        string `json:"state"` // "pending" | "ok" | "error"
 	Apps         int    `json:"apps"`
+	Bundles      int    `json:"bundles"`
 	LastSyncedAt string `json:"lastSyncedAt,omitempty"`
 	LastError    string `json:"lastError,omitempty"`
 }
@@ -51,7 +52,6 @@ const (
 // are dropped; new ones start pending.
 func (m *Manager) SetCatalogRepositories(repos []model.AppRepositoryConfig) {
 	m.repoMu.Lock()
-	defer m.repoMu.Unlock()
 	m.appRepos = append([]model.AppRepositoryConfig(nil), repos...)
 	if m.repoStatus == nil {
 		m.repoStatus = make(map[string]AppRepositoryStatus)
@@ -66,6 +66,13 @@ func (m *Manager) SetCatalogRepositories(repos []model.AppRepositoryConfig) {
 		}
 	}
 	m.invalidateCatalogCache()
+	m.repoMu.Unlock()
+	// Drop synced bundles of removed repositories, unless a sync is
+	// running (it prunes at the end with the then-current list).
+	if m.repoSyncMu.TryLock() {
+		m.pruneRepoBundles(repos)
+		m.repoSyncMu.Unlock()
+	}
 }
 
 func (m *Manager) catalogRepositories() []model.AppRepositoryConfig {
@@ -133,6 +140,7 @@ func (m *Manager) SyncAppRepositories(ctx context.Context) ([]AppRepositoryStatu
 		m.repoMu.Unlock()
 	}
 	m.invalidateCatalogCache()
+	m.pruneRepoBundles(m.catalogRepositories())
 	return m.AppRepositoryStatuses(), nil
 }
 
@@ -155,9 +163,17 @@ func (m *Manager) syncOneAppRepository(ctx context.Context, repo model.AppReposi
 		return st
 	}
 	st.Apps = len(scanAppsDirectory(root, false, nil))
+	bundles, err := ImportRepoBundles(m.bundlesDir(), repoCacheSlug(repo), m.repoBaseDir(repo))
+	if err != nil {
+		st.State = AppRepoStateError
+		st.LastError = err.Error()
+		slog.Warn("app repository bundle sync failed", "repo", st.Name, "error", err)
+		return st
+	}
+	st.Bundles = bundles
 	st.State = AppRepoStateOK
 	st.LastSyncedAt = time.Now().Format(time.RFC3339)
-	slog.Info("app repository synced", "repo", st.Name, "apps", st.Apps, "root", root)
+	slog.Info("app repository synced", "repo", st.Name, "apps", st.Apps, "bundles", st.Bundles, "root", root)
 	return st
 }
 
@@ -313,6 +329,45 @@ func (m *Manager) repoAppsRoot(repo model.AppRepositoryConfig) (string, bool) {
 
 func (m *Manager) appReposCacheDir() string {
 	return filepath.Join(filepath.Dir(m.AppsDir), appReposDirName)
+}
+
+// repoBaseDir is a repository's checkout root (local source in place, git
+// source under the cache dir) - where bundles.yaml lives, independent of
+// the apps subdirectory configured via Path.
+func (m *Manager) repoBaseDir(repo model.AppRepositoryConfig) string {
+	if path, ok := localRepoPath(repo.Source); ok {
+		return path
+	}
+	return filepath.Join(m.appReposCacheDir(), repoCacheSlug(repo))
+}
+
+// bundlesDir is the bundles tree next to the apps directory
+// (<data-dir>/bundles).
+func (m *Manager) bundlesDir() string {
+	return filepath.Join(filepath.Dir(m.AppsDir), BundlesDirName)
+}
+
+// pruneRepoBundles deletes synced bundle trees whose repository is no
+// longer configured. Trees of configured repositories are kept (even when
+// their last sync failed) and rewritten by the next successful sync.
+func (m *Manager) pruneRepoBundles(repos []model.AppRepositoryConfig) {
+	keep := make(map[string]bool, len(repos))
+	for _, r := range repos {
+		keep[repoCacheSlug(r)] = true
+	}
+	dir := filepath.Join(m.bundlesDir(), bundlesReposDirName)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if keep[e.Name()] {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+			slog.Warn("removing stale repository bundles failed", "entry", e.Name(), "error", err)
+		}
+	}
 }
 
 func repoCacheSlug(repo model.AppRepositoryConfig) string {

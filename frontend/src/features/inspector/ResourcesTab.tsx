@@ -153,12 +153,14 @@ function objectKey(obj: K8sResourceObject): string {
  */
 export function ResourcesTab({
   refLabel,
+  clusterName,
   inspectData,
   inspectable,
   clusterStatus,
   initialNamespace,
 }: {
   refLabel: string;
+  clusterName?: string;
   inspectData: InspectData | undefined;
   inspectable: boolean;
   clusterStatus?: string;
@@ -416,7 +418,7 @@ export function ResourcesTab({
       title: t("inspector.delete.kind", { kind: obj.kind }),
       message: t("inspector.are.you.sure.you.want.to.label.cluster", {
         label,
-        cluster: refLabel,
+        cluster: clusterName ?? refLabel,
       }),
       confirmText: t("inspector.delete.resource"),
       variant: "danger",
@@ -450,7 +452,7 @@ export function ResourcesTab({
     if (objs.length === 0) return;
     setConfirm({
       title: t("inspector.delete.selected.title", { count: objs.length }),
-      message: t("inspector.delete.selected.confirm", { count: objs.length, cluster: refLabel }),
+      message: t("inspector.delete.selected.confirm", { count: objs.length, cluster: clusterName ?? refLabel }),
       confirmText: t("inspector.delete.resource"),
       variant: "danger",
       onConfirm: async () => {

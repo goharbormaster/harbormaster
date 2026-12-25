@@ -108,6 +108,13 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
     queryFn: () => api.get<BareMetalHost[]>("/api/baremetal-hosts"),
   });
   const hosts = hostsQuery.data ?? [];
+  // Hosts store the cluster ID; the inventory shows the cluster name.
+  const clustersQuery = useQuery<{ id: string; name: string }[]>({
+    queryKey: ["clusters"],
+    queryFn: () => api.get<{ id: string; name: string }[]>("/api/clusters"),
+  });
+  const clusterName = (id?: string) =>
+    id ? (clustersQuery.data?.find((c) => c.id === id)?.name ?? id) : "—";
 
   const invalidate = () =>
     void queryClient.invalidateQueries({ queryKey: ["baremetal-hosts"] });
@@ -457,7 +464,7 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
                 <div className="flex flex-wrap items-center gap-2">
                   {(host.state === "reserved" || host.state === "in-use") && (
                     <span className="text-xs text-muted-foreground">
-                      {t("baremetal.cluster")}: {host.clusterId || "—"}
+                      {t("baremetal.cluster")}: {clusterName(host.clusterId)}
                       {host.nodeName ? ` · ${t("baremetal.node")}: ${host.nodeName}` : ""}
                     </span>
                   )}

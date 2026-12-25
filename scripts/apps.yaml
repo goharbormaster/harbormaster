@@ -1225,7 +1225,7 @@ apps:
       kubectl get pods -n flux-system
       ```
 
-      ## Package Details
+      ## Package Detail
 
       * **Category:** `GitOps & CD`
       * **Type:** `helm`
@@ -1275,7 +1275,7 @@ apps:
       - key: adminPassword
         label: Admin password
         type: password
-        default: admin
+        default: "Gt4!nR8@wK2z"
       - key: ingressClass
         label: Ingress class
         type: text
@@ -1322,7 +1322,7 @@ apps:
       - key: adminPassword
         label: Admin password
         type: password
-        default: admin
+        default: "Gt4!nR8@wK2z"
       - key: ingressClass
         label: Ingress class
         type: text
@@ -1475,7 +1475,7 @@ apps:
       - key: adminPassword
         label: Grafana admin password
         type: password
-        default: admin
+        default: "Gf6!pS3$vN7q"
       - key: ingressClass
         label: Ingress class
         type: text
@@ -1487,7 +1487,7 @@ apps:
 
       ## Good to know
 
-      - HarborMaster's defaults: admin user `admin` / password `admin` (**change them immediately**), persistence on (10 Gi), service type LoadBalancer, Ingress disabled.
+      - HarborMaster's defaults: admin user `admin` / password `Gf6!pS3$vN7q` (**change them immediately**), persistence on (10 Gi), service type LoadBalancer, Ingress disabled.
       - Add Prometheus/Loki/Tempo datasources after install (Settings → Data sources), or edit the chart's `grafana.datasources` values before installing to provision them declaratively.
 
       ## Access
@@ -1532,6 +1532,8 @@ apps:
             nginx.ingress.kubernetes.io/ssl-redirect: "true"
             traefik.ingress.kubernetes.io/router.tls: "true"
 
+      harborAdminPassword: {{ .Fields.adminPassword | quote }}
+
       resources:
         requests:
           cpu: 100m
@@ -1540,6 +1542,10 @@ apps:
           cpu: "1"
           memory: 512Mi
     fields:
+      - key: adminPassword
+        label: Harbor admin password
+        type: password
+        default: "Hb2!qZ7&cV5n"
       - key: ingressClass
         label: Ingress class
         type: text
@@ -1552,7 +1558,7 @@ apps:
       ## Good to know
 
       - Harbor needs a **PostgreSQL database**, a **Redis**, and object/file storage for blobs. Configure them (external instances or the chart's bundled options) together with `expose.type: ingress` and your hostname in the install values before production use.
-      - Change the shipped default admin password (`admin` / `Harbor12345` unless overridden in values) at first login.
+      - Change the shipped default admin password (`admin` / `Hb2!qZ7&cV5n` unless overridden in values) at first login.
       - Push/pull endpoints follow the registry hostname — point Docker/containerd at it (insecure-HTTP registries need explicit node/containerd config).
 
       ## Access
@@ -1733,7 +1739,7 @@ apps:
       - key: adminPassword
         label: Jenkins admin password
         type: password
-        default: admin
+        default: "Jk9!tW4%xM6r"
       - key: ingressClass
         label: Ingress class
         type: text
@@ -1745,7 +1751,7 @@ apps:
 
       ## Good to know
 
-      - HarborMaster's defaults: admin user `admin` / password `admin` (**change immediately**), LoadBalancer service, 10 Gi persistence for `$JENKINS_HOME`, modest resource requests/limits.
+      - HarborMaster's defaults: admin user `admin` / password `Jk9!tW4%xM6r` (**change immediately**), LoadBalancer service, 10 Gi persistence for `$JENKINS_HOME`, modest resource requests/limits.
       - First-boot setup: unlock with the initial admin password from the Jenkins secret if you change the defaults, then install suggested plugins.
 
       ## Access
@@ -2548,11 +2554,11 @@ apps:
       - key: rootPassword
         label: MySQL root password
         type: password
-        default: mypassword
+        default: "Ms5!rT9*eH3k"
       - key: password
         label: Application user password
         type: password
-        default: mypassword
+        default: "Mu8!wY2(dJ4b"
     readme: |
       # MySQL
 
@@ -2560,7 +2566,7 @@ apps:
 
       ## Good to know
 
-      - Demo credentials in the default values: root password `mypassword`, database `mydatabase`, user `myuser` / `mypassword` — **change every password before real use**.
+      - Demo credentials in the default values: root password `Ms5!rT9*eH3k`, database `mydatabase`, user `myuser` / `Mu8!wY2(dJ4b` - **change every password before real use**.
       - Primary and secondary each get an 8 Gi PVC; the secondary is a read replica.
 
       ## Access
@@ -2724,11 +2730,11 @@ apps:
       - key: postgresPassword
         label: PostgreSQL password
         type: password
-        default: mypassword
+        default: "Pg3!zK6)eL8c"
       - key: password
         label: Application user password
         type: password
-        default: mypassword
+        default: "Mu8!wY2(dJ4b"
     readme: |
       # PostgreSQL
 
@@ -2736,7 +2742,7 @@ apps:
 
       ## Good to know
 
-      - Demo credentials in the default values: postgres password `mypassword`, database `mydatabase`, user `myuser` / `mypassword` — **change every password before real use**.
+      - Demo credentials in the default values: postgres password `Pg3!zK6)eL8c`, database `mydatabase`, user `myuser` / `Mu8!wY2(dJ4b` - **change every password before real use**.
       - Primary and secondary each get an 8 Gi PVC; the secondary is a streaming read replica.
 
       ## Access
@@ -2916,7 +2922,7 @@ apps:
       - key: password
         label: Redis password
         type: password
-        default: mypassword
+        default: "Rd9!sV5)gT3w"
     readme: |
       # Redis
 
@@ -2924,7 +2930,7 @@ apps:
 
       ## Good to know
 
-      - Demo auth password in the default values: `mypassword` — **change it before real use**.
+      - Demo auth password in the default values: `Rd9!sV5)gT3w` - **change it before real use**.
       - Primary and replica each get an 8 Gi PVC; replication is asynchronous.
 
       ## Access

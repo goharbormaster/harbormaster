@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -147,14 +146,14 @@ func (s *Server) HandleListAppBundles(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleUploadBundle serves POST /api/bundles (multipart file field
-// "file"): validates the bundle definition and stores it as an operator
-// bundle under <data-dir>/bundles/<file>.yaml.
+// "file"): validates the bundle definition and stores each bundle as
+// <data-dir>/bundles/<id>/<id>.yaml (README.md beside it).
 func (s *Server) HandleUploadBundle(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(maxDrydockUploadSize); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid multipart payload: "+err.Error())
 		return
 	}
-	file, header, err := r.FormFile("file")
+	file, _, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "Bundle file is required (multipart field \"file\")")
 		return
@@ -193,27 +192,13 @@ func (s *Server) HandleUploadBundle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Invalid bundle: "+err.Error())
 		return
 	}
-	name := filepath.Base(strings.TrimSpace(header.Filename))
-	if name == "" || name == "." {
-		name = uploaded[0].ID + ".yaml"
+	for _, b := range uploaded {
+		if err := apps.SaveBundleDir(filepath.Join(dir, b.ID), b); err != nil {
+			writeError(w, http.StatusInternalServerError, "Failed to save bundle: "+err.Error())
+			return
+		}
 	}
-	if ext := strings.ToLower(filepath.Ext(name)); ext != ".yaml" && ext != ".yml" {
-		name += ".yaml"
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to create bundles dir: "+err.Error())
-		return
-	}
-	target := filepath.Join(dir, name)
-	if _, err := os.Stat(target); err == nil {
-		writeError(w, http.StatusConflict, fmt.Sprintf("bundle file %q already exists; rename the file or remove it first", name))
-		return
-	}
-	if err := os.WriteFile(target, data, 0o644); err != nil {
-		writeError(w, http.StatusInternalServerError, "Failed to save bundle: "+err.Error())
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{"status": "uploaded", "file": name, "bundles": len(uploaded)})
+	writeJSON(w, http.StatusCreated, map[string]any{"status": "uploaded", "bundles": len(uploaded)})
 }
 
 func (s *Server) processAppUpload(r *http.Request, appName, filename string, data []byte) (apps.AppPackage, error) {

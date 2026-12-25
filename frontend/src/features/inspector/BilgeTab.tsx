@@ -58,6 +58,7 @@ const RULE_DEFAULTS: BilgeRule[] = [
   { type: "crds", enabled: true, risk: "dangerous" },
   { type: "pvcs", enabled: true, risk: "dangerous" },
   { type: "pvs", enabled: true, risk: "dangerous" },
+  { type: "namespaces", enabled: true, risk: "dangerous" },
 ];
 
 /** 3700 -> "1h 1m", 90000 -> "1d 1h". */
@@ -78,10 +79,14 @@ function formatAge(seconds: number): string {
  */
 export function BilgeTab({
   refLabel,
+  clusterName,
   inspectable,
+  onOpenNamespace,
 }: {
   refLabel: string;
+  clusterName?: string;
   inspectable: boolean;
+  onOpenNamespace?: (namespace: string) => void;
 }) {
   const { t } = useT();
   const queryClient = useQueryClient();
@@ -176,7 +181,7 @@ export function BilgeTab({
     if (list.length === 0) return;
     setConfirm({
       title: t("bilge.delete.title", { count: list.length }),
-      message: t("bilge.delete.confirm", { count: list.length, cluster: refLabel }),
+      message: t("bilge.delete.confirm", { count: list.length, cluster: clusterName ?? refLabel }),
       confirmText: t("bilge.delete"),
       variant: "danger",
       onConfirm: async () => {
@@ -390,7 +395,7 @@ export function BilgeTab({
             variant={category === cat ? "default" : "outline"}
             onClick={() => setCategory(category === cat ? null : cat)}
           >
-            {cat === "orphans" ? t("bilge.category.orphans") : cat === "volumes" ? t("bilge.category.volumes") : cat === "crds" ? t("bilge.category.crds") : t("bilge.category.workloads")} ({count})
+            {cat === "orphans" ? t("bilge.category.orphans") : cat === "volumes" ? t("bilge.category.volumes") : cat === "crds" ? t("bilge.category.crds") : cat === "namespaces" ? t("bilge.category.namespaces") : t("bilge.category.workloads")} ({count})
           </Button>
         ))}
       </div>
@@ -460,7 +465,20 @@ export function BilgeTab({
                     ) : null}
                   </TableCell>
                   <TableCell>{item.kind}</TableCell>
-                  <TableCell className="text-muted-foreground">{item.namespace || "—"}</TableCell>
+                  <TableCell>
+                    {item.namespace ? (
+                      <button
+                        type="button"
+                        className="rounded-full bg-muted px-2 py-0.5 text-xs hover:bg-accent"
+                        title={item.namespace}
+                        onClick={() => onOpenNamespace?.(item.namespace as string)}
+                      >
+                        {item.namespace}
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-muted px-2 py-0.5 text-xs">—</span>
+                    )}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">{item.name}</TableCell>
                   <TableCell className="tabular-nums text-muted-foreground">
                     {formatAge(item.ageSeconds)}

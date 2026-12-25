@@ -40,13 +40,13 @@ func TestHandleUploadBundleRefusesOverwriteAndUnsafeID(t *testing.T) {
 		t.Fatalf("first upload status = %d, body: %s", rec.Code, rec.Body.String())
 	}
 
-	// Same filename with a different bundle id must not silently replace it.
+	// Re-uploading an existing bundle id must not silently replace it.
 	rec = httptest.NewRecorder()
-	s.HandleUploadBundle(rec, bundleUploadRequest(t, "custom.yaml", "id: other\nname: Other\n"))
+	s.HandleUploadBundle(rec, bundleUploadRequest(t, "renamed.yaml", "id: custom\nname: Changed\n"))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("overwrite upload status = %d, want 409", rec.Code)
 	}
-	saved, err := os.ReadFile(filepath.Join(s.cfg.DataDir, "bundles", "custom.yaml"))
+	saved, err := os.ReadFile(filepath.Join(s.cfg.DataDir, "bundles", "custom", "custom.yaml"))
 	if err != nil || !bytes.Contains(saved, []byte("id: custom")) {
 		t.Fatalf("original bundle file changed: %q, %v", saved, err)
 	}

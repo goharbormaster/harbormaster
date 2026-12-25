@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/auth/AuthProvider";
 import { useT } from "@/i18n";
 import { api, ApiError } from "@/lib/api";
-import type { CatalogApp } from "@/lib/apps";
 import {
   DEFAULT_NODE_AUTOSCALER,
   type DrydockInfo,
@@ -103,11 +102,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       setTestBarrelman(null);
     }
   }
-
-  const appsQuery = useQuery<CatalogApp[]>({
-    queryKey: ["apps"],
-    queryFn: () => api.get<CatalogApp[]>("/api/apps"),
-  });
 
   const [seeded, setSeeded] = useState(false);
   const settingsResp = settingsQuery.data;
@@ -539,9 +533,6 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
 
         {tab === "apps" ? (
           <AppsTab
-            apps={appsQuery.data ?? []}
-            loading={appsQuery.isPending}
-            onOpenApps={() => onNavigate("apps")}
             repositories={form.appRepositories ?? []}
             onRepositoriesChange={(repos) => setSection("appRepositories", repos)}
             canSync={canSyncApps}

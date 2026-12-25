@@ -70,8 +70,7 @@ export function ClusterDetail() {
   const ref = useMemo(
     () => new URLSearchParams(window.location.search).get("name") || "",
     [],
-  );
-  const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
+  );  const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
   // Deep link from domain/app tables: ?namespace=<ns> opens the resources
   // tab with that namespace selected.
   const initialNamespace = useMemo(
@@ -133,6 +132,9 @@ export function ClusterDetail() {
     inspectQuery, running, jobIsAppJob, isReady, displayStatus, badgeLabel,
     badgeStatus, criValue, cniValue, csiValue,
   } = useClusterDetailData(ref, refreshMs);
+  // Display name for dialogs/toasts: the URL ref may be the cluster ID, but
+  // operators should always see the cluster name.
+  const clusterName = cluster?.name ?? ref;
   // Bundle install progress comes from the server job, so it survives
   // leaving the page (and reloads).
   const bundleJob =
@@ -483,16 +485,18 @@ export function ClusterDetail() {
         ) : tab === "resources" ? (
           <ResourcesTab
             refLabel={ref}
+            clusterName={clusterName}
             inspectData={inspectQuery.data}
             inspectable={inspectable}
             clusterStatus={displayStatus}
             initialNamespace={resourcesNamespace}
           />
         ) : tab === "garbage" ? (
-          <BilgeTab refLabel={ref} inspectable={inspectable} />
+          <BilgeTab refLabel={ref} clusterName={clusterName} inspectable={inspectable} onOpenNamespace={openNamespace} />
         ) : tab === "settings" ? (
           <ClusterSettingsTab
             refLabel={ref}
+            clusterName={clusterName}
             cluster={cluster}
             onApplied={invalidate}
           />

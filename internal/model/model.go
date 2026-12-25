@@ -521,7 +521,7 @@ type GarbageCollectorConfig struct {
 
 // GarbageRule configures one scannable object type of the Bilge.
 type GarbageRule struct {
-	Type    string `json:"type" yaml:"type"` // pods | jobs | replicasets | orphans
+	Type    string `json:"type" yaml:"type"` // pods | jobs | replicasets | orphans | namespaces
 	Enabled bool   `json:"enabled" yaml:"enabled"`
 	Risk    string `json:"risk" yaml:"risk"` // safe | dangerous
 }

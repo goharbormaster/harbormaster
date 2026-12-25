@@ -19,6 +19,7 @@ is never removed by a stale plan.
 | CRDs | CustomResourceDefinitions with no instance in any served version; the owning Helm release, if any, is named in the reason |
 | PVCs | never-bound (`Pending`) and `Lost` claims, and `Bound` claims no running pod mounts |
 | PVs | `Available` (no claim), `Released`, `Failed`, and `Bound` volumes whose claim no longer exists |
+| Namespaces | active namespaces that hold no objects (discovery-based; per-namespace boilerplate and Events are ignored; `default` and `kube-*` are never scanned) |
 
 Protected namespaces (`kube-system`, `kube-public`, `kube-node-lease`) and
 objects labeled `harbormaster.io/keep` are never scanned. Objects younger
@@ -30,14 +31,15 @@ Each type has a per-cluster rule: scanned or not, and **Safe** or
 **Dangerous**. The defaults are:
 
 - **Safe** — pods, jobs, orphans: automatic cleanup may delete these.
-- **Dangerous** — CRDs, PVCs, PVs: data-bearing or structural types that
-  automatic cleanup **never** deletes. They still appear in manual scans
-  (tagged `DANGEROUS`) and can be deleted by hand; marking a type Safe in
-  the settings card is the explicit opt-in to automatic removal.
+- **Dangerous** - CRDs, PVCs, PVs, empty namespaces: data-bearing or
+  structural types that automatic cleanup **never** deletes. They still
+  appear in manual scans (tagged `DANGEROUS`) and can be deleted by hand;
+  marking a type Safe in the settings card is the explicit opt-in to
+  automatic removal.
 
 Rows are tagged with their risk in the table. Category chips above the table
-filter by workloads / orphans / CRDs / volumes; headers sort; every row of a
-fresh scan starts selected — uncheck what to keep.
+filter by workloads / orphans / CRDs / volumes / namespaces; headers sort;
+every row of a fresh scan starts selected - uncheck what to keep.
 
 ## Protection window
 

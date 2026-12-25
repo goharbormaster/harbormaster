@@ -23,9 +23,35 @@ bundles/
 ```
 
 `bundles/` is gitignored build output; the server seeds it into
-`<data-dir>/bundles/builtin` on first start. Operator bundles are plain YAML
-files in `<data-dir>/bundles/` (the `bundles:` envelope or a single bundle
-object).
+`<data-dir>/bundles/builtin` on first start. The data-dir tree:
+
+```text
+<data-dir>/bundles/
+├── builtin/
+│   └── <id>/
+│       ├── bundle.yaml
+│       └── README.md            # when the definition has a readme
+├── <id>/                        # uploaded through the UI
+│   ├── <id>.yaml
+│   └── README.md                # when the bundle has a readme
+└── repos/
+    └── <slug>/                  # one per app repository
+        └── <id>/
+            ├── <id>.yaml
+            └── README.md
+```
+
+Uploaded bundle YAML accepts the `bundles:` envelope or a single bundle
+object; each bundle in the file gets its own `<id>/` directory. Flat
+`<name>.yaml` files from older versions are still read.
+
+Bundles can also come from configured app repositories: every repository
+sync imports `bundles.yaml`/`bundles.yml` at the repository root and
+`bundles/*.yaml|yml`. Each imported bundle is written to its own
+`<data-dir>/bundles/repos/<slug>/<id>/` directory (`<id>.yaml` plus
+`README.md`). These load with source `repository` and appear under the
+**Repository** filter chip; removing the repository (or its bundles) prunes
+the synced tree. See [app-repositories.md](app-repositories.md).
 
 ```bash
 make bundles                                   # or: go run ./cmd/tools/makebuiltinbundles
@@ -62,7 +88,7 @@ alternative wins.
 | `POST /api/clusters/{id}/bundles/install` | `apps:install` | install a bundle into a cluster as one job (body: `bundleId`, `name`, `steps[{appId, namespace, release, valuesYaml, force, fields}]`) |
 
 The Bundles view has the upload button (file picker) for operators with
-`apps:catalog`, and filter chips for builtin vs uploaded bundles.
+`apps:catalog`, and filter chips for builtin, uploaded and repository bundles.
 
 ## Installing a bundle
 

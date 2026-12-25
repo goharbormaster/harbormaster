@@ -43,14 +43,19 @@ import { QuartermasterSelect } from "@/components/QuartermasterSelect";
  */
 export function ClusterSettingsTab({
   refLabel,
+  clusterName,
   cluster,
   onApplied,
 }: {
   refLabel: string;
+  clusterName?: string;
   cluster?: ClusterRecord;
   onApplied?: () => void;
 }) {
   const { t } = useT();
+  // The URL ref may be the cluster ID; dialogs and generated names use the
+  // human-readable cluster name.
+  const displayName = clusterName ?? refLabel;
   const [form, setForm] = useState<SettingsForm>(emptySettingsForm);
   const [showPassword, setShowPassword] = useState(false);
   const canSettings = usePermission(PERMS.clustersSettings);
@@ -123,7 +128,7 @@ export function ClusterSettingsTab({
       }),
     onSuccess: () => {
       if (form.applyNow) {
-        toast.info(t("cluster.applying.new.settings.to.name", { name: refLabel }));
+        toast.info(t("cluster.applying.new.settings.to.name", { name: displayName }));
       } else {
         toast.success(t("cluster.cluster.settings.saved"));
       }
@@ -162,7 +167,7 @@ export function ClusterSettingsTab({
     if (form.applyNow) {
       setConfirm({
         title: "Apply New Cluster Settings",
-        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${refLabel}" now? Existing workloads will be reset.`,
+        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${displayName}" now? Existing workloads will be reset.`,
         confirmText: "Apply & Re-deploy",
         variant: "warn",
         onConfirm: async () => {
@@ -542,7 +547,7 @@ export function ClusterSettingsTab({
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  setBlueprintForm({ name: `${refLabel} blueprint`, description: "" })
+                  setBlueprintForm({ name: `${displayName} blueprint`, description: "" })
                 }
               >
                 {t("blueprints.save.as")}
