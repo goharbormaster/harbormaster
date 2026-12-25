@@ -32,6 +32,10 @@ export interface CatalogApp {
   defaultNamespace?: string;
   defaultValues?: string;
   readme?: string;
+  /** Remote Helm chart coordinates (helm apps). */
+  helmRepoName?: string;
+  helmRepoURL?: string;
+  helmChart?: string;
   /** Typed config fields (oidc provider definitions). */
   fields?: AppFieldSchema[];
   [key: string]: unknown;
@@ -151,8 +155,34 @@ export interface ManifestGroup {
 export interface InstallForm {
   namespace: string;
   release: string;
+  /** Pinned Helm chart version ("" = latest). */
+  version: string;
   valuesYaml: string;
   force: boolean;
   /** Values for the app's declared schema fields (.Fields.*). */
   fields: Record<string, string>;
+}
+
+/** GET /api/apps/{id}/versions response (newest first, [] + error on failure). */
+export interface AppChartVersions {
+  appId: string;
+  chart?: string;
+  repoUrl?: string;
+  versions: string[];
+  latest?: string;
+  error?: string;
+}
+
+/**
+ * Chart-version combobox options: "latest" first (value "", index 0), then
+ * every other published version newest first (the API list is sorted, the
+ * latest is dropped from it to avoid a duplicate entry).
+ */
+export function chartVersionOptions(data?: AppChartVersions): { value: string; version: string; latest: boolean }[] {
+  const versions = data?.versions ?? [];
+  const latest = data?.latest ?? versions[0] ?? "";
+  return [
+    { value: "", version: latest, latest: true },
+    ...versions.filter((v) => v !== latest).map((v) => ({ value: v, version: v, latest: false })),
+  ];
 }

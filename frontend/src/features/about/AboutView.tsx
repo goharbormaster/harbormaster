@@ -101,7 +101,7 @@ const FEATURES = [
   {
     icon: Package,
     titleKey: "common.app.catalog.dependencies",
-    body: "64 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI, and a structure preview shows what an install will create.",
+    body: "71 built-in apps plus your own: Helm charts, Kustomize bundles and plain manifests with dependency auto-install — hard requirements (including any-of alternatives) are installed first, manifest apps are tracked by label and uninstallable from the UI, and a structure preview shows what an install will create.",
   },
   {
     icon: Layers,

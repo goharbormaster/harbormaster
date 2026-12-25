@@ -22,6 +22,7 @@ import { errText } from "@/lib/errors";
 import { hasRequirements, requirementGroups, suggestedApps, type CatalogApp, type InstallForm } from "@/lib/apps";
 export type { InstallForm };
 import { AppFieldsForm } from "@/features/clusters/AppFieldInputs";
+import { ChartVersionSelect } from "@/features/apps/ChartVersionSelect";
 import { YamlEditor } from "@/components/YamlEditor";
 import { StructureGraph } from "@/components/StructureGraph";
 import { objectsToGraph } from "@/lib/structure";
@@ -148,6 +149,7 @@ export function InstallAppModal({
   const [form, setForm] = useState<InstallForm>({
     namespace: "default",
     release: "",
+    version: "",
     valuesYaml: "",
     force: false,
     fields: {},
@@ -166,6 +168,7 @@ export function InstallAppModal({
       setForm({
         namespace: seed?.namespace ?? app.defaultNamespace ?? "default",
         release: seed?.release ?? app.id,
+        version: seed?.version ?? "",
         valuesYaml: seed?.valuesYaml ?? app.defaultValues ?? "",
         force: seed?.force ?? false,
         fields:
@@ -192,6 +195,7 @@ export function InstallAppModal({
       clusterRef,
       previewInput.namespace,
       previewInput.release,
+      previewInput.version,
       previewInput.valuesYaml,
       previewInput.fields,
     ],
@@ -201,6 +205,7 @@ export function InstallAppModal({
         cluster: clusterRef,
         namespace: previewInput.namespace,
         release: previewInput.release,
+        version: previewInput.version,
         valuesYaml: previewInput.valuesYaml,
         fields: previewInput.fields,
       }),
@@ -308,6 +313,12 @@ export function InstallAppModal({
                 onChange={(e) => setForm((f) => ({ ...f, release: e.target.value }))}
               />
             </div>
+            <ChartVersionSelect
+              app={app}
+              value={form.version}
+              onChange={(v) => setForm((f) => ({ ...f, version: v }))}
+              disabled={submitting}
+            />
           </div>
 
           {(app.fields?.length ?? 0) > 0 ? (

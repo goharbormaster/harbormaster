@@ -139,6 +139,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
         cluster: refLabel,
         namespace: form.namespace,
         release: form.release,
+        version: form.version,
         valuesYaml: form.valuesYaml,
         fields: form.fields,
         force: form.force,

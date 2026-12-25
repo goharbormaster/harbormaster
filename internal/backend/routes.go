@@ -79,6 +79,7 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/docs/{path...}", handler: s.handleGetDoc},
 		// Apps catalog
 		{pattern: "GET /api/apps", permission: auth.PermAppsRead, handler: h.HandleListApps},
+		{pattern: "GET /api/apps/{id}/versions", permission: auth.PermAppsRead, handler: h.HandleListAppVersions},
 		{pattern: "GET /api/bundles", permission: auth.PermAppsRead, handler: h.HandleListAppBundles},
 		{pattern: "POST /api/bundles", permission: auth.PermAppsCatalog, handler: h.HandleUploadBundle, body: multipartBody(objSchema(map[string]any{"file": map[string]any{"type": "string", "format": "binary"}}, "file"))},
 		{pattern: "GET /api/apps/repositories/status", permission: auth.PermAppsRead, handler: h.HandleGetAppRepositoryStatuses},

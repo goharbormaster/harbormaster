@@ -193,7 +193,7 @@ with live logs.
 
 ### Application delivery (CD)
 
-- Built-in catalog (generated from `scripts/apps/apps.yaml`, 64 apps:
+- Built-in catalog (generated from `scripts/apps/apps.yaml`, 71 apps:
   ingress, GitOps, storage, observability, databases) deployed as
   Helm charts or raw/kustomize manifests.
 - Per-app fields (a password generated on first install and reused on

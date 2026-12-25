@@ -170,8 +170,24 @@ type InstallRequest struct {
 	// template as .Fields.<key>. Missing keys fall back to field
 	// defaults; see resolveAppFieldValues.
 	Fields map[string]string `json:"fields,omitempty"`
+	// Version pins the Helm chart version for remote repository charts
+	// (empty = latest). Validated by validateChartVersion.
+	Version string `json:"version,omitempty"`
 	// Force skips auto-installing required dependencies.
 	Force bool `json:"force,omitempty"`
+}
+
+// AppChartVersions is the published chart version list of one catalog
+// app, newest first (Versions[0] is the latest). Error is set (with an
+// empty list) when the repository index could not be read - the install
+// dialog then falls back to "latest".
+type AppChartVersions struct {
+	AppID    string   `json:"appId"`
+	Chart    string   `json:"chart,omitempty"`
+	RepoURL  string   `json:"repoUrl,omitempty"`
+	Versions []string `json:"versions"`
+	Latest   string   `json:"latest,omitempty"`
+	Error    string   `json:"error,omitempty"`
 }
 
 // Tracking labels injected into every manifest/kustomize resource at

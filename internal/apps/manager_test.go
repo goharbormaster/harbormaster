@@ -191,7 +191,7 @@ func TestResolvedHelmRepoURLAndMirror(t *testing.T) {
 		t.Errorf("mirror = %q", mirror)
 	}
 	// Mirror is injected as a --set global.imageRegistry arg.
-	args, cleanup, err := buildHelmUpgradeArgs("rel", "argo/argo-cd", "argocd", "", model.ClusterRecord{}, "harbor.local/proxy", nil)
+	args, cleanup, err := buildHelmUpgradeArgs("rel", "argo/argo-cd", "argocd", "", "", model.ClusterRecord{}, "harbor.local/proxy", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +204,24 @@ func TestResolvedHelmRepoURLAndMirror(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("mirror --set arg missing from %v", args)
+	}
+	// A pinned chart version is passed through; "" (latest) is omitted.
+	if args, cleanup, err := buildHelmUpgradeArgs("rel", "argo/argo-cd", "argocd", "", "7.10.0", model.ClusterRecord{}, "", nil); err != nil {
+		t.Fatal(err)
+	} else {
+		cleanup()
+		joined := strings.Join(args, " ")
+		if !strings.Contains(joined, "--version 7.10.0") {
+			t.Errorf("pinned version missing from %v", args)
+		}
+	}
+	if args, cleanup, err := buildHelmUpgradeArgs("rel", "argo/argo-cd", "argocd", "", "", model.ClusterRecord{}, "", nil); err != nil {
+		t.Fatal(err)
+	} else {
+		cleanup()
+		if strings.Contains(strings.Join(args, " "), "--version") {
+			t.Errorf("empty version must not add --version: %v", args)
+		}
 	}
 }
 

@@ -303,6 +303,9 @@ func (m *Manager) resolveInstallTarget(req InstallRequest) (AppPackage, string, 
 	if err := validateDNS1123("release name", release, 53); err != nil {
 		return AppPackage{}, "", "", err
 	}
+	if err := validateChartVersion(req.Version); err != nil {
+		return AppPackage{}, "", "", err
+	}
 	return target, ns, release, nil
 }
 
@@ -532,7 +535,7 @@ func (m *Manager) installOne(ctx context.Context, env []string, target AppPackag
 	repoURL := m.resolvedHelmRepoURL(target)
 	_, imageMirror := m.repositorySettings()
 	if repoURL != "" && target.HelmRepoURL != "" {
-		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, rec, logFn, fieldValues)
+		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, req.Version, rec, logFn, fieldValues)
 	}
 	if target.ArchivePath != "" {
 		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues, m.secretResolver)

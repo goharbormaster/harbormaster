@@ -15,6 +15,7 @@ type BundleInstallStep struct {
 	AppID      string            `json:"appId"`
 	Namespace  string            `json:"namespace,omitempty"`
 	Release    string            `json:"release,omitempty"`
+	Version    string            `json:"version,omitempty"`
 	ValuesYAML string            `json:"valuesYaml,omitempty"`
 	Force      bool              `json:"force,omitempty"`
 	Fields     map[string]string `json:"fields,omitempty"`
@@ -55,6 +56,7 @@ func (m *Manager) InstallBundleStream(
 			Namespace:  step.Namespace,
 			Release:    step.Release,
 			ValuesYAML: step.ValuesYAML,
+			Version:    step.Version,
 			Force:      step.Force,
 			Fields:     step.Fields,
 		}

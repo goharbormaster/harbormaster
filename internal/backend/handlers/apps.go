@@ -125,6 +125,29 @@ func (s *Server) HandlePreviewApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"objects": objects})
 }
 
+// HandleListAppVersions serves GET /api/apps/{id}/versions: the published
+// Helm chart versions of a catalog app, newest first (the first entry is
+// the latest). An unreachable repository index is not an error - the
+// response carries an empty list plus `error` and the dialog falls back to
+// "latest".
+func (s *Server) HandleListAppVersions(w http.ResponseWriter, r *http.Request) {
+	appID := strings.TrimSpace(r.PathValue("id"))
+	if appID == "" {
+		writeError(w, http.StatusBadRequest, "App ID is required")
+		return
+	}
+	out, err := s.appsMgr.ListChartVersions(r.Context(), appID)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			writeError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // HandleListAppBundles serves GET /api/bundles: the catalog app bundles
 // (scripts/bundles/bundles.yaml, generated next to the catalog) with every extends
 // chain resolved into one ordered app list.

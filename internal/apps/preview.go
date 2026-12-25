@@ -67,6 +67,9 @@ func (m *Manager) PreviewApp(ctx context.Context, req InstallRequest, rec model.
 	args := []string{"template", release, chartRef, "--namespace", ns}
 	if repoURL != "" {
 		args = append(args, "--repo", repoURL)
+		if v := strings.TrimSpace(req.Version); v != "" {
+			args = append(args, "--version", v)
+		}
 	}
 	valuesPath, err := renderValuesFile(valuesYAML, rec, fieldValues)
 	if err != nil {
