@@ -53,25 +53,6 @@ line (v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on
 ## Screenshots
 
 <p align="center">
-  <img src="assets/screenshots/demo.gif" alt="HarborMaster UI tour (animated)" width="900">
-</p>
-
-*Animated tour: clusters → apps → monitoring → barrelmen →
-quartermaster → settings → user sessions → about.*
-
-<p align="center">
-  <img src="assets/screenshots/demo-create.gif" alt="HarborMaster cluster creation (animated)" width="900">
-</p>
-
-*Cluster creation process.*
-
-<p align="center">
-  <img src="assets/screenshots/demo-manage.gif" alt="HarborMaster cluster management (animated)" width="900">
-</p>
-
-*App installation process.*
-
-<p align="center">
   <img src="assets/screenshots/clusters.png" alt="HarborMaster clusters view" width="900">
 </p>
 
@@ -118,6 +99,43 @@ plus runtime-pluggable themes and language packs.*
 </p>
 
 *Structure - app dependency graph, drilling into each app's Kubernetes objects.*
+
+<p align="center">
+  <img src="assets/screenshots/networks.png" alt="HarborMaster networks and address pools" width="900">
+</p>
+
+*Networks - address pools per domain with gateway, VLAN, allocation range and live usage.*
+
+<p align="center">
+  <img src="assets/screenshots/dns.png" alt="HarborMaster DNS zones and records" width="900">
+</p>
+
+*DNS - zones with derived and manual records, served by the embedded DNS server.*
+
+<p align="center">
+  <img src="assets/screenshots/bundles.png" alt="HarborMaster app bundles" width="900">
+</p>
+
+*Bundles - curated app sets with a structure preview and one ordered install.*
+
+<p align="center">
+  <img src="assets/screenshots/bilge.png" alt="HarborMaster Bilge garbage collector" width="900">
+</p>
+
+*Bilge - stale pods, jobs, orphans, CRDs, PVCs, PVs and namespaces reviewed before cleanup.*
+
+<p align="center">
+  <img src="assets/screenshots/vulns.png" alt="HarborMaster vulnerability scans" width="900">
+</p>
+
+*Vulnerabilities - persisted Trivy scan results per image, with usage and severity filters.*
+
+<p align="center">
+  <img src="assets/screenshots/quartermaster.png" alt="HarborMaster Quartermaster credential vault" width="900">
+</p>
+
+*Quartermaster - the credential vault: kinds, references, rotation and expiry.*
+
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
