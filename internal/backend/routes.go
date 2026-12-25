@@ -112,6 +112,7 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/clusters/{id}/inspect", permission: auth.PermClustersRead, handler: h.HandleInspectCluster},
 		{pattern: "GET /api/clusters/{id}/resources", permission: auth.PermResourcesRead, handler: h.HandleListK8sResources, query: dynamicResourceQuery},
 		{pattern: "GET /api/clusters/{id}/resources/all", permission: auth.PermResourcesRead, handler: h.HandleListAllK8sKindsResources, query: []querySpec{{"namespace", "string", false}}},
+		{pattern: "GET /api/clusters/{id}/events", permission: auth.PermResourcesRead, handler: h.HandleListResourceEvents, query: []querySpec{{"kind", "string", true}, {"name", "string", true}, {"namespace", "string", false}}},
 		{pattern: "DELETE /api/clusters/{id}/resources", permission: auth.PermResourcesWrite, handler: h.HandleDeleteK8sResource, query: append(dynamicResourceQuery, querySpec{"object", "string", true})},
 		// Bilge (garbage collector): read-only scan + UID-matched cleanup.
 		{pattern: "GET /api/clusters/{id}/garbage", permission: auth.PermResourcesRead, handler: h.HandleScanGarbage, query: []querySpec{{"minAgeHours", "integer", false}, {"minAgeMinutes", "integer", false}}},

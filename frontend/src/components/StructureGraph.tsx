@@ -242,7 +242,8 @@ export function StructureGraph({
       const right = b.x > a.x;
       const y = a.y + GRAPH_NODE_H / 2;
       const x1 = a.x + (right ? W + 3 : -3);
-      const x2 = b.x + (right ? -3 : W + 3);
+      // Stop at the arrow's base (arrow is 7 long) so its tip meets the border.
+      const x2 = b.x + (right ? -5 : W + 5);
       const bend = 46;
       return `M ${x1} ${y} C ${x1 + (right ? bend : -bend)} ${y + 54}, ${x2 - (right ? bend : -bend)} ${y + 54}, ${x2} ${y}`;
     }
@@ -250,7 +251,7 @@ export function StructureGraph({
     const x1 = a.x + W / 2 + off.dx1;
     const y1 = down ? a.y + GRAPH_NODE_H + 3 : a.y - 3;
     const x2 = b.x + W / 2 + off.dx2;
-    const y2 = down ? b.y - 2 : b.y + GRAPH_NODE_H + 2;
+    const y2 = down ? b.y - 7 : b.y + GRAPH_NODE_H + 7;
     const my = (y1 + y2) / 2;
     return `M ${x1} ${y1} C ${x1} ${my}, ${x2} ${my}, ${x2} ${y2}`;
   };
@@ -281,13 +282,22 @@ export function StructureGraph({
               key={id}
               id={id}
               viewBox="0 0 10 10"
-              refX="10"
+              refX="0"
               refY="5"
-              markerWidth="6"
-              markerHeight="6"
+              markerUnits="userSpaceOnUse"
+              markerWidth="7"
+              markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 10 5 L 0 9 z" fill={fill} />
+              {/* Flat-backed arrow: the line ends exactly at the base center,
+                  so the stroke is always on the arrow's axis. */}
+              <path
+                d="M 0 1 L 10 5 L 0 9 Z"
+                fill={fill}
+                stroke={fill}
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
             </marker>
           ))}
           {visibleNodes.map((n) =>

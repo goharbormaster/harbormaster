@@ -135,10 +135,10 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
     setLogsLoading(true);
     setLogsText("");
     try {
-      const text = await api.get<string>(
+      const data = await api.get<{ logs: string }>(
         `/api/clusters/${encodeURIComponent(refLabel)}/pods/${encodeURIComponent(item.namespace ?? "default")}/${encodeURIComponent(item.name)}/logs?tail=1000`,
       );
-      setLogsText(text);
+      setLogsText(data.logs ?? "");
     } catch (err) {
       setLogsText(err instanceof Error ? err.message : String(err));
     } finally {
@@ -323,6 +323,7 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
           version={selected.item.version}
           name={selected.item.name}
           namespace={selected.item.namespace}
+          refLabel={refLabel}
           age={selected.item.age}
           status={selected.item.status}
           labels={labels ? Object.entries(labels) : []}

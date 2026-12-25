@@ -807,6 +807,7 @@ export function ResourcesTab({
           version={selectedObj.version}
           name={selectedObj.name}
           namespace={selectedObj.namespace}
+          refLabel={refLabel}
           age={selectedObj.age}
           status={selectedObj.status}
           labels={selectedLabels}

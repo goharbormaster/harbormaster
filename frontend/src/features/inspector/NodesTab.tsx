@@ -120,6 +120,8 @@ export function NodesTab({
   );
 
   const nodes = useMemo(() => data?.nodes ?? [], [data]);
+  // External (imported) clusters have no HarborMaster-managed nodes.
+  const isExternal = cluster?.platform === "external";
 
   // Prune selection of nodes that disappeared from the cluster.
   const [prevNodes, setPrevNodes] = useState(nodes);
@@ -425,7 +427,7 @@ export function NodesTab({
         <Tile label={t("nodes.total.memory.capacity")}>{`${totalMemGiB.toFixed(1)} GiB`}</Tile>
       </div>
 
-      {canManageNodes ? (
+      {canManageNodes && !isExternal ? (
         <div className="mb-3 flex justify-end gap-2">
           <Button variant="outline" onClick={() => setBmOpen(true)}>
             {t("nodes.add.baremetal")}
@@ -463,9 +465,11 @@ export function NodesTab({
             >
               {t("nodes.drain.selected")}
             </Button>
-            <Button variant="destructive" size="sm" onClick={askBulkDelete}>
-              {t("nodes.remove.selected")}
-            </Button>
+            {!isExternal ? (
+              <Button variant="destructive" size="sm" onClick={askBulkDelete}>
+                {t("nodes.remove.selected")}
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -567,18 +571,20 @@ export function NodesTab({
                         >
                           Drain
                         </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          title={
-                            originByName.get(n.name) === "baremetal"
-                              ? t("nodes.baremetal.delete.title")
-                              : "Delete VM via drydock plugin"
-                          }
-                          onClick={() => askDeleteNode(n)}
-                        >
-                          Delete
-                        </Button>
+                        {!isExternal ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            title={
+                              originByName.get(n.name) === "baremetal"
+                                ? t("nodes.baremetal.delete.title")
+                                : "Delete VM via drydock plugin"
+                            }
+                            onClick={() => askDeleteNode(n)}
+                          >
+                            Delete
+                          </Button>
+                        ) : null}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -591,7 +597,7 @@ export function NodesTab({
 
       {/* Bare-metal host inventory (global pool; hosts join this
           cluster via Add bare-metal host above). */}
-      {canReadBaremetal ? (
+      {canReadBaremetal && !isExternal ? (
         <div className="mt-6">
           <BareMetalHostsPanel readOnly={!canWriteBaremetal} />
         </div>

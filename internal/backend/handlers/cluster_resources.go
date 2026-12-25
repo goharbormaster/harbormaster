@@ -160,6 +160,35 @@ func (s *Server) HandleUpdateK8sResource(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
 
+// HandleListResourceEvents returns the Kubernetes Events attached to one
+// object (kind + name, namespace for namespaced objects).
+func (s *Server) HandleListResourceEvents(w http.ResponseWriter, r *http.Request) {
+	client, ok := s.connectClusterFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	q := r.URL.Query()
+	kind := strings.TrimSpace(q.Get("kind"))
+	name := strings.TrimSpace(q.Get("name"))
+	namespace := strings.TrimSpace(q.Get("namespace"))
+	if kind == "" || name == "" {
+		writeError(w, http.StatusBadRequest, "kind and name are required")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), defaultK8sTimeout)
+	defer cancel()
+
+	events, err := client.ListResourceEvents(ctx, namespace, kind, name)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, events)
+}
+
 // --- Logs ---
 
 func (s *Server) HandleGetPodLogs(w http.ResponseWriter, r *http.Request) {
