@@ -66,10 +66,24 @@ jobs:
       # per-plugin assets (<repo>-<os>-<arch>.hdp/.hbp + checksums.txt).
       # The CLI install commands pull from those releases directly.
 
+      # Distribution packages from the binaries above: Linux .deb/.rpm/.apk,
+      # the Homebrew formula and the winget manifests. Pre-releases keep
+      # shipping plain binaries only (package versions cannot carry "-").
+      - name: Install nfpm
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+
+      - name: Build packages
+        if: ${{ !contains(github.ref_name, '-') }}
+        shell: bash
+        run: |
+          PATH="$(go env GOPATH)/bin:$PATH" \
+            bash .github/scripts/build-packages.sh "${GITHUB_REF_NAME#v}"
+
       - name: Checksums
         shell: bash
         run: |
-          cd dist && sha256sum * > checksums.txt && cat checksums.txt
+          cd dist && sha256sum -- * > checksums.txt && cat checksums.txt
 
       - name: Prepare release notes from changelog
         id: prepare
