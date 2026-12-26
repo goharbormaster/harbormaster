@@ -172,6 +172,9 @@ func (s *Server) HandleListAppBundles(w http.ResponseWriter, r *http.Request) {
 // "file"): validates the bundle definition and stores each bundle as
 // <data-dir>/bundles/<id>/<id>.yaml (README.md beside it).
 func (s *Server) HandleUploadBundle(w http.ResponseWriter, r *http.Request) {
+	// Cap the whole body, not just the file field: ParseMultipartForm's
+	// argument is only the in-memory limit, the rest spills to temp disk.
+	r.Body = http.MaxBytesReader(w, r.Body, maxDrydockUploadSize)
 	if err := r.ParseMultipartForm(maxDrydockUploadSize); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid multipart payload: "+err.Error())
 		return
