@@ -40,9 +40,8 @@ Provisioning (drydocks) and alerting (barrelmen) are plugins, so you
 can add a platform or a notification channel without forking the
 core.
 
-**Status:** v1.2.0 is in release-candidate (pre-release) as of
-2026-12-26 on the 1.x “Maiden Voyage” line (v1.0.0 shipped 2026-12-16,
-v1.0.1 on 2026-12-17, v1.1.0 on 2026-12-21) - see
+**Status:** v1.2.0 shipped 2026-12-27 on the 1.x “Maiden Voyage” line
+(v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on 2026-12-21) - see
 [RELEASES.md](RELEASES.md) and the [changelog](CHANGELOG.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.

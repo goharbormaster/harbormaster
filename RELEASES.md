@@ -27,7 +27,7 @@ repository name only; it now recognizes the published
 `harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
 tarballs).
 
-**1.2.0** (unreleased) is a minor release on the Maiden Voyage line:
+**1.2.0** (2026-12-27) is a minor release on the Maiden Voyage line:
 network management and DNS (address pools with usage, DNS zones/records
 with PTR, the embedded DNS server, ExternalDNS webhook, ingress relay),
 Quartermaster coverage everywhere, builtin groups `network-admin` and
