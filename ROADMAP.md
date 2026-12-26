@@ -19,7 +19,7 @@ them, and patches ship fixes on the supported lines (see
 
 ## Planned features
 
-- **New plugin fleet** — seven reference plugins built from the
+- **Remaining plugin fleet** — reference plugins built from the
   drydock/barrelman templates with the usual fake-server tests,
   SHA-256 repos, CI/release workflows, rulesets, topics,
   plugin-index entries, and cross-repo sync coverage:
@@ -27,13 +27,8 @@ them, and patches ship fixes on the supported lines (see
     tokens, stdlib-only following the EC2 pattern.
   - `drydock-gcp` — GCP Compute Engine REST with service-account
     JWT/OAuth2 exchange, stdlib-only.
-  - `drydock-kubevirt` — VMs as pods in an existing cluster:
-    watch/power/state operations via the Kubernetes API from the
-    first release (create/delete explicitly unsupported).
-  - `barrelmen-slack` — Slack incoming webhook/Bot API delivery.
-  - `barrelmen-discord` — Discord webhook delivery.
-  - `barrelmen-syslog` — RFC 3164/5424 over UDP/TCP.
-  - `barrelmen-pagerduty` — PagerDuty Events API v2 incidents.
+  - `barrelman-syslog` — RFC 3164/5424 over UDP/TCP.
+  - `barrelman-pagerduty` — PagerDuty Events API v2 incidents.
 
 - **Multi-placement follow-ups** for existing drydocks: libvirt
   multi-URI/hypervisor targeting and Incus cluster-member
@@ -50,11 +45,6 @@ them, and patches ship fixes on the supported lines (see
     through external custodians (Vault KV v2 first, then cloud
     secret managers / Kubernetes Secrets), transparently alongside
     internal entries.
-
-- **Signed plugin index** — Ed25519 signing over the static plugin
-  index/checksums (`index/plugins.json`), on top of the shipped
-  by-name installs, so `drydock install <name>` can verify what it
-  downloads end-to-end.
 
 - **SBOM & provenance** for release artifacts (core binaries, image,
   Helm chart and plugin index entries) so operators can audit what a

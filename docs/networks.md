@@ -130,6 +130,11 @@ can see or delete - manual and derived records are never exposed to it.
 Only `generic-secret` Quartermaster credentials are accepted as token
 references.
 
+The token is a URL path segment, so it can end up in access logs, reverse
+proxies and browser history: use a long random literal (at least 32
+characters, enforced when saved through the settings API), prefer a
+Quartermaster reference, and keep the webhook URL out of proxy logs.
+
 ## App ingress relay (home labs)
 
 When there is no external ingress IP to put in DNS (kind, NodePort-only

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -68,7 +69,37 @@ type Server struct {
 	tsigNames      []string
 	forwardTimeout time.Duration
 
+	// Zone snapshot cache: the provider reads the shared entity store, and
+	// there is no push invalidation reaching the listener, so a short TTL
+	// keeps answers correct-ish while collapsing query floods to one read.
+	cacheMu  sync.Mutex
+	cached   []ZoneData
+	cachedAt time.Time
+
 	queries, authoritative, forwarded, refused, transfers, errors atomic.Uint64
+}
+
+// zoneCacheTTL bounds how long one zone snapshot is served before the next
+// store read.
+const zoneCacheTTL = 2 * time.Second
+
+// zones returns the authoritative zone snapshot, cached for zoneCacheTTL.
+func (s *Server) zones(ctx context.Context) ([]ZoneData, error) {
+	s.cacheMu.Lock()
+	if !s.cachedAt.IsZero() && time.Since(s.cachedAt) < zoneCacheTTL {
+		zones := s.cached
+		s.cacheMu.Unlock()
+		return zones, nil
+	}
+	s.cacheMu.Unlock()
+	zones, err := s.provider.DNSZoneData(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.cacheMu.Lock()
+	s.cached, s.cachedAt = zones, time.Now()
+	s.cacheMu.Unlock()
+	return zones, nil
 }
 
 // NewServer validates an Options and builds the listener (not started).
@@ -256,7 +287,7 @@ func (s *Server) serveDNS(w dns.ResponseWriter, req *dns.Msg) {
 		return
 	}
 
-	zones, err := s.provider.DNSZoneData(context.Background())
+	zones, err := s.zones(context.Background())
 	if err != nil {
 		// Fail open: forward like a non-authoritative name (when allowed).
 		s.logger.Warn("dns: zone data unavailable", "error", err)
@@ -537,7 +568,7 @@ func (s *Server) handleTransfer(w dns.ResponseWriter, req *dns.Msg) {
 		s.refuse(w, req, dns.RcodeNotAuth)
 		return
 	}
-	zones, err := s.provider.DNSZoneData(context.Background())
+	zones, err := s.zones(context.Background())
 	if err != nil {
 		s.errors.Add(1)
 		s.refuse(w, req, dns.RcodeServerFailure)

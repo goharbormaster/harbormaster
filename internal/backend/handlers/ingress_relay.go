@@ -124,7 +124,15 @@ func (s *Server) StartIngressRelay(addr, certFile, keyFile string) error {
 		if !withTLS && anyTLS {
 			handler = http.HandlerFunc(redirectToHTTPS)
 		}
-		srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+		srv := &http.Server{
+			Handler:           handler,
+			ReadHeaderTimeout: 10 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			// No ReadTimeout/WriteTimeout: the relay proxies arbitrary app
+			// traffic, including streaming and long-lived (websocket)
+			// connections, which a write deadline would cut. Header and
+			// idle deadlines cover the slowloris case.
+		}
 		opened = append(opened, ingressListener{srv: srv, ln: ln, addr: ln.Addr().String(), tls: withTLS})
 	}
 	s.stopIngressLocked()
@@ -148,7 +156,35 @@ func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if !validRelayHost(host) {
+		http.Error(w, "bad host", http.StatusBadRequest)
+		return
+	}
+	if ip := net.ParseIP(host); ip != nil && strings.Contains(host, ":") {
+		host = "[" + host + "]" // re-bracket an IPv6 literal for the URL
+	}
 	http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
+}
+
+// validRelayHost accepts only a bare hostname or IP literal: no scheme, path,
+// userinfo or control characters, so the raw Host header cannot inject into
+// the redirect Location.
+func validRelayHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	for _, c := range host {
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '.', c == '-', c == '_':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // portOf returns the port of a listen address ("" when it has none).
@@ -161,13 +197,15 @@ func portOf(addr string) string {
 
 // ingressSelfSignedCert returns the relay's self-signed certificate,
 // generating and persisting it (data-dir/ingress) on first use. SANs cover
-// the current zones and their wildcards.
+// the current zones and their wildcards; the pair is regenerated when the
+// zones no longer all fit the stored certificate.
 func (s *Server) ingressSelfSignedCert() (string, string, error) {
 	dir := filepath.Join(s.cfg.DataDir, "ingress")
 	certFile := filepath.Join(dir, "tls.crt")
 	keyFile := filepath.Join(dir, "tls.key")
-	if _, err := os.Stat(certFile); err == nil {
-		if _, err := os.Stat(keyFile); err == nil {
+	desired := s.relaySANs()
+	if pair, err := tls.LoadX509KeyPair(certFile, keyFile); err == nil {
+		if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil && dnsNamesCover(leaf.DNSNames, desired) {
 			return certFile, keyFile, nil
 		}
 	}
@@ -188,16 +226,7 @@ func (s *Server) ingressSelfSignedCert() (string, string, error) {
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 	}
-	if s.dnsZones != nil {
-		if zones, err := s.dnsZones.List(context.Background()); err == nil {
-			for _, z := range zones {
-				d := model.NormalizeDNSDomain(z.Domain)
-				if d != "" {
-					tmpl.DNSNames = append(tmpl.DNSNames, d, "*."+d)
-				}
-			}
-		}
-	}
+	tmpl.DNSNames = desired
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
 		return "", "", fmt.Errorf("generate relay certificate: %w", err)
@@ -216,6 +245,38 @@ func (s *Server) ingressSelfSignedCert() (string, string, error) {
 		return "", "", err
 	}
 	return certFile, keyFile, nil
+}
+
+// relaySANs returns the certificate names the relay should cover: every zone
+// apex and its wildcard.
+func (s *Server) relaySANs() []string {
+	var sans []string
+	if s.dnsZones != nil {
+		if zones, err := s.dnsZones.List(context.Background()); err == nil {
+			for _, z := range zones {
+				d := model.NormalizeDNSDomain(z.Domain)
+				if d != "" {
+					sans = append(sans, d, "*."+d)
+				}
+			}
+		}
+	}
+	return sans
+}
+
+// dnsNamesCover reports whether existing already includes every desired name
+// (case-insensitive).
+func dnsNamesCover(existing, desired []string) bool {
+	set := make(map[string]bool, len(existing))
+	for _, n := range existing {
+		set[strings.ToLower(n)] = true
+	}
+	for _, n := range desired {
+		if !set[strings.ToLower(n)] {
+			return false
+		}
+	}
+	return true
 }
 
 // StopIngressRelay stops the relay and every cached port-forward.

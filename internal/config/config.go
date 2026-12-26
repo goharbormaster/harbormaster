@@ -692,6 +692,25 @@ func (c Config) ValidateOIDC() error {
 	return nil
 }
 
+// MinExternalDNSTokenLen is the minimum length accepted for a literal
+// ExternalDNS webhook token. The token is a path segment (it can leak via
+// access logs and proxies), so a short one is brute-forceable.
+const MinExternalDNSTokenLen = 32
+
+// ValidateExternalDNSToken checks a literal webhook token's strength. A
+// Quartermaster reference ("qm:<id>") is skipped here - its secret lives in
+// the vault - and an empty token means the webhook is disabled.
+func ValidateExternalDNSToken(token string) error {
+	t := strings.TrimSpace(token)
+	if t == "" || strings.HasPrefix(t, "qm:") {
+		return nil
+	}
+	if len(t) < MinExternalDNSTokenLen {
+		return fmt.Errorf("ExternalDNS token must be at least %d characters (it is a URL path segment; use a long random value or a Quartermaster reference)", MinExternalDNSTokenLen)
+	}
+	return nil
+}
+
 // ResolveStoreDSN resolves dsn against dataDir when it is a plain relative
 // file path; URL DSNs are returned unchanged (a relative file:// path is
 // converted to a plain path under dataDir).

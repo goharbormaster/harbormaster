@@ -176,6 +176,12 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A literal token must be long enough to resist brute force (it is a
+	// URL path segment); a qm:<id> reference is exempt (vault-held secret).
+	if err := config.ValidateExternalDNSToken(candidate.ExternalDNSToken); err != nil {
+		writeAuthError(w, http.StatusBadRequest, "networks.externalDnsToken: "+err.Error())
+		return
+	}
 
 	if err := candidate.ValidateOIDC(); err != nil {
 		writeAuthError(w, http.StatusBadRequest, err.Error())

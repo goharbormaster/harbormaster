@@ -42,6 +42,21 @@ func clusterSigningKeyPath(dataDir string) string {
 	return filepath.Join(dataDir, "credentials", "webhook-signing.key")
 }
 
+// RetireClusterSigningKeyFile renames the legacy file-backed cluster signing
+// key to "<path>.migrated" once it has been custodied in the Quartermaster, so
+// a plaintext key copy does not linger under the data directory. Idempotent:
+// a missing file is a no-op and an existing ".migrated" copy wins.
+func RetireClusterSigningKeyFile(dataDir string) error {
+	path := clusterSigningKeyPath(dataDir)
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
+	if _, err := os.Stat(path + ".migrated"); err == nil {
+		return os.Remove(path)
+	}
+	return os.Rename(path, path+".migrated")
+}
+
 // LoadOrCreateClusterSigningKey reads (or generates and persists)
 // the cluster-token signing key for a data directory.
 func LoadOrCreateClusterSigningKey(dataDir string) ([]byte, error) {

@@ -12,7 +12,7 @@ remains under its own license terms.
 
 ## Go modules (compiled into HarborMaster)
 
-Apache-2.0 (49):
+Apache-2.0 (51):
   github.com/bufbuild/protocompile v0.14.1
   github.com/coreos/go-oidc/v3 v3.22.0
   github.com/go-jose/go-jose/v4 v4.1.8
@@ -40,6 +40,7 @@ Apache-2.0 (49):
   github.com/jcmturner/rpc/v2 v2.0.3
   github.com/jhump/protoreflect v1.17.0
   github.com/klauspost/compress v1.19.2
+  github.com/moby/spdystream v0.5.1
   github.com/oklog/run v1.1.0
   go.opentelemetry.io/auto/sdk v1.2.1
   go.opentelemetry.io/otel v1.44.0
@@ -57,25 +58,28 @@ Apache-2.0 (49):
   k8s.io/client-go v0.38.0
   k8s.io/klog/v2 v2.140.0
   k8s.io/kube-openapi v0.0.0-20261014044854-ca3452a79603
+  k8s.io/streaming v0.38.0
   k8s.io/utils v0.0.0-20260626114624-be93311217bd
   sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730
   sigs.k8s.io/randfill v1.0.0
   sigs.k8s.io/structured-merge-diff/v7 v7.0.1
   sigs.k8s.io/yaml v1.6.0
 
-BSD-2-Clause (4):
+BSD-2-Clause (5):
+  github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
   github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
   github.com/redis/go-redis/v9 v9.24.1
   github.com/zeebo/xxh3 v1.1.0
   gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c
 
-BSD-3-Clause (22):
+BSD-3-Clause (23):
   filippo.io/edwards25519 v1.2.0
   github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e
   github.com/golang/protobuf v1.5.4
   github.com/google/go-cmp v0.7.0
   github.com/google/uuid v1.6.0
   github.com/jcmturner/gofork v1.7.6
+  github.com/miekg/dns v1.1.74
   github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822
   github.com/spf13/pflag v1.0.10
   golang.org/x/crypto v0.62.0
@@ -179,7 +183,7 @@ ISC (4):
   picocolors 1.1.1
   yaml 2.9.1
 
-MIT (230):
+MIT (231):
   @babel/runtime 8.1.7
   @base-ui/react 1.9.0
   @base-ui/utils 0.5.0
@@ -278,6 +282,7 @@ MIT (230):
   @types/node 26.6.12
   @types/react 19.3.4
   @types/react-dom 19.3.0
+  @types/trusted-types 2.0.7
   @types/unist 2.0.11
   @types/unist 3.0.3
   @vitejs/plugin-react 6.3.1
@@ -411,7 +416,8 @@ MIT (230):
   web-namespaces 2.0.1
   zwitch 2.0.4
 
-MPL-2.0 (12):
+MPL-2.0 (13):
+  dompurify 3.5.2
   lightningcss 1.33.0
   lightningcss-android-arm64 1.33.0
   lightningcss-darwin-arm64 1.33.0
@@ -425,7 +431,7 @@ MPL-2.0 (12):
   lightningcss-win32-arm64-msvc 1.33.0
   lightningcss-win32-x64-msvc 1.33.0
 
-Total: 274 packages.
+Total: 276 packages.
 
 ## Built-in app catalog (third-party applications)
 

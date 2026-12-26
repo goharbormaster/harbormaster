@@ -306,17 +306,33 @@ func NewServer(cfg config.Config) (*Server, error) {
 		_ = h.Close()
 		return nil, err
 	}
+	if err := config.ValidateExternalDNSToken(cfg.ExternalDNSToken); err != nil {
+		// Warn only: a short token from env/flag must not block startup,
+		// but it is rejected when entered through the settings API.
+		slog.Warn("ExternalDNS webhook token is weak", "error", err)
+	}
 
 	h.SetQuartermaster(quartermasterSvc)
 	// Custody the webhook cluster-token signing key in the Quartermaster:
-	// import the legacy file key once as a system record, then
-	// load the effective key from the Quartermaster record.
-	if signingKey, kerr := auth.LoadOrCreateClusterSigningKey(cfg.DataDir); kerr == nil {
-		_, plainHex, verr := quartermasterSvc.EnsureSystemByName(context.Background(), "system/webhook-signing-key", model.QuartermasterKindWebhookSigning, hex.EncodeToString(signingKey))
+	// import the legacy file key once as a system record, then always load
+	// the effective key from the Quartermaster record and retire the
+	// plaintext file copy.
+	const webhookSigningKeyName = "system/webhook-signing-key"
+	qmCtx := context.Background()
+	if rec, gerr := quartermasterSvc.GetSystemByName(qmCtx, webhookSigningKeyName, model.QuartermasterKindWebhookSigning); gerr == nil {
+		if plain, rerr := quartermasterSvc.Resolve(qmCtx, rec.ID); rerr != nil {
+			slog.Warn("quartermaster signing-key resolve failed", "error", rerr)
+		} else if decoded, derr := hex.DecodeString(plain); derr == nil {
+			authSvc.SetClusterSigningKey(decoded)
+			_ = auth.RetireClusterSigningKeyFile(cfg.DataDir)
+		}
+	} else if signingKey, kerr := auth.LoadOrCreateClusterSigningKey(cfg.DataDir); kerr == nil {
+		_, plainHex, verr := quartermasterSvc.EnsureSystemByName(qmCtx, webhookSigningKeyName, model.QuartermasterKindWebhookSigning, hex.EncodeToString(signingKey))
 		if verr != nil {
 			slog.Warn("quartermaster signing-key import failed", "error", verr)
 		} else if decoded, derr := hex.DecodeString(plainHex); derr == nil {
 			authSvc.SetClusterSigningKey(decoded)
+			_ = auth.RetireClusterSigningKeyFile(cfg.DataDir)
 		}
 	} else {
 		slog.Warn("load cluster signing key for quartermaster import failed", "error", kerr)
