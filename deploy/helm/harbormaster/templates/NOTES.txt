@@ -15,6 +15,13 @@ Initial admin login (generated — fetch the password from the secret):
 {{ end }}
 Access the UI via the {{ .Values.service.type }} Service
 "{{ include "harbormaster.fullname" . }}" in namespace {{ .Release.Namespace }}.
+{{- if and (eq .Values.service.type "ClusterIP") (not .Values.ingress.enabled) }}
+Port-forward it from your machine:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "harbormaster.fullname" . }} {{ .Values.service.port }}:{{ .Values.service.port }}
+
+then open http://localhost:{{ .Values.service.port }}
+{{- end }}
 {{- if .Values.ingress.enabled }}
-Ingress host: {{ (index .Values.ingress.hosts 0).host }}
+Ingress URL: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ (index .Values.ingress.hosts 0).host }}
 {{- end }}
