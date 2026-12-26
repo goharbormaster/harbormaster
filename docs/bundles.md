@@ -58,7 +58,7 @@ make bundles                                   # or: go run ./cmd/tools/makebuil
 go run ./cmd/tools/makebuiltinbundles -check    # drift check (also stale dirs)
 ```
 
-New entries start from [`scripts/bundle_template.yaml`](../scripts/bundle_template.yaml).
+New entries start from [`scripts/bundles/bundle_template.yaml`](../scripts/bundles/bundle_template.yaml).
 
 ## Ordering and `extends`
 
