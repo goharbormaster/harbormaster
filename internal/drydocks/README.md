@@ -10,7 +10,7 @@ Host side of drydock plugins: discovers `.hdp` binaries under `plugins/drydocks/
 
 **Constants and variables:** `MaxConcurrentVMOperationsKey`
 
-**Functions:** `PluginBinaryPath`, `LoadPlugin`, `LoadPluginSchema`, `LoadPluginConnSchema`, `LoadPluginAdditionalSchema`, `LoadPluginPerNodeSchema`, `LoadPluginSettingsSchema`, `NewDrydock`
+**Functions:** `PluginBinaryPath`, `LoadPlugin`, `LoadPluginSchema`, `NewDrydock`
 
 **Methods:** `Close`, `GetConnectionSchema`, `GetAdditionalSchema`, `GetSettingsSchema`, `GetPerNodeSchema`, `Init`, `CreateVM`, `DeleteVM`, `GetVMIP`, `StartVM`, `StopVM`, `GetVMPowerState`, `CreateCluster`, `DeleteCluster`, `EnsureUniqueNodeIPs`
 

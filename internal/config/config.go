@@ -32,6 +32,13 @@ const (
 	// 0 means unlimited.
 	DefaultJobsRetentionDays = 30
 
+	// DefaultMetricsHistoryRetentionDays bounds the Monitoring metric
+	// history (one sample per cluster and minute; 0 disables it).
+	DefaultMetricsHistoryRetentionDays = 7
+	// MaxMetricsHistoryRetentionDays caps the Monitoring metric history
+	// retention (Settings / HARBORMASTER_METRICS_HISTORY_DAYS).
+	MaxMetricsHistoryRetentionDays = 90
+
 	// DefaultUpdateCheckIntervalMinutes is the default GitHub release
 	// check cadence for the update badge; 0 disables checking.
 	DefaultUpdateCheckIntervalMinutes = 30
@@ -59,6 +66,38 @@ type Config struct {
 	DataDir  string
 	LogLevel string
 
+	// DNSAddr enables the embedded authoritative DNS server when set
+	// (HARBORMASTER_DNS_ADDR, e.g. 127.0.0.1:53). Zones and records are
+	// managed either way.
+	DNSAddr string
+	// DNSUpstream are the resolvers non-authoritative queries are
+	// forwarded to (HARBORMASTER_DNS_UPSTREAM, comma-separated; default:
+	// the host resolvers).
+	DNSUpstream []string
+	// DNSAllow lists clients allowed to recurse (HARBORMASTER_DNS_ALLOW,
+	// comma-separated CIDRs/IPs; empty = none).
+	DNSAllow []string
+	// DNSTSIG lists AXFR keys as name:secret[:algorithm]
+	// (HARBORMASTER_DNS_TSIG, comma-separated).
+	DNSTSIG []string
+	// IngressAddr enables the app ingress relay when set
+	// (HARBORMASTER_INGRESS_ADDR, e.g. 127.0.0.1:8081): HTTP requests for
+	// zone hostnames are proxied to the owning cluster's ingress.
+	IngressAddr string
+	// IngressTLSCertFile/IngressTLSKeyFile serve the ingress relay over
+	// HTTPS (a self-signed certificate is used when the relay port is 443
+	// and no pair is configured).
+	IngressTLSCertFile string
+	IngressTLSKeyFile  string
+	// ExternalDNSToken enables the ExternalDNS webhook provider at
+	// /api/webhook/externaldns/<token> (HARBORMASTER_EXTERNAL_DNS_TOKEN;
+	// empty = disabled).
+	ExternalDNSToken string
+	// DNSAutoZoneDisabled turns off creating a zone with every domain
+	// (settings.Networks.AutoCreateZones=false).
+	DNSAutoZoneDisabled bool
+	// DNSPTRRecords enables reverse (PTR) zone generation.
+	DNSPTRRecords bool
 	// TLSCertFile/TLSKeyFile enable HTTPS when both are set
 	// (HARBORMASTER_TLS_CERT_FILE / HARBORMASTER_TLS_KEY_FILE, or
 	// --tls-cert/--tls-key). Empty means plain HTTP - the default.
@@ -112,6 +151,11 @@ type Config struct {
 	// PrometheusEnabled gates the /metrics exporter (Settings → Metrics;
 	// HARBORMASTER_PROMETHEUS_ENABLED). Default off.
 	PrometheusEnabled bool
+
+	// MetricsHistoryRetentionDays bounds the server-side Monitoring
+	// metric history (one sample per cluster and minute). 0 disables the
+	// history. HARBORMASTER_METRICS_HISTORY_DAYS.
+	MetricsHistoryRetentionDays int
 
 	// Version is the running HarborMaster version (stamped by the cmd
 	// layer from its ldflags-overridable Version var; "dev" for local
@@ -245,17 +289,18 @@ type Config struct {
 // matching historical behaviour when DataDir is ".").
 func Default() Config {
 	return Config{
-		Addr:                       DefaultAddr,
-		StoreDSN:                   DefaultStoreDSN,
-		DataDir:                    ".",
-		LogLevel:                   DefaultLogLevel,
-		JobsRetentionDays:          DefaultJobsRetentionDays,
-		UpdateCheckIntervalMinutes: DefaultUpdateCheckIntervalMinutes,
-		PlutoAllowDownload:         true,
-		TrivyAllowDownload:         true,
-		SessionTTL:                 DefaultSessionTTL,
-		RedisKeyPrefix:             DefaultRedisKeyPrefix,
-		RedisPingTimeout:           DefaultRedisPingTimeout,
+		Addr:                        DefaultAddr,
+		StoreDSN:                    DefaultStoreDSN,
+		DataDir:                     ".",
+		LogLevel:                    DefaultLogLevel,
+		JobsRetentionDays:           DefaultJobsRetentionDays,
+		UpdateCheckIntervalMinutes:  DefaultUpdateCheckIntervalMinutes,
+		PlutoAllowDownload:          true,
+		TrivyAllowDownload:          true,
+		SessionTTL:                  DefaultSessionTTL,
+		RedisKeyPrefix:              DefaultRedisKeyPrefix,
+		RedisPingTimeout:            DefaultRedisPingTimeout,
+		MetricsHistoryRetentionDays: DefaultMetricsHistoryRetentionDays,
 	}
 }
 
@@ -264,6 +309,45 @@ func FromEnv() Config {
 	cfg := Default()
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_ADDR")); v != "" {
 		cfg.Addr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_ADDR")); v != "" {
+		cfg.DNSAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_UPSTREAM")); v != "" {
+		cfg.DNSUpstream = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSUpstream = append(cfg.DNSUpstream, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_ALLOW")); v != "" {
+		cfg.DNSAllow = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSAllow = append(cfg.DNSAllow, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_DNS_TSIG")); v != "" {
+		cfg.DNSTSIG = nil
+		for _, part := range strings.Split(v, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				cfg.DNSTSIG = append(cfg.DNSTSIG, p)
+			}
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_EXTERNAL_DNS_TOKEN")); v != "" {
+		cfg.ExternalDNSToken = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_ADDR")); v != "" {
+		cfg.IngressAddr = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_TLS_CERT_FILE")); v != "" {
+		cfg.IngressTLSCertFile = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_INGRESS_TLS_KEY_FILE")); v != "" {
+		cfg.IngressTLSKeyFile = v
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_CERT_FILE")); v != "" {
 		cfg.TLSCertFile = v
@@ -411,6 +495,14 @@ func FromEnv() Config {
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_PROMETHEUS_ENABLED")); v != "" {
 		if parsed, err := strconv.ParseBool(v); err == nil {
 			cfg.PrometheusEnabled = parsed
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_METRICS_HISTORY_DAYS")); v != "" {
+		if parsed, err := strconv.Atoi(v); err == nil && parsed >= 0 {
+			if parsed > MaxMetricsHistoryRetentionDays {
+				parsed = MaxMetricsHistoryRetentionDays
+			}
+			cfg.MetricsHistoryRetentionDays = parsed
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("HARBORMASTER_BARRELMEN_ENABLED")); v != "" {

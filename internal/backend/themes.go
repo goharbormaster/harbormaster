@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	frontendreact "github.com/goharbormaster/harbormaster/frontend-react"
+	frontend "github.com/goharbormaster/harbormaster/frontend"
 )
 
 // Pluggable frontend themes.
@@ -20,8 +20,8 @@ import (
 // :root[data-theme="<family>-dark"] / [data-theme="<family>-light"] (or
 // a bare :root block, which counts as the dark variant). Built-in
 // families ship with the React frontend: their palettes live in
-// frontend-react/src/index.css and their metadata in
-// frontend-react/themes/<family>/theme.json. Operators can add
+// frontend/src/index.css and their metadata in
+// frontend/themes/<family>/theme.json. Operators can add
 // or override families at runtime — no rebuild — by dropping a folder
 // <dataDir>/themes/<family>/ containing theme.css and an optional
 // theme.json {"label": "...", "icon": "🎨"}; it appears in the
@@ -41,7 +41,7 @@ type themeFamily struct {
 }
 
 // themeMetaFile is the optional theme.json metadata in a theme folder
-// (built-in frontend-react/themes/<family>/theme.json or runtime
+// (built-in frontend/themes/<family>/theme.json or runtime
 // <dataDir>/themes/<family>/).
 type themeMetaFile struct {
 	Label       string   `json:"label"`
@@ -99,14 +99,14 @@ func (s *Server) discoverThemes() []themeFamily {
 
 	// Built-in families ship with the React frontend: palettes live
 	// in its bundled CSS (data-theme selectors), metadata in
-	// frontend-react/themes/<family>/theme.json.
+	// frontend/themes/<family>/theme.json.
 	for id := range builtinThemeMeta {
 		label, icon := themeLabelIcon(id)
 		family := themeFamily{
 			ID: id, Label: label, Icon: icon,
 			Embedded: true, Modes: []string{"dark", "light"},
 		}
-		if raw, err := fs.ReadFile(frontendreact.FS, "themes/"+id+"/theme.json"); err == nil {
+		if raw, err := fs.ReadFile(frontend.FS, "themes/"+id+"/theme.json"); err == nil {
 			var meta themeMetaFile
 			if json.Unmarshal(raw, &meta) == nil {
 				if meta.Label != "" {

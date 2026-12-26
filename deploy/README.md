@@ -32,6 +32,7 @@ sudo useradd --system --home-dir /var/lib/harbormaster harbormaster
 sudo install -d -o harbormaster -g harbormaster /opt/harbormaster /var/lib/harbormaster /etc/harbormaster
 sudo cp harbormaster /opt/harbormaster/
 sudo cp -r apps /var/lib/harbormaster/
+sudo cp -r bundles /var/lib/harbormaster/
 sudo mkdir -p /var/lib/harbormaster/plugins
 sudo cp -r plugins/drydocks /var/lib/harbormaster/plugins/
 sudo cp deploy/systemd/harbormaster.env.example /etc/harbormaster/harbormaster.env
@@ -47,7 +48,10 @@ put a TLS reverse proxy in front, or serve HTTPS directly with
 `8443` (an address still on 8080 moves over). Certificates can also be
 viewed and imported later in Settings → Server & Logging (applies on
 restart). App installs shell out to `helm`/`kubectl`;
-install them on the host too if you use those features.
+install them on the host too if you use those features. Binding the
+embedded DNS (53) or the app ingress relay (80/443) needs
+`CAP_NET_BIND_SERVICE`: uncomment `AmbientCapabilities` in the unit and
+set `HARBORMASTER_DNS_ADDR`/`HARBORMASTER_INGRESS_ADDR` in the env file.
 
 ## 2. Docker Compose (standalone)
 
@@ -61,8 +65,11 @@ docker compose up -d --build
 
 For HTTPS instead, set `HARBORMASTER_TLS_CERT_FILE` /
 `HARBORMASTER_TLS_KEY_FILE` to mounted PEM files and publish port 8443
-(see `dev-stand.yaml` at the repo root for a working example with the
-local `.certs/` pair).
+(see `demos/tls/` for a working example with a generated `.certs/`
+pair). For the embedded DNS server and the app ingress relay, set
+`HARBORMASTER_DNS_ADDR` / `HARBORMASTER_INGRESS_ADDR` (plus the allow
+list, upstreams and TLS pair) in `.env` and publish the matching ports
+in `docker-compose.yml`; `demos/dns/` is a runnable DNS example.
 
 The image (`deploy/docker/Dockerfile`) bundles kubectl + helm
 (SHA-256-verified downloads), Pluto, Trivy, `virsh` (for the libvirt
@@ -87,7 +94,9 @@ incl. `ldapBindPassword`), `settings`
 settings under `plugins.<name>`; with a SQL `config.storeDSN` it seeds
 an empty `hm_settings` table once on first start), `persistence`
 (data PVC), `ingress.*` (TLS terminates at the ingress:
-`ingress.tls`), and `rbac.manageOwnCluster`.
+`ingress.tls`), `dns.*` (embedded DNS server + Service ports),
+`ingressRelay.*` (app ingress relay ports and TLS pair), and
+`rbac.manageOwnCluster`.
 
 **Initial admin:** with no `secrets.authPassword`/`authUsername` and
 no `existingSecret`, the chart generates a random admin password

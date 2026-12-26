@@ -35,7 +35,7 @@ authoritative for every store — restart with the new
 | `HARBORMASTER_TLS_CERT_FILE` | TLS certificate file (PEM) - set with the key file to serve HTTPS; unset serves plain HTTP | - |
 | `HARBORMASTER_TLS_KEY_FILE` | TLS private key file (PEM), paired with the certificate | - |
 | `HARBORMASTER_DATA_DIR` | Base dir for store, `settings.json`, kubeconfigs, apps, plugins, themes, credentials | `.` |
-| `HARBORMASTER_STORE` | Entity store for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts, credentials): file path, `postgres://…`, `mysql://…` (tables are created automatically) | `harbormaster.db` under the data dir |
+| `HARBORMASTER_STORE` | Entity store for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts, credentials, Quartermaster vault, blueprints, network pools, DNS zones/records, metric samples): file path, `postgres://…`, `mysql://…` (tables are created automatically) | `harbormaster.db` under the data dir |
 | `HARBORMASTER_QUARTERMASTER_KEY` | Quartermaster master key (32 bytes, base64 or hex) — **required** (or `--quartermaster-key` / `--quartermaster-key-file` flags, or `HARBORMASTER_QUARTERMASTER_KEY_FILE`); the server refuses to start without a key. Inject it from your secret manager and back it up together with the Quartermaster data. | — (required) |
 | `HARBORMASTER_REDIS_URL` | Optional Redis/Valkey URL (`redis://…`, `rediss://…` for TLS) for **login sessions**; also editable in Settings → User Sessions (restart required). Empty = sessions use the entity store | — |
 | `HARBORMASTER_SESSION_TTL` | Login-session lifetime (Go duration); also in Settings → User Sessions (applies to new sessions) | `12h` |
@@ -43,6 +43,7 @@ authoritative for every store — restart with the new
 | `HARBORMASTER_REDIS_PING_TIMEOUT` | Startup Redis connectivity check timeout | `5s` |
 | `HARBORMASTER_STORE_SQL_MAX_OPEN_CONNS` / `_MAX_IDLE_CONNS` | SQL pool sizing (one shared pool for all SQL entity stores) | `15` / `5` |
 | `HARBORMASTER_JOBS_RETENTION_DAYS` | Job-history retention in days (older records pruned; also in Settings → Server & Logging); `0` = unlimited | `30` |
+| `HARBORMASTER_METRICS_HISTORY_DAYS` | Stored metric-history retention in days (also in Settings → Server & Logging as *Monitoring history*; `0` = disabled, capped at `90`) | `7` |
 | `HARBORMASTER_STORE_SQL_CONN_MAX_LIFETIME` / `_PING_TIMEOUT` / `_QUERY_TIMEOUT` | SQL connection max lifetime / startup ping / per-query timeouts (Go durations) | `30m` / `10s` / `15s` |
 | `HARBORMASTER_LOG_LEVEL` | `debug\|info\|warn\|error` | `info` |
 | `HARBORMASTER_TOKEN` | Bearer token for API/CLI (group: `HARBORMASTER_TOKEN_GROUP`) | — |
@@ -135,11 +136,12 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
 | `pluto` | `binPath`, `allowDownload` (Pluto binary for Update-tab scans; see [updates.md](updates.md)) | live |
 | `trivy` | `binPath`, `allowDownload` (Trivy binary for vulnerability scans; see [vulnerabilities.md](vulnerabilities.md)) | live |
 | `nodeAutoscaler` | Global autoscaler defaults: `enabled`, `scaleDownEnabled`, `pendingThresholdMinutes`, `cooldownMinutes`, `scaleUpUtilizationPercent`, `scaleDownUtilizationPercent` (min/max workers are per-cluster only; see [node-autoscaling.md](node-autoscaling.md)) | live |
-| `metrics` | Prometheus exporter toggle (`enabled`) for `GET /metrics` (env `HARBORMASTER_PROMETHEUS_ENABLED`) | live |
+| `metrics` | Prometheus exporter toggle (`enabled`) for `GET /metrics` (env `HARBORMASTER_PROMETHEUS_ENABLED`) and the Monitoring history retention (`historyRetentionDays`, env `HARBORMASTER_METRICS_HISTORY_DAYS`) | live |
 | `barrelmen` | Alert routing: `enabled`, per-barrelman `configs` (secret-looking values write-only), `rules` (see [barrelmen.md](barrelmen.md)) | live |
 | `repositories` | Helm repo overrides, image registry mirror, default kube-vip image | live |
 | `appRepositories` | External app catalog sources (git/local) synced into the catalog (see [app-repositories.md](app-repositories.md)) | live (sync via Settings → Apps) |
 | `plugins` | Per-plugin settings: `plugins.<name>.<key> = value` (see [drydocks.md](drydocks.md)) | live (delivered at next plugin `Init`) |
+| `networks` | `autoCreateZones`, `ptrRecords`, `dnsAddr` (embedded DNS listener), `externalDnsToken` (write-only; literal or `qm:<id>` Quartermaster reference) - see [networks.md](networks.md) | live (listener restarts when the address changes) |
 | `localUser` | Local login profile display fields (below) | live |
 
 ### Secrets handling
@@ -148,10 +150,15 @@ authoritative sections `updates`, `pluto`, `trivy`, `nodeAutoscaler`,
   the sentinel or an empty value keeps the stored secret): OIDC
   client secret, LDAP bind password, plugin settings whose key looks
   credential-like (`password`/`secret`/`token` in the key name).
+- **Quartermaster references**: secret fields accept `qm:<credential-id>`
+  (vault reference, resolved in memory at startup and on save - the file
+  keeps the reference). See [quartermaster.md](quartermaster.md).
 - **Env-only, never in the file**: local username/password and the
   bearer token. Changing the local password means changing env and
   restarting. The settings file must never become a credential store
-  beyond the two write-only provider secrets above.
+  beyond the write-only provider secrets above (OIDC client secret,
+  LDAP bind password), the networks `externalDnsToken` and secret-like
+  barrelman channel configs.
 
 ## Job history & audit export
 
@@ -170,10 +177,11 @@ data directory (see [ha.md](ha.md)).
 ## Settings UI tabs
 
 - **Server & Logging** — listen address, log level, store DSN,
-  job-history retention days, the Prometheus exporter toggle for
-  `GET /metrics`, and a CLI connection card with a ready-made
-  `harbormaster config set-context` snippet for this server (see
-  [cli.md](cli.md#connecting-contexts---server--token)).
+  job-history retention days, monitoring history retention days (stored
+  metric samples; default 7, `0` disables, max 90), the Prometheus
+  exporter toggle for `GET /metrics`, and a CLI connection card with a
+  ready-made `harbormaster config set-context` snippet for this server
+  (see [cli.md](cli.md#connecting-contexts---server--token)).
 - **Authentication & Groups** — bearer token group, default group for
   unmapped users, OIDC/LDAP → local group mapping.
   Connection guides: [auth.md](auth.md).
@@ -187,8 +195,11 @@ data directory (see [ha.md](ha.md)).
   per-permission grants (grouped checklist, `*` = full access; legacy
   stored grants remain honored), reset passwords, and inspect/revoke
   each user's personal API tokens. The builtin groups `admin`,
-  `operator`, and `user` are seeded at startup when missing (never
-  overwritten). Visible with `users:read`; changes need `users:write`
+  `operator`, `user`, `network-admin` and `developer` are seeded at
+  startup when missing (never overwritten) and are flagged
+  `builtin: true`: they cannot be deleted, and their permissions are
+  read-only in the UI (extend them via custom groups). Visible with
+  `users:read`; changes need `users:write`
   (grantable to any group; applied immediately, no Save button).
 - **Repositories** — Helm repository URL overrides, image registry
   mirror, default kube-vip image.
@@ -211,6 +222,10 @@ data directory (see [ha.md](ha.md)).
   scanner used by the cluster Vulnerabilities tab (applies live;
   download requires `drydocks:manage`; see
   [vulnerabilities.md](vulnerabilities.md#trivy-binary-provisioning)).
+- **Networks** — DNS zone auto-creation with domains, PTR generation,
+  the embedded DNS listener address (runtime toggle) and the
+  ExternalDNS webhook token (literal or a Quartermaster reference); see
+  [networks.md](networks.md).
 - **Metrics** (toggle in Server & Logging) — Prometheus exporter for
   `GET /metrics` (off by default, applies live). When enabled it serves
   Prometheus
@@ -233,12 +248,17 @@ data directory (see [ha.md](ha.md)).
   ```
 
 - **Quartermaster** credentials are managed from the top-level
-  **Quartermaster** view (header nav), not a Settings tab: create
-  SSH password/private-key entries once, then pick them by name in
-  the SSH forms (values are write-only and can never be read back;
-  generic-secret/api-token entries can be stored today but no form
-  consumes them yet). See
-  [security.md](security.md#quartermaster).
+  **Quartermaster** view (header nav), not a Settings tab: create SSH
+  password/private-key, generic-secret or api-token entries once, then
+  pick them by name in SSH forms or `credential` fields, or reference
+  them as `qm:<id>` in plugin configs, settings secrets (OIDC client
+  secret, LDAP bind password, Redis URL, ExternalDNS token), app values
+  (`{{ Quartermaster.<name-or-id> }}`) and webhook secrets — resolved
+  server-side at use time (values are write-only and can never be read
+  back). generic-secret is the default kind and the only kind accepted
+  for the ExternalDNS token. See
+  [security.md](security.md#quartermaster) and
+  [quartermaster.md](quartermaster.md).
 - **Barrelmen** — alerting plugins (built-in log sink plus RPC
   barrelmen): enable toggle, per-barrelman connection fields and
   Go-template message customization, event/severity/cluster routing
@@ -326,9 +346,9 @@ the dark variant), injects its stylesheet, and it immediately appears
 in the theme combobox. A folder named like a built-in family
 (`default`, `phosphor`, `neongrid`) overrides that family's
 stylesheet. Built-in family palettes live in
-`frontend-react/src/index.css` (legacy-variable blocks per
+`frontend/src/index.css` (legacy-variable blocks per
 `data-theme` variant; shadcn tokens derive from them), with
-metadata in `frontend-react/themes/<family>/theme.json`. Full creation guide — variable contract, mode detection,
+metadata in `frontend/themes/<family>/theme.json`. Full creation guide — variable contract, mode detection,
 built-in family anatomy, troubleshooting: [themes.md](themes.md).
 
 ![Runtime-pluggable Neon theme](../assets/screenshots/theme-neon-dark.png)

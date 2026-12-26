@@ -1,0 +1,183 @@
+package handlers
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/model"
+)
+
+const metricHistoryTick = time.Minute
+
+// maxMetricHistoryWindow bounds the API range (the retention cap is lower).
+const maxMetricHistoryWindow = 90 * 24 * time.Hour
+
+// SetMetricsHistoryDays updates the Monitoring history retention
+// (settings saves call it live; 0 disables sampling).
+func (s *Server) SetMetricsHistoryDays(days int) {
+	s.metricsHistoryDays.Store(int64(days))
+}
+
+func (s *Server) metricsHistoryRetention() int {
+	return int(s.metricsHistoryDays.Load())
+}
+
+// metricHistoryLoop samples every cluster's live usage into the shared
+// metric history once a minute (and prunes expired rows).
+func (s *Server) metricHistoryLoop() {
+	defer s.loopsWG.Done()
+	ticker := time.NewTicker(metricHistoryTick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.metricsHistoryDone:
+			return
+		case <-ticker.C:
+			s.runMetricHistoryTick()
+		}
+	}
+}
+
+// runMetricHistoryTick appends one sample per cluster and prunes rows older
+// than the retention window. Samples are keyed by (cluster, minute), so
+// concurrent HA replicas upsert idempotently.
+func (s *Server) runMetricHistoryTick() {
+	days := s.metricsHistoryRetention()
+	if s.metricSamples == nil || days <= 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	clusters, err := s.store.List(ctx)
+	if err != nil {
+		return
+	}
+	bucket := time.Now().UTC().Truncate(time.Minute)
+	samples := make([]model.MetricSample, 0, len(clusters))
+	for _, rec := range clusters {
+		if strings.TrimSpace(rec.Kubeconfig) == "" {
+			continue
+		}
+		cctx, ccancel := context.WithTimeout(ctx, 20*time.Second)
+		summary := buildQuickClusterSummary(rec)
+		s.enrichSummaryWithLiveStats(cctx, rec, &summary)
+		ccancel()
+		m := summary.Metrics
+		if m.Source == "" {
+			continue // no live data - nothing to record
+		}
+		samples = append(samples, model.MetricSample{
+			ClusterID:     rec.ID,
+			Timestamp:     bucket,
+			CPUPercent:    m.CPUPercent,
+			MemPercent:    m.MemPercent,
+			Pods:          m.RunningPods,
+			CPUTotalCores: m.CPUTotalCores,
+			MemTotalBytes: m.MemTotalBytes,
+		})
+	}
+	if len(samples) > 0 {
+		if err := s.metricSamples.Append(ctx, samples); err != nil {
+			slog.Warn("metric history: append failed", "error", err)
+		}
+	}
+	if err := s.metricSamples.Prune(ctx, time.Now().AddDate(0, 0, -days)); err != nil {
+		slog.Warn("metric history: prune failed", "error", err)
+	}
+}
+
+// metricWindow parses a range query value (default 6h, bounded).
+func metricWindow(raw string) time.Duration {
+	window := 6 * time.Hour
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return window
+	}
+	// Day suffixes ("7d", "30d") are not Go durations; the UI offers them.
+	if days, ok := strings.CutSuffix(raw, "d"); ok {
+		if n, err := strconv.Atoi(days); err == nil && n > 0 {
+			window = time.Duration(n) * 24 * time.Hour
+		}
+	} else if parsed, err := time.ParseDuration(raw); err == nil && parsed > 0 {
+		window = parsed
+	}
+	if window > maxMetricHistoryWindow {
+		window = maxMetricHistoryWindow
+	}
+	return window
+}
+
+// HandleMetricHistory serves GET /api/clusters/{id}/metrics/history?range=6h
+// (default 6h, bounded by maxMetricHistoryWindow).
+func (s *Server) HandleMetricHistory(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterRecord(w, r)
+	if !ok {
+		return
+	}
+	window := metricWindow(r.URL.Query().Get("range"))
+	if s.metricSamples == nil {
+		writeJSON(w, http.StatusOK, []model.MetricSample{})
+		return
+	}
+	samples, err := s.metricSamples.List(r.Context(), rec.ID, time.Now().Add(-window))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to load metric history: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, samples)
+}
+
+// monitoringHistoryPoint is the aggregated capacity at one stored minute.
+type monitoringHistoryPoint struct {
+	Timestamp time.Time `json:"timestamp"`
+	CPU       float64   `json:"cpu"`
+	MemMB     float64   `json:"memMB"`
+}
+
+// HandleMonitoringHistory serves
+// GET /api/monitoring/history?range=6h&domain=... - the capacity trend
+// across the scoped clusters from the shared metric store.
+func (s *Server) HandleMonitoringHistory(w http.ResponseWriter, r *http.Request) {
+	since := time.Now().Add(-metricWindow(r.URL.Query().Get("range")))
+	domain := model.NormalizeDNSDomain(r.URL.Query().Get("domain"))
+	out := []monitoringHistoryPoint{}
+	if s.metricSamples == nil {
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	clusters, err := s.store.List(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to list clusters: "+err.Error())
+		return
+	}
+	byTS := map[int64]*monitoringHistoryPoint{}
+	for _, rec := range clusters {
+		if domain != "" && model.NormalizeDNSDomain(domainOf(rec)) != domain {
+			continue
+		}
+		samples, err := s.metricSamples.List(r.Context(), rec.ID, since)
+		if err != nil {
+			continue
+		}
+		for _, sm := range samples {
+			key := sm.Timestamp.Unix()
+			p := byTS[key]
+			if p == nil {
+				p = &monitoringHistoryPoint{Timestamp: sm.Timestamp}
+				byTS[key] = p
+			}
+			p.CPU += sm.CPUTotalCores
+			p.MemMB += float64(sm.MemTotalBytes) / (1024 * 1024)
+		}
+	}
+	for _, p := range byTS {
+		out = append(out, *p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Timestamp.Before(out[j].Timestamp) })
+	writeJSON(w, http.StatusOK, out)
+}

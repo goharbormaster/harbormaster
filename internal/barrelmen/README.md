@@ -6,15 +6,16 @@ Barrelman (alert plugin) manager and routing engine. Configuration exists in thr
 
 ## Exported API
 
-**Types:** `Delivery`, `Manager`, `DeliveryMetric`, `ScopeMetrics`
+**Types:** `Delivery`, `Manager`, `DeliveryMetric`, `ScopeMetrics`, `SecretResolver`
 
 **Constants and variables:** `BuiltinLogName`, `LogSchema`, `RedactedBarrelmanSecret`, `MaxReminderIntervalMinutes`
 
 **Functions:** `NewManager`, `PluginBinaryPath`, `LoadBarrelmanSchema`, `ValidateBarrelmanFile`, `NotifyBarrelman`, `IsSecretBarrelmanKey`, `RedactBarrelmanScopeConfig`, `MergeBarrelmanScopeSecrets`, `ValidateReminderInterval`, `ValidateBarrelmanScopeConfig`, `ParseBarrelmanTemplate`, `RenderBarrelmanTemplate`
 
-**Methods:** `DeliveryMetrics`, `ScopeMetrics`, `Close`, `SetConfig`, `SetClusterScope`, `SetDomainScope`, `SetScopedConfigs`, `ClusterScopeConfig`, `DomainScopeConfig`, `GlobalConfigNames`, `Enabled`, `ConfigsForScope`, `Dispatch`, `DeliverTo`, `DeliverToScoped`, `ScopeEnabledFor`, `PendingReminders`
+**Methods:** `DeliveryMetrics`, `ScopeMetrics`, `Close`, `SetSecretResolver`, `SetConfig`, `SetClusterScope`, `SetDomainScope`, `SetScopedConfigs`, `ClusterScopeConfig`, `DomainScopeConfig`, `GlobalConfigNames`, `Enabled`, `ConfigsForScope`, `Dispatch`, `DeliverTo`, `DeliverToScoped`, `ScopeEnabledFor`, `PendingReminders`
 
 ## Notes
 
 - Scopes never read or rewrite each other's settings; a scope delivers only through barrelmen it configured itself.
+- Channel config values written as `qm:<id>` (or declared as a `credential` field) are resolved from Quartermaster before `Notify`; the stored config keeps only the reference.
 - Path confinement: the log sink cannot escape the data directory.

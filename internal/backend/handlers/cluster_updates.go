@@ -88,8 +88,6 @@ func (s *Server) liveK8sVersion(ctx context.Context, rec model.ClusterRecord) st
 	if !model.IsInspectable(rec.Status) || rec.Kubeconfig == "" {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, liveVersionTimeout)
-	defer cancel()
 	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, liveVersionTimeout)
 	if err != nil {
 		return ""

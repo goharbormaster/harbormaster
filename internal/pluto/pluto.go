@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"io"
 	"net/http"
 	"os"
@@ -258,7 +259,9 @@ func probeVersionCached(ctx context.Context, bin string) string {
 func probeVersion(ctx context.Context, bin string) string {
 	ctx, cancel := context.WithTimeout(ctx, versionProbeTTL)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, "version").Output()
+	cmd := exec.CommandContext(ctx, bin, "version")
+	proc.Hide(cmd)
+	out, err := cmd.Output()
 	if err != nil {
 		return ""
 	}

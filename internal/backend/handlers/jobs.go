@@ -14,6 +14,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/drydocks"
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"github.com/goharbormaster/harbormaster/internal/provisioner"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 )
@@ -29,7 +30,7 @@ func (s *Server) runPowerJob(ctx context.Context, cancel context.CancelFunc, job
 	}
 
 	connCfg := s.resolvePluginConn(&rec)
-	d, err := s.newDrydock(rec.Platform, connCfg)
+	d, err := s.newDrydock(ctx, rec.Platform, connCfg)
 	if err != nil {
 		job.Fail(fmt.Sprintf("Failed to initialize drydock: %v", err))
 		return
@@ -221,7 +222,7 @@ func (s *Server) runWorkflow(ctx context.Context, cancel context.CancelFunc, job
 		return
 	}
 
-	d, err := s.newDrydock(req.Platform, req.PluginConn)
+	d, err := s.newDrydock(ctx, req.Platform, req.PluginConn)
 	if err != nil {
 		job.Fail(fmt.Sprintf("Plugin initialization failed: %v", err))
 		return
@@ -392,6 +393,7 @@ func (s *Server) executeExistingDestroyWorkflow(ctx context.Context, job *jobs.J
 		_ = os.Remove(existing.Kubeconfig)
 	}
 	_ = s.store.Delete(ctx, existing.ID)
+	s.bumpClusterZoneSerial(ctx, existing)
 	if s.barrelmen != nil {
 		s.barrelmen.SetClusterScope(existing.ID, model.BarrelmanScopeConfig{})
 	}
@@ -423,6 +425,7 @@ func (s *Server) executeDestroyWorkflow(ctx context.Context, job *jobs.Job, d *d
 
 	if hasExisting {
 		_ = s.store.Delete(ctx, existing.ID)
+		s.bumpClusterZoneSerial(ctx, existing)
 		if s.barrelmen != nil {
 			s.barrelmen.SetClusterScope(existing.ID, model.BarrelmanScopeConfig{})
 		}
@@ -464,6 +467,10 @@ func (s *Server) executeFullDeployWorkflow(ctx context.Context, job *jobs.Job, d
 
 	job.SetStage(25, "Creating virtual machines...")
 	job.Log("Provisioning virtual machines...")
+	if err := s.resolveClusterConfigSecrets(ctx, &req.Cluster); err != nil {
+		job.Fail(fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
+		return
+	}
 	if err := d.CreateCluster(ctx, req.Cluster, req.Force); err != nil {
 		s.markClusterFailed(ctx, job, record, nil, fmt.Sprintf("VM creation failed: %v", err))
 		return
@@ -567,6 +574,7 @@ func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec mode
 		// part of the runtime image). Only builtin apps may execute here;
 		// repository-supplied apps are untrusted code.
 		cmd := exec.CommandContext(ctx, "sh", "-c", app.InstallScript)
+		proc.Hide(cmd)
 		cmd.Env = append(os.Environ(), "KUBECONFIG="+kubeconfig)
 		out, runErr := cmd.CombinedOutput()
 		if trimmed := strings.TrimSpace(string(out)); trimmed != "" {

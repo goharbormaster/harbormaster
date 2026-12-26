@@ -11,10 +11,11 @@ major version line carries a nautical codename (see
 
 ## Current version
 
-**[1.1.0](changelogs/1.1.0.md)** - 2026-12-21
+**[1.2.0](changelogs/1.2.0.md)** - unreleased
 
 ## Versions
 
+- [1.2.0](changelogs/1.2.0.md) - unreleased
 - [1.1.0](changelogs/1.1.0.md) - 2026-12-21
 - [1.0.2](changelogs/1.0.2.md) - 2026-12-17
 - [1.0.1](changelogs/1.0.1.md) — 2026-12-17
@@ -35,6 +36,6 @@ commits need no entry unless behavior is visible to users.
 2. Add the version above and point **Current version** at it.
 3. Bump the version in `internal/cmd/config.go` (`Version`),
    `deploy/helm/harbormaster/Chart.yaml` (`version`/`appVersion`),
-   and `frontend-react/package.json` (`version`). Release builds
+   and `frontend/package.json` (`version`). Release builds
    also stamp the git tag over the compiled-in default via `-X`
    ldflags (`.github/workflows/release.yml`).

@@ -13,8 +13,8 @@ dark and light. Operators can add families at runtime, no rebuild
 
 ## How theming works
 
-The frontend is React + Tailwind v4 (`frontend-react/`). All
-built-in palettes live in `frontend-react/src/index.css`:
+The frontend is React + Tailwind v4 (`frontend/`). All
+built-in palettes live in `frontend/src/index.css`:
 
 - the bare `:root { … }` block is the `default-dark` palette and,
   being unscoped, the fallback for any variable a variant does not
@@ -156,11 +156,11 @@ so every user picks their own family/mode.
 To ship a family in the binary (embedded):
 
 1. Add the family's palette blocks to
-   `frontend-react/src/index.css`: `:root[data-theme="<family>-dark"]`
+   `frontend/src/index.css`: `:root[data-theme="<family>-dark"]`
    and `:root[data-theme="<family>-light"]` redeclaring the legacy
    variables (plus `--radius` / `--font-family-sans` when they
    differ). The bare `:root` default-dark baseline stays untouched.
-2. Add `frontend-react/themes/<family>/theme.json` — `label`,
+2. Add `frontend/themes/<family>/theme.json` — `label`,
    `icon`, `author`, `version`, `description`, `modes` (the backend
    test requires author/version/description to be non-empty).
 3. Register the family in `internal/backend/themes.go`

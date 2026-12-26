@@ -42,8 +42,8 @@ core.
 
 **Status:** v1.1.0 is the latest release on the 1.x “Maiden Voyage”
 line (v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on
-2026-12-21) - see [RELEASES.md](RELEASES.md) and the
-[changelog](CHANGELOG.md).
+2026-12-21); v1.2.0 is in development on the tree - see
+[RELEASES.md](RELEASES.md) and the [changelog](CHANGELOG.md).
 
 > **Note:** HarborMaster is currently maintained by a single human.
 > Fixes and releases are applied as soon as possible on a best-effort
@@ -51,25 +51,6 @@ line (v1.0.0 shipped 2026-12-16, v1.0.1 on 2026-12-17, v1.1.0 on
 > [SUPPORT.md](SUPPORT.md)).
 
 ## Screenshots
-
-<p align="center">
-  <img src="assets/screenshots/demo.gif" alt="HarborMaster UI tour (animated)" width="900">
-</p>
-
-*Animated tour: clusters → apps → monitoring → barrelmen →
-quartermaster → settings → user sessions → about.*
-
-<p align="center">
-  <img src="assets/screenshots/demo-create.gif" alt="HarborMaster cluster creation (animated)" width="900">
-</p>
-
-*Cluster creation process.*
-
-<p align="center">
-  <img src="assets/screenshots/demo-manage.gif" alt="HarborMaster cluster management (animated)" width="900">
-</p>
-
-*App installation process.*
 
 <p align="center">
   <img src="assets/screenshots/clusters.png" alt="HarborMaster clusters view" width="900">
@@ -118,6 +99,43 @@ plus runtime-pluggable themes and language packs.*
 </p>
 
 *Structure - app dependency graph, drilling into each app's Kubernetes objects.*
+
+<p align="center">
+  <img src="assets/screenshots/networks.png" alt="HarborMaster networks and address pools" width="900">
+</p>
+
+*Networks - address pools per domain with gateway, VLAN, allocation range and live usage.*
+
+<p align="center">
+  <img src="assets/screenshots/dns.png" alt="HarborMaster DNS zones and records" width="900">
+</p>
+
+*DNS - zones with derived and manual records, served by the embedded DNS server.*
+
+<p align="center">
+  <img src="assets/screenshots/bundles.png" alt="HarborMaster app bundles" width="900">
+</p>
+
+*Bundles - curated app sets with a structure preview and one ordered install.*
+
+<p align="center">
+  <img src="assets/screenshots/bilge.png" alt="HarborMaster Bilge garbage collector" width="900">
+</p>
+
+*Bilge - stale pods, jobs, orphans, CRDs, PVCs, PVs and namespaces reviewed before cleanup.*
+
+<p align="center">
+  <img src="assets/screenshots/vulns.png" alt="HarborMaster vulnerability scans" width="900">
+</p>
+
+*Vulnerabilities - persisted Trivy scan results per image, with usage and severity filters.*
+
+<p align="center">
+  <img src="assets/screenshots/quartermaster.png" alt="HarborMaster Quartermaster credential vault" width="900">
+</p>
+
+*Quartermaster - the credential vault: kinds, references, rotation and expiry.*
+
 ## The problem
 
 Running a small fleet means stitching together four or five tools,
@@ -162,30 +180,56 @@ with live logs.
 - **Bare-metal inventory**: fixed-capacity hosts tracked per cluster,
   added manually over SSH with per-host credentials — never invented
   or removed by automation.
+- **Networks & DNS**: underlay address pools with live usage, an
+  authoritative DNS for every managed domain (forward and PTR zones,
+  generated and manual records), an embedded DNS listener, an
+  ExternalDNS webhook provider, and an ingress relay that makes
+  `https://app.example.com/` work in home labs without MetalLB or
+  nginx. See [docs/networks.md](docs/networks.md).
 
 ### Resources, state, and scans
 
 - Browse every resource kind, edit YAML in place, and stream pod logs.
 - **Monitoring view**: fleet-, domain-, and cluster-scoped capacity
   and utilization dashboards (animated KPIs, charts, and live trends)
-  over the same cached snapshot as the Prometheus exporter.
+  over the same cached snapshot as the Prometheus exporter. Trends are
+  backed by server-side metric-history samples (per cluster and minute,
+  surviving reloads and shared across HA replicas) with a configurable
+  retention (`HARBORMASTER_METRICS_HISTORY_DAYS` or Settings →
+  Server & Logging; default 7 days, 0 disables, 90-day cap).
 - Full job history with live logs for deploys, upgrades, and app
   installs.
+- **Bilge garbage collector**: per-cluster tab that scans for stale
+  objects — finished pods and jobs, orphans, unused CRDs, PVCs and PVs —
+  and deletes only what you confirm (UID-matched). Per-type Safe/Dangerous
+  rules and a protection window control what automatic cleanup may remove;
+  CRDs and volumes are Dangerous by default. See
+  [docs/bilge.md](docs/bilge.md).
 - Vulnerability scanning with Trivy (pinned, SHA-256-verified,
   auto-scans on a schedule) and manifest deprecation checks with
   Pluto — shown where the workloads are.
 
 ### Application delivery (CD)
 
-- Built-in catalog (generated from `scripts/apps.yaml`, 60 apps:
+- Built-in catalog (generated from `scripts/apps/apps.yaml`, 71 apps:
   ingress, GitOps, storage, observability, databases) deployed as
   Helm charts or raw/kustomize manifests.
 - Per-app fields (a password generated on first install and reused on
-  upgrade, replica counts) are validated before anything runs.
+  upgrade, replica counts) are validated before anything runs, and app
+  values/manifests support `{{ Quartermaster.<name-or-id> }}` /
+  `{{ qm:<id> }}` credential templating. The install dialog previews the
+  structure the app will create (graph or grouped list), releases report
+  `pending` until their workloads are ready, and installed Helm releases
+  can load and edit their current values. Apps tables are sortable and
+  multi-select.
 - Requirement groups: suggested companions are surfaced, required
   ones installed automatically.
 - Custom app repositories from git or local directories, synced into
   the same catalog.
+- **App bundles**: curated, ordered app sets (11 built-ins) installed by a
+  wizard that runs each app after the previous release is ready, with
+  `a|b` alternatives and your own uploads. See
+  [docs/bundles.md](docs/bundles.md).
 
 ### Node autoscaling (Experimental)
 
@@ -204,8 +248,15 @@ with live logs.
 - Local users and tokens, OIDC SSO, native LDAP/LDAPS sign-in (plus
   an optional bundled Dex OIDC provider via Helm), per-cluster
   webhook authentication with short-lived kubeconfigs, and one RBAC
-  model (groups → permissions) enforced by the API and
-  mirrored in the UI.
+  model (groups → permissions) enforced by the API and mirrored in the
+  UI — builtin groups `admin`, `operator`, `user`, `network-admin` and
+  `developer` (builtin groups are immutable via the API).
+- **Quartermaster credential vault**: encrypted entries referenced as
+  `qm:<id>` anywhere (plugin configs, settings secrets, webhook secrets,
+  app values), a `credential` schema field type with a picker, vault-backed
+  OIDC refresh tokens and webhook secrets, and a server-backed
+  `credential get-token --server` (with local fallback). See
+  [docs/quartermaster.md](docs/quartermaster.md).
 - **In-browser console + Prometheus exporter**: hover the bottom
   edge for a terminal that runs `harbormaster` commands with your
   permissions (Tab completion included); `GET /metrics` serves
@@ -282,6 +333,7 @@ subgraph group_fleet["Cluster operations"]
   node_ssh["SSH node access<br/>[ssh.go]"]
   node_autoscale["Node autoscaling"]
   node_ascode["HarborMaster as Code<br/>[ascode.go]"]
+  node_dnssrv["Embedded DNS and ingress relay<br/>[internal/dns]"]
 end
 
 subgraph group_delivery["Apps and extensions"]
@@ -289,12 +341,15 @@ subgraph group_delivery["Apps and extensions"]
   node_apps["Application manager<br/>[manager.go]"]
   node_scans["Vulnerability and deprecation scans<br/>[scan.go]"]
   node_barrelmen["Alert routing<br/>[barrelmen.go]"]
+  node_bundles["App bundles<br/>[internal/apps/bundles.go]"]
+  node_bilge["Bilge garbage collector<br/>[internal/k8s/garbage.go]"]
 end
 
 subgraph group_platform["State and telemetry"]
   node_jobs["Job engine<br/>[jobs.go]"]
   node_storage[("Unified persistence<br/>[storage.go]")]
   node_monitoring["Monitoring and metrics<br/>[metrics.go]"]
+  node_qm["Quartermaster vault<br/>[internal/quartermaster/vault.go]"]
 end
 
 node_operator(("Operator"))
@@ -332,9 +387,13 @@ node_server -->|"opens backend"| node_storage
 node_storage -->|"reads and writes"| node_store
 node_monitoring -->|"collects metrics"| node_cluster
 node_server -->|"serves monitoring routes"| node_monitoring
+node_dnssrv -->|"answers DNS for managed domains"| node_cluster
+node_bilge -->|"scans and cleans stale objects"| node_cluster
+node_bundles -->|"installs ordered app sets"| node_apps
+node_qm -->|"resolves credentials at use time"| node_server
 
-click node_web "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/App.tsx"
-click node_authui "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/auth/AuthProvider.tsx"
+click node_web "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/App.tsx"
+click node_authui "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/auth/AuthProvider.tsx"
 click node_cli "https://github.com/goharbormaster/harbormaster/blob/main/internal/cmd/root.go"
 click node_api "https://github.com/goharbormaster/harbormaster/blob/main/internal/backend/routes.go"
 click node_server "https://github.com/goharbormaster/harbormaster/blob/main/internal/backend/server.go"
@@ -345,7 +404,7 @@ click node_provision "https://github.com/goharbormaster/harbormaster/blob/main/i
 click node_drydock "https://github.com/goharbormaster/harbormaster/blob/main/internal/drydocks/main.go"
 click node_ssh "https://github.com/goharbormaster/harbormaster/blob/main/internal/ssh/ssh.go"
 click node_autoscale "https://github.com/goharbormaster/harbormaster/blob/main/internal/k8s/node_placeholder.go"
-click node_appsui "https://github.com/goharbormaster/harbormaster/blob/main/frontend-react/src/features/apps/AppsCatalogView.tsx"
+click node_appsui "https://github.com/goharbormaster/harbormaster/blob/main/frontend/src/features/apps/AppsCatalogView.tsx"
 click node_apps "https://github.com/goharbormaster/harbormaster/blob/main/internal/apps/manager.go"
 click node_jobs "https://github.com/goharbormaster/harbormaster/blob/main/internal/jobs/jobs.go"
 click node_scans "https://github.com/goharbormaster/harbormaster/blob/main/internal/trivy/scan.go"
@@ -353,6 +412,10 @@ click node_barrelmen "https://github.com/goharbormaster/harbormaster/blob/main/i
 click node_ascode "https://github.com/goharbormaster/harbormaster/blob/main/internal/ascode/ascode.go"
 click node_storage "https://github.com/goharbormaster/harbormaster/blob/main/internal/storage/storage.go"
 click node_monitoring "https://github.com/goharbormaster/harbormaster/blob/main/internal/backend/handlers/metrics.go"
+click node_dnssrv "https://github.com/goharbormaster/harbormaster/blob/main/internal/dns/server.go"
+click node_bilge "https://github.com/goharbormaster/harbormaster/blob/main/internal/k8s/garbage.go"
+click node_bundles "https://github.com/goharbormaster/harbormaster/blob/main/internal/apps/bundles.go"
+click node_qm "https://github.com/goharbormaster/harbormaster/blob/main/internal/quartermaster/vault.go"
 
 classDef toneNeutral fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
 classDef toneBlue fill:#dbeafe,stroke:#2563eb,stroke-width:1.5px,color:#172554
@@ -363,17 +426,19 @@ classDef toneIndigo fill:#e0e7ff,stroke:#4f46e5,stroke-width:1.5px,color:#312e81
 classDef toneTeal fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
 class node_web,node_authui,node_cli toneBlue
 class node_api,node_server,node_auth,node_store toneAmber
-class node_clusterops,node_k8s,node_provision,node_drydock,node_ssh,node_autoscale,node_ascode toneMint
-class node_appsui,node_apps,node_scans,node_barrelmen toneRose
-class node_jobs,node_storage,node_monitoring,node_operator,node_cluster,node_plugin,node_host,node_scanner toneIndigo
+class node_clusterops,node_k8s,node_provision,node_drydock,node_ssh,node_autoscale,node_ascode,node_dnssrv toneMint
+class node_appsui,node_apps,node_scans,node_barrelmen,node_bundles,node_bilge toneRose
+class node_jobs,node_storage,node_monitoring,node_qm,node_operator,node_cluster,node_plugin,node_host,node_scanner toneIndigo
 ```
 
 State lives in the data directory (JSON-file store by default) or an
 external Postgres/MySQL database when `HARBORMASTER_STORE` is set —
 every entity, settings included, follows the one selected store —
-alongside kubeconfigs, plugin binaries, and credentials. Jobs (deploy, upgrade, app install, scan,
-scale) run server-side with streamed logs and are visible to every
-operator — leave mid-deploy and reattach later with `status`.
+alongside kubeconfigs, plugin binaries, seeded bundles and legacy
+credentials. Jobs (deploy, upgrade, app install, bundle-install,
+garbage-collect, scan, scale) run server-side with streamed logs and
+are visible to every operator — leave mid-deploy and reattach later
+with `status`.
 
 ## Requirements
 
@@ -508,7 +573,8 @@ Contributions are welcome — bug reports, feature requests, drydock
 plugins, catalog apps, and docs. Start with
 [`CONTRIBUTING.md`](CONTRIBUTING.md); the
 [documentation index](docs/README.md) covers installation, settings,
-security, drydocks, barrelmen, and the autoscaler in depth.
+security, drydocks, barrelmen, the autoscaler, networks and DNS,
+Quartermaster, bundles and the Bilge garbage collector in depth.
 
 HarborMaster is released under the
 [Apache License 2.0](LICENSE). No account, subscription, or per-seat

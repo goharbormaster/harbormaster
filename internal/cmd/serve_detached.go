@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -87,6 +88,17 @@ func addrToHealthURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port) + "/healthz"
 }
 
+// detachedAddr resolves the address the detached child actually serves
+// on: RunServe moves the plain-HTTP default port to the TLS one when a
+// certificate is configured, and the parent's health probe must follow
+// it (flags/env only; TLS from persisted settings is unknowable here).
+func detachedAddr(args []string, addr string) string {
+	if _, ok := flagValue(args, "tls-cert"); ok || strings.TrimSpace(os.Getenv("HARBORMASTER_TLS_CERT_FILE")) != "" {
+		return tlsAddr(addr, true)
+	}
+	return addr
+}
+
 // runDetached re-execs this binary (serve subcommand, --detached
 // stripped) as a detached background process with stdout/stderr
 // redirected to <data-dir>/harbormaster.log. The parent waits for
@@ -135,8 +147,13 @@ func runDetached(args []string) error {
 	done := make(chan error, 1)
 	go func() { done <- child.Wait() }()
 
-	healthURL := addrToHealthURL(cfg.Addr)
-	client := &http.Client{Timeout: 2 * time.Second}
+	healthURL := addrToHealthURL(detachedAddr(args, cfg.Addr))
+	probeClient := &http.Client{Timeout: 2 * time.Second}
+	if strings.HasPrefix(healthURL, "https://") {
+		// The certificate may be self-signed or still the generated one;
+		// this probe only checks that the local child answers /healthz.
+		probeClient.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // loopback liveness probe of our own child
+	}
 	deadline := time.Now().Add(detachedWaitLimit)
 	for {
 		select {
@@ -147,7 +164,7 @@ func runDetached(args []string) error {
 		if time.Now().After(deadline) {
 			return fmt.Errorf("detached server (pid %d) did not become healthy within %s; see logs: %s", pid, detachedWaitLimit, logPath)
 		}
-		resp, err := client.Get(healthURL)
+		resp, err := probeClient.Get(healthURL)
 		if err != nil {
 			continue
 		}

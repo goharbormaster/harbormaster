@@ -120,6 +120,22 @@ func (s *Server) runVulnAutoScanTick() {
 	}
 }
 
+// HandleGetClusterVulnStatus returns the cluster's vulnerability scan job
+// (idle when no Trivy scan is running). Other cluster jobs are hidden so
+// the Vulnerabilities tab never adopts their logs, and the status is keyed
+// by the selected cluster only: scans on other clusters run in parallel.
+func (s *Server) HandleGetClusterVulnStatus(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterRecord(w, r)
+	if !ok {
+		return
+	}
+	snap := s.jobMgr.Snapshot(rec.ID)
+	if snap.Action != "vuln-scan" {
+		snap = idleJobStatus(rec.Name)
+	}
+	writeJSON(w, http.StatusOK, snap)
+}
+
 // HandleStartClusterVulnScan starts a background Trivy scan of all
 // unique container images used by the cluster's pods.
 func (s *Server) HandleStartClusterVulnScan(w http.ResponseWriter, r *http.Request) {

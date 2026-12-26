@@ -371,7 +371,10 @@ type monitoringOverviewResponse struct {
 	DomainsTotal     int                        `json:"domainsTotal"`
 	ManagedDomains   int                        `json:"managedDomains"`
 	Drydocks         []PluginMetricInfo         `json:"drydocks"`
-	Barrelmen        []PluginMetricInfo         `json:"barrelmen"`
+	// MetricHistoryDays is the stored-history retention (days; 0 = off),
+	// so the UI can offer only ranges the store can keep.
+	MetricHistoryDays int                `json:"metricHistoryDays"`
+	Barrelmen         []PluginMetricInfo `json:"barrelmen"`
 }
 
 // HandleMonitoringOverview serves GET /api/monitoring/overview
@@ -384,20 +387,21 @@ func (s *Server) HandleMonitoringOverview(w http.ResponseWriter, r *http.Request
 		return
 	}
 	resp := monitoringOverviewResponse{
-		GeneratedAt:      time.Now().UTC(),
-		Clusters:         snap.Clusters,
-		ByStatus:         snap.ByStatus,
-		ByPlatform:       snap.ByPlatform,
-		ByDomain:         snap.ByDomain,
-		TotalNodes:       snap.TotalNodes,
-		RunningJobs:      snap.RunningJobs,
-		RunningByAction:  snap.RunningByAction,
-		JobsByStatus:     snap.JobsByStatus,
-		TotalJobsScanned: snap.TotalJobsScanned,
-		DomainsTotal:     snap.DomainsTotal,
-		ManagedDomains:   snap.ManagedDomains,
-		Drydocks:         snap.Drydocks,
-		Barrelmen:        snap.Barrelmen,
+		GeneratedAt:       time.Now().UTC(),
+		Clusters:          snap.Clusters,
+		ByStatus:          snap.ByStatus,
+		ByPlatform:        snap.ByPlatform,
+		ByDomain:          snap.ByDomain,
+		TotalNodes:        snap.TotalNodes,
+		RunningJobs:       snap.RunningJobs,
+		RunningByAction:   snap.RunningByAction,
+		JobsByStatus:      snap.JobsByStatus,
+		TotalJobsScanned:  snap.TotalJobsScanned,
+		DomainsTotal:      snap.DomainsTotal,
+		ManagedDomains:    snap.ManagedDomains,
+		Drydocks:          snap.Drydocks,
+		Barrelmen:         snap.Barrelmen,
+		MetricHistoryDays: s.metricsHistoryRetention(),
 	}
 	if resp.Clusters == nil {
 		resp.Clusters = []ClusterMetricInfo{}

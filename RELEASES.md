@@ -27,6 +27,14 @@ repository name only; it now recognizes the published
 `harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
 tarballs).
 
+**1.2.0** (unreleased) is a minor release on the Maiden Voyage line:
+network management and DNS (address pools with usage, DNS zones/records
+with PTR, the embedded DNS server, ExternalDNS webhook, ingress relay),
+Quartermaster coverage everywhere, builtin groups `network-admin` and
+`developer`, stored metric history with configurable retention, app
+bundles, and the Bilge garbage collector. See
+[changelogs/1.2.0.md](changelogs/1.2.0.md).
+
 **1.1.0** (2026-12-21) is a minor release on the Maiden Voyage
 line: persistent login sessions (entity store or optional Redis
 backend), OIDC/LDAP group mapping onto local groups with permission
@@ -49,13 +57,13 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.1.0` today:
+`1.2.0` today:
 
 | Location | Field |
 |---|---|
 | `internal/cmd/config.go` | `Version` |
 | `deploy/helm/harbormaster/Chart.yaml` | `version` + `appVersion` |
-| `frontend-react/package.json` | `version` |
+| `frontend/package.json` | `version` |
 
 Release builds stamp `Version` from the git tag via `-X` ldflags
 (`.github/workflows/release.yml`), tag verbatim including the
@@ -135,7 +143,7 @@ website, rulesets) use the SHA-256 Git object format
    docker build -f deploy/docker/Dockerfile -t harbormaster:rc .  # required — packaging regressions
    # (e.g. apt package names) only surface here; smoke-test the result
    go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-   npm --prefix frontend-react audit --audit-level=high
+   npm --prefix frontend audit --audit-level=high
    ```
 4. **Publish the repositories, then tag** `vX.Y.Z` and push.
    Push every repository (core, drydocks, barrelmen, templates,

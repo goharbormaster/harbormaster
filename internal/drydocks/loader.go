@@ -16,6 +16,7 @@ import (
 
 	"github.com/goharbormaster/harbormaster/internal/logger"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 )
 
 // PluginBinaryPath resolves and validates the platform-specific path for a
@@ -49,10 +50,12 @@ func dispensePlugin(baseDir, name string) (model.PluginProvider, func(), error) 
 		return nil, nil, fmt.Errorf("plugin path %s is a directory, expected executable binary", pluginPath)
 	}
 
+	pluginCmd := exec.Command(pluginPath)
+	proc.Hide(pluginCmd)
 	pClient := plugin.NewClient(&plugin.ClientConfig{
 		HandshakeConfig: model.Handshake,
 		Plugins:         model.PluginMap,
-		Cmd:             exec.Command(pluginPath),
+		Cmd:             pluginCmd,
 		AllowedProtocols: []plugin.Protocol{
 			plugin.ProtocolNetRPC,
 		},
@@ -207,34 +210,6 @@ func LoadPluginSchema(baseDir, platform string) ([]model.ConnFieldSchema, []mode
 	}
 	schemaCache.Store(key, schemaPair{conn: conn, additional: additional, perNode: perNode, settings: settings})
 	return conn, additional, perNode, settings, nil
-}
-
-// LoadPluginConnSchema is retained for callers needing only the connection
-// schema; it shares the LoadPluginSchema cache/dispense.
-func LoadPluginConnSchema(baseDir, platform string) ([]model.ConnFieldSchema, error) {
-	conn, _, _, _, err := LoadPluginSchema(baseDir, platform)
-	return conn, err
-}
-
-// LoadPluginAdditionalSchema is retained for callers needing only the
-// additional schema; it shares the LoadPluginSchema cache/dispense.
-func LoadPluginAdditionalSchema(baseDir, platform string) ([]model.AdditionalFieldSchema, error) {
-	_, additional, _, _, err := LoadPluginSchema(baseDir, platform)
-	return additional, err
-}
-
-// LoadPluginPerNodeSchema returns only the per-node schema; it
-// shares the LoadPluginSchema cache/dispense.
-func LoadPluginPerNodeSchema(baseDir, platform string) ([]model.PerNodeFieldSchema, error) {
-	_, _, perNode, _, err := LoadPluginSchema(baseDir, platform)
-	return perNode, err
-}
-
-// LoadPluginSettingsSchema returns only the plugin-settings schema; it
-// shares the LoadPluginSchema cache/dispense.
-func LoadPluginSettingsSchema(baseDir, platform string) ([]model.SettingsFieldSchema, error) {
-	_, _, _, settings, err := LoadPluginSchema(baseDir, platform)
-	return settings, err
 }
 
 func NewDrydock(baseDir, name string, config model.PluginConfig) (*Drydock, error) {

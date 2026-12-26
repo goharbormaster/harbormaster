@@ -95,6 +95,10 @@ const (
 	// Cluster blueprints (saved, reusable cluster specifications).
 	PermBlueprintsRead  Permission = "blueprints:read"
 	PermBlueprintsWrite Permission = "blueprints:write" // create/update/delete
+
+	// Network inventory (underlay address pools, DNS zones and records).
+	PermNetworksRead  Permission = "networks:read"
+	PermNetworksWrite Permission = "networks:write" // pools, zones and records
 )
 
 // AllPermissions lists every concrete permission (custom roles may only
@@ -118,6 +122,7 @@ var AllPermissions = []Permission{
 	PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
 	PermAPIAccess,
 	PermBlueprintsRead, PermBlueprintsWrite,
+	PermNetworksRead, PermNetworksWrite,
 }
 
 func knownPermission(p Permission) bool {
@@ -131,9 +136,11 @@ func knownPermission(p Permission) bool {
 type Role string
 
 const (
-	RoleAdmin    Role = "admin"
-	RoleOperator Role = "operator"
-	RoleViewer   Role = "viewer"
+	RoleAdmin        Role = "admin"
+	RoleOperator     Role = "operator"
+	RoleViewer       Role = "viewer"
+	RoleNetworkAdmin Role = "network-admin"
+	RoleDeveloper    Role = "developer"
 )
 
 // builtinRolePermissions returns the preset roles:
@@ -144,6 +151,10 @@ const (
 //     but not kubeconfig download, catalog upload, plugin
 //     management, global settings, or server shutdown
 //   - viewer: read-only (incl. domains and job history)
+//   - network-admin: address pools, DNS zones and domain records,
+//     with vault use for credentials referenced by them
+//   - developer: app installs/updates and cluster inspection, without
+//     lifecycle or settings changes
 func builtinRolePermissions() map[Role][]Permission {
 	return map[Role][]Permission{
 		RoleAdmin: {PermWildcard},
@@ -161,6 +172,7 @@ func builtinRolePermissions() map[Role][]Permission {
 			PermBarrelmenDomainRead, PermBarrelmenDomainWrite,
 			PermJobsRead, PermJobsCancel,
 			PermQuartermasterRead, PermQuartermasterWrite, PermQuartermasterUse,
+			PermNetworksRead, PermNetworksWrite,
 		},
 		RoleViewer: {
 			PermClustersRead,
@@ -171,6 +183,24 @@ func builtinRolePermissions() map[Role][]Permission {
 			PermBarrelmenRead,
 			PermBarrelmenClusterRead, PermBarrelmenDomainRead,
 			PermJobsRead,
+			PermNetworksRead,
+		},
+		RoleNetworkAdmin: {
+			PermClustersRead,
+			PermDomainsRead, PermDomainsWrite,
+			PermNetworksRead, PermNetworksWrite,
+			PermResourcesRead,
+			PermJobsRead,
+			PermQuartermasterRead, PermQuartermasterUse,
+		},
+		RoleDeveloper: {
+			PermClustersRead,
+			PermDomainsRead,
+			PermAppsRead, PermAppsInstall, PermAppsUninstall,
+			PermResourcesRead,
+			PermJobsRead,
+			PermNetworksRead,
+			PermQuartermasterRead, PermQuartermasterUse,
 		},
 	}
 }

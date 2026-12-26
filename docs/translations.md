@@ -8,7 +8,7 @@ the switcher immediately, with missing keys falling back to English.
 ## Frontend language packs (pluggable, key-based)
 
 ```
-frontend-react/
+frontend/
 └── packs/                     # one folder per language pack
     └── en/
         ├── index.js           # STRINGS: dotted key -> source text
@@ -30,7 +30,7 @@ the others, and missing keys fall back to the English pack.
 
 How it works:
 
-- The i18n provider (`frontend-react/src/i18n/index.tsx`) fetches
+- The i18n provider (`frontend/src/i18n/index.tsx`) fetches
   `/api/i18n/languages` (falling back to a built-in English-only
   list if unreachable), detects the user's language (stored
   `hm_lang` preference, only when that pack is registered), and
@@ -55,8 +55,8 @@ How it works:
 
 ### Adding a language
 
-1. Copy a pack folder: `frontend-react/packs/en/` →
-   `frontend-react/packs/de/` (rename the folder to your language
+1. Copy a pack folder: `frontend/packs/en/` →
+   `frontend/packs/de/` (rename the folder to your language
    code).
 2. Translate the `STRINGS` values in `de/index.js` (keys stay the
    same dotted identifiers; untranslated keys fall back to English).
@@ -69,13 +69,13 @@ How it works:
 ### Adding or changing UI strings
 
 - New UI string: add the key to **both** English copies —
-  `frontend-react/packs/en/index.js` and the bundled static copy
-  `frontend-react/src/i18n/en.ts` (kept byte-identical; the provider
+  `frontend/packs/en/index.js` and the bundled static copy
+  `frontend/src/i18n/en.ts` (kept byte-identical; the provider
   uses `en.ts` for first render and the pack as fallback) — and to
   any community packs you maintain, then call `t('your.key')` in
   the component. Namespace by area: `settings.*`, `update.*`,
-  `vuln.*`, `jobs.*`, `cluster.*`, `apps.*`, `inspector.*`, `nodes.*`,
-  `drydocks.*`, `ui.*`, `common.*`.
+  `vuln.*`, `jobs.*`, `cluster.*`, `apps.*`, `bundles.*`, `networks.*`,
+  `bilge.*`, `inspector.*`, `nodes.*`, `drydocks.*`, `ui.*`, `common.*`.
 - Changing wording: edit the values in every pack — keys (and all
   call sites) stay untouched. Renaming a key means renaming it in
   every pack and at every call site (grep the key).

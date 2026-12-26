@@ -62,6 +62,9 @@ which lists plugins and their schemas but installs nothing).
 | `cluster.recovered` | info | a degraded cluster's nodes are all Ready again |
 | `app.uninstalled` | info | an app is uninstalled (Helm release or manifest app) |
 | `node.cordon` / `node.uncordon` / `node.drain` / `node.remove` | info | the corresponding node action succeeds |
+| `dns.zone-created` / `dns.zone-deleted` | info / warning | a DNS zone is created (or deleted together with its records) |
+| `dns.record-created` / `dns.record-deleted` | info | a manual DNS record is created or deleted |
+| `network.pool-created` / `network.pool-deleted` | info / warning | an address pool is created or deleted |
 | `pluto.scan-completed` | info (warning when findings > 0) | a Pluto deprecation scan finishes; body counts deprecated resources for the target version |
 | `plugin.installed` | info | a drydock or barrelman plugin binary is installed (`kind` label: `drydock` \| `barrelman`) |
 | `plugin.removed` | warning | a drydock or barrelman plugin binary is removed |
@@ -73,6 +76,7 @@ which lists plugins and their schemas but installs nothing).
 | `baremetal.host-removed` | warning | a bare-metal host is removed from the inventory |
 | `domain.created` | info | a managed domain record is created |
 | `domain.deleted` | warning | a managed domain record is deleted |
+| `garbage.collected` | info | Bilge deleted stale objects (manual delete or automatic cleanup; body carries the deleted count) |
 | `app.installed` | info | an app install finishes successfully |
 | `app.install-failed` | critical | an app install fails or is cancelled (body carries the job error) |
 | `app.updated` | info | an app update finishes successfully |
@@ -83,7 +87,7 @@ which lists plugins and their schemas but installs nothing).
 | `token.revoked` | warning | a personal API token is revoked (own or by an admin) |
 | `user.created` / `user.updated` / `user.deleted` | info / info / warning | a managed user changes |
 | `group.created` / `group.updated` / `group.deleted` | info / info / warning | a group (permissions, members) changes |
-| `quartermaster.credential-created` / `-rotated` / `-deleted` | info / info / warning | the credential vault changes (kind label, never secret material) |
+| `quartermaster.credential-created` / `-rotated` / `-deleted` / `-due` | info / info / warning / warning | the credential vault changes (kind label, never secret material); `-due` fires when a credential is expired, expiring within 14 days or due for rotation |
 | `settings.updated` | info | global settings are saved |
 | `oidc.mapping-updated` | info | the directory group mapping changes |
 | `barrelman.delivery-failed` | warning | a barrelman delivery failed (one alert per dispatch; never re-dispatched) |
@@ -115,11 +119,13 @@ Each rule matches on five dimensions (empty = match all):
   `install.*` (the job's action + state)
 - `actions` — job actions as in the Jobs view: `deploy`, `destroy`,
   `clean`, `reconfigure`, `add-node`, `remove-node`, `start`,
-  `stop`, `install`, `update`, `k8s-upgrade`, `vuln-scan`.
+  `stop`, `install`, `update`, `k8s-upgrade`, `vuln-scan`,
+  `bundle-install`, `garbage-collect`.
   Combine with `events`: `job.failed` + `deploy` = failed deploys only.
   (Operational events above are selected directly via `events`;
   their own action values — `autoscaler`, `uninstall`, `pluto-scan`,
-  `login`, `plugin`, … — still match here when named via the API.)
+  `login`, `plugin`, `bilge`, … — still match here when named via the
+  API.)
 - `minSeverity` — `info` < `warning` < `critical`
 - `clusters` — cluster IDs or names
 - `domains` — domain names
@@ -308,7 +314,10 @@ fields in Settings → Barrelmen, route events to it, and hit
   response (settings, cluster list/detail, scoped endpoints), and
   empty/sentinel submissions keep the stored value — same
   write-only semantics as plugin settings. Configuring one scope
-  never reads or rewrites another scope's secrets.
+  never reads or rewrites another scope's secrets. Secret fields also
+  accept `qm:<credential-id>` (or use a schema `credential` field, which
+  renders a Quartermaster picker): the reference is stored and resolved
+  from Quartermaster only when the barrelman is invoked, in every scope.
 - Dispatch failures never fail the underlying job; they are logged
   with rule/target context.
 - The template engine is `text/template` with a fixed function set;

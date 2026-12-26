@@ -8,10 +8,10 @@ import (
 	"strings"
 	"sync"
 
-	frontendreact "github.com/goharbormaster/harbormaster/frontend-react"
+	frontend "github.com/goharbormaster/harbormaster/frontend"
 )
 
-// Language packs are pluggable folders under frontend-react/packs/<dir>/,
+// Language packs are pluggable folders under frontend/packs/<dir>/,
 // each carrying its own metadata file (lang.json: {"id","label"})
 // next to the pack (index.js exporting STRINGS). Adding a language =
 // drop a folder; no manifest edits anywhere. This endpoint reports
@@ -36,7 +36,7 @@ var (
 
 func discoverLanguages() []languageInfo {
 	languagesOnce.Do(func() {
-		root, err := fs.Sub(frontendreact.FS, "packs")
+		root, err := fs.Sub(frontend.FS, "packs")
 		if err != nil {
 			languagesList = []languageInfo{{ID: "en", Label: "English", Dir: "en"}}
 			return

@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -92,5 +93,75 @@ func TestRepoSyncLocalAndMissing(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("app2 missing after sync: %v", appIDs(apps))
+	}
+}
+
+func TestRepoSyncImportsBundles(t *testing.T) {
+	root, repoRoot := testRepoSource(t)
+	bundlePath := filepath.Join(repoRoot, "bundles.yaml")
+	bundleYAML := "bundles:\n  - id: repo-bundle\n    name: Repo Bundle\n    readme: \"# Repo Bundle\"\n    apps:\n      - id: app2\n        order: 1\n"
+	if err := os.WriteFile(bundlePath, []byte(bundleYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(filepath.Join(root, "data", "apps"))
+	repo := model.AppRepositoryConfig{Name: "mine", Source: repoRoot, Path: "apps"}
+	m.SetCatalogRepositories([]model.AppRepositoryConfig{repo})
+
+	statuses, err := m.SyncAppRepositories(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statuses) != 1 || statuses[0].Bundles != 1 {
+		t.Fatalf("statuses = %+v, want one repository with 1 bundle", statuses)
+	}
+	bundles, err := LoadBundles(m.bundlesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range bundles {
+		if b.ID == "repo-bundle" {
+			found = true
+			if b.Source != BundleSourceRepository {
+				t.Errorf("repo-bundle source = %q, want %q", b.Source, BundleSourceRepository)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("repo-bundle not loaded: %+v", bundles)
+	}
+	bundleDir := filepath.Join(m.bundlesDir(), bundlesReposDirName, repoCacheSlug(repo), "repo-bundle")
+	for _, name := range []string{"repo-bundle.yaml", "README.md"} {
+		if _, err := os.Stat(filepath.Join(bundleDir, name)); err != nil {
+			t.Errorf("synced bundle file %s: %v", name, err)
+		}
+	}
+
+	// A repository that stops shipping bundles loses its synced copy.
+	if err := os.Remove(bundlePath); err != nil {
+		t.Fatal(err)
+	}
+	statuses, err = m.SyncAppRepositories(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if statuses[0].Bundles != 0 {
+		t.Errorf("bundles after repo removal = %d, want 0", statuses[0].Bundles)
+	}
+
+	// Unconfiguring the repository prunes its synced bundles.
+	if err := os.WriteFile(bundlePath, []byte(bundleYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.SyncAppRepositories(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	m.SetCatalogRepositories(nil)
+	entries, err := os.ReadDir(filepath.Join(m.bundlesDir(), bundlesReposDirName))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("synced bundle files left after unconfiguring: %d", len(entries))
 	}
 }

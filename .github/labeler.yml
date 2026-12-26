@@ -23,11 +23,11 @@ documentation:
 frontend:
   - changed-files:
       - any-glob-to-any-file:
-          - "frontend-react/src/**"
-          - "frontend-react/public/**"
-          - "frontend-react/index.html"
-          - "frontend-react/vite.config.ts"
-          - "frontend-react/package.json"
+          - "frontend/src/**"
+          - "frontend/public/**"
+          - "frontend/index.html"
+          - "frontend/vite.config.ts"
+          - "frontend/package.json"
 
 backend:
   - changed-files:
@@ -81,5 +81,5 @@ dependencies:
       - any-glob-to-any-file:
           - "go.mod"
           - "go.sum"
-          - "frontend-react/package.json"
-          - "frontend-react/package-lock.json"
+          - "frontend/package.json"
+          - "frontend/package-lock.json"

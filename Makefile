@@ -18,14 +18,14 @@ help: ## Show this help
 
 all: build ## Build frontend + binary + plugins (default)
 
-frontend: ## Build the React frontend into frontend-react/dist (embedded by Go)
-	cd frontend-react && $(NPM) ci --no-audit --no-fund && $(NPM) run build
+frontend: ## Build the React frontend into frontend/dist (embedded by Go)
+	cd frontend && $(NPM) ci --no-audit --no-fund && $(NPM) run build
 
 frontend-dev: ## Vite dev server with HMR (proxies /api to :8080)
-	cd frontend-react && $(NPM) run dev
+	cd frontend && $(NPM) run dev
 
 typecheck: ## TypeScript check (same as CI's frontend job)
-	cd frontend-react && $(NPM) run typecheck
+	cd frontend && $(NPM) run typecheck
 
 build: frontend plugins ## Full binary build (frontend must exist first: it is embedded)
 	$(GO) build -trimpath -o harbormaster ./cmd/harbormaster
@@ -33,8 +33,11 @@ build: frontend plugins ## Full binary build (frontend must exist first: it is e
 plugins: ## Build drydock plugin binaries into plugins/
 	$(GO) run ./cmd/tools/buildplugins
 
-apps: ## Generate the builtin app catalog (scripts/apps.yaml -> apps/builtin; gitignored)
+apps: ## Generate the builtin app catalog (scripts/apps/apps.yaml -> apps/builtin; gitignored)
 	$(GO) run ./cmd/tools/makebuiltinapps
+
+bundles: ## Generate the builtin app bundles (scripts/bundles/bundles.yaml -> bundles/builtin; gitignored)
+	$(GO) run ./cmd/tools/makebuiltinbundles
 
 run: build ## Build everything and serve on 127.0.0.1:8080 (auth disabled, loopback only)
 	./harbormaster serve --addr 127.0.0.1:8080
@@ -64,7 +67,7 @@ helm-package: ## Package the Helm chart into dist-chart/
 	mkdir -p dist-chart
 	$(HELM) package deploy/helm/harbormaster -d dist-chart
 
-clean: ## Remove build outputs (keeps frontend-react/dist/.gitkeep)
+clean: ## Remove build outputs (keeps frontend/dist/.gitkeep)
 	rm -f harbormaster
 	rm -rf dist-chart
-	find frontend-react/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +
+	find frontend/dist -mindepth 1 ! -name .gitkeep -exec rm -rf {} +

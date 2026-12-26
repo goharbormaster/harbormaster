@@ -182,12 +182,16 @@ func TestPluginSettingsApplyRedactAndMerge(t *testing.T) {
 		"vmware-workstation": {
 			"operationTimeoutSeconds": "42",
 			"apiToken":                "tok-secret",
+			"apiKey":                  "api-key-secret",
 			"password":                "pw",
 		},
 	}
 	redacted := st.Redacted()
 	if got := redacted.Plugins["vmware-workstation"]["apiToken"]; got != RedactedSecret {
 		t.Errorf("secret-like plugin setting not redacted: %q", got)
+	}
+	if got := redacted.Plugins["vmware-workstation"]["apiKey"]; got != RedactedSecret {
+		t.Errorf("apiKey-like plugin setting not redacted: %q", got)
 	}
 	if got := redacted.Plugins["vmware-workstation"]["operationTimeoutSeconds"]; got != "42" {
 		t.Errorf("non-secret plugin setting altered: %q", got)
@@ -204,12 +208,13 @@ func TestPluginSettingsApplyRedactAndMerge(t *testing.T) {
 		"vmware-workstation": {
 			"operationTimeoutSeconds": "99",
 			"apiToken":                RedactedSecret,
+			"apiKey":                  RedactedSecret,
 			"password":                "",
 		},
 	}
 	incoming.MergeSecretFrom(st)
 	merged := incoming.Plugins["vmware-workstation"]
-	if merged["apiToken"] != "tok-secret" || merged["password"] != "pw" {
+	if merged["apiToken"] != "tok-secret" || merged["apiKey"] != "api-key-secret" || merged["password"] != "pw" {
 		t.Errorf("secret plugin settings should inherit existing: %v", merged)
 	}
 	if merged["operationTimeoutSeconds"] != "99" {
@@ -333,5 +338,22 @@ func TestUpdatesApplyValidateAndSnapshot(t *testing.T) {
 	st := FromConfig(config.Config{UpdateCheckIntervalMinutes: 60})
 	if st.Updates.CheckIntervalMinutes != 60 {
 		t.Errorf("snapshot interval = %d, want 60", st.Updates.CheckIntervalMinutes)
+	}
+}
+
+func TestValidateNetworksDNSAddr(t *testing.T) {
+	for _, ok := range []string{"", "127.0.0.1:53", ":53", "[::1]:5353"} {
+		st := Default()
+		st.Networks.DNSAddr = &ok
+		if err := st.ValidateNetworks(); err != nil {
+			t.Errorf("dnsAddr %q must validate: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"127.0.0.1", "not an address", "127.0.0.1:99999", "127.0.0.1:abc"} {
+		st := Default()
+		st.Networks.DNSAddr = &bad
+		if err := st.ValidateNetworks(); err == nil {
+			t.Errorf("dnsAddr %q must not validate", bad)
+		}
 	}
 }

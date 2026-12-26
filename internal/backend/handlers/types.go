@@ -48,6 +48,27 @@ type Server struct {
 	// blueprints is the saved cluster-blueprint store (injected by the
 	// backend server; nil in tests that construct Server literals).
 	blueprints storage.BlueprintStore
+	// networkPools/dnsRecords/dnsZones are the network-management stores
+	// (injected by the backend server; nil in tests).
+	networkPools storage.NetworkPoolStore
+	dnsRecords   storage.DNSRecordStore
+	dnsZones     storage.DNSZoneStore
+	// dnsRuntime owns the embedded DNS listener and the ExternalDNS
+	// webhook token (live-controlled from Settings → Networks).
+	dnsRuntime dnsRuntime
+	// ingressRuntime owns the optional app ingress relay.
+	ingressRuntime ingressRuntime
+	// metricSamples is the shared Monitoring metric history (injected by
+	// the backend server; nil in tests) and metricsHistoryDays its live
+	// retention.
+	metricSamples          storage.MetricSampleStore
+	metricsHistoryDays     atomic.Int64
+	metricsHistoryDone     chan struct{}
+	metricsHistoryStopOnce sync.Once
+	// autoZonesDisabled/ptrRecords mirror the network settings toggles
+	// (applied live on settings saves; see SetNetworkSettings).
+	autoZonesDisabled atomic.Bool
+	ptrRecords        atomic.Bool
 	// userStore resolves managed users for domain membership
 	// (injected by the backend server; nil in tests — membership
 	// resolution then falls back to explicit user IDs only).
@@ -94,6 +115,17 @@ type Server struct {
 	// Close); scaleStopOnce guards double-close in tests.
 	scaleDone     chan struct{}
 	scaleStopOnce sync.Once
+
+	// reminderDone stops the credential-reminder loop (closed by
+	// Close); reminderStopOnce guards double-close in tests. reminded
+	// dedupes one alert per credential/reason/day.
+	// bilgeDone stops the Bilge auto-cleanup loop (closed by Close).
+	bilgeDone        chan struct{}
+	bilgeStopOnce    sync.Once
+	reminderDone     chan struct{}
+	reminderStopOnce sync.Once
+	remindedMu       sync.Mutex
+	reminded         map[string]bool
 
 	// loopsWG tracks the background tick loops (vuln scan,
 	// autoscaler) so Close can drain an in-flight tick before
@@ -172,6 +204,10 @@ type multiHandler struct {
 type ImportClusterRequest struct {
 	Name       string `json:"name"`
 	Kubeconfig string `json:"kubeconfig"`
+	// ClusterDomain optionally sets the cluster's DNS domain at import
+	// (external clusters otherwise use the "external" placeholder);
+	// existing domains get their DNS zone ensured.
+	ClusterDomain string `json:"clusterDomain,omitempty"`
 }
 
 type UpdateClusterSettingsRequest struct {

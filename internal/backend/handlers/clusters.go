@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/quartermaster"
 )
 
 const (
@@ -92,6 +94,9 @@ func (s *Server) HandleListClusters(w http.ResponseWriter, r *http.Request) {
 		}
 		if eff, ok := effective[rec.ID]; ok {
 			m["effectiveStatus"] = eff
+		}
+		if progress, ok := s.runningJobProgress(rec); ok {
+			m["jobProgress"] = progress
 		}
 		out = append(out, m)
 	}
@@ -169,31 +174,59 @@ func effectiveClusterStatus(stored model.ClusterStatus, allReady, checkOk bool) 
 // instead of the stored status, so the cluster list mirrors the
 // detail page badge during in-flight operations.
 var jobActionStatus = map[string]model.ClusterStatus{
-	"deploy":      model.ClusterStatusProvisioning,
-	"reconfigure": model.ClusterStatusReconfiguring,
-	"destroy":     model.ClusterStatusDestroying,
-	"clean":       model.ClusterStatusDestroying,
-	"start":       model.ClusterStatusRunning,
-	"stop":        model.ClusterStatusRunning,
-	"add-node":    model.ClusterStatusProvisioning,
-	"remove-node": model.ClusterStatusDestroying,
-	"k8s-upgrade": model.ClusterStatusReconfiguring,
-	"update":      model.ClusterStatusRunning,
-	"vuln-scan":   model.ClusterStatusRunning,
+	"deploy":          model.ClusterStatusProvisioning,
+	"reconfigure":     model.ClusterStatusReconfiguring,
+	"destroy":         model.ClusterStatusDestroying,
+	"clean":           model.ClusterStatusDestroying,
+	"start":           model.ClusterStatusRunning,
+	"stop":            model.ClusterStatusRunning,
+	"add-node":        model.ClusterStatusProvisioning,
+	"remove-node":     model.ClusterStatusDestroying,
+	"k8s-upgrade":     model.ClusterStatusReconfiguring,
+	"update":          model.ClusterStatusRunning,
+	"vuln-scan":       model.ClusterStatusRunning,
+	"bundle-install":  model.ClusterStatusRunning,
+	"garbage-collect": model.ClusterStatusRunning,
 }
 
 // runningJobStatus returns the mirrored display status when a
 // lifecycle job is currently running for the cluster.
 func (s *Server) runningJobStatus(rec model.ClusterRecord) (string, bool) {
-	if s.jobMgr == nil {
-		return "", false
+	if s.jobMgr != nil {
+		snap := s.jobMgr.Snapshot(rec.ID)
+		if snap.State == jobs.StateRunning {
+			st, ok := jobActionStatus[snap.Action]
+			return string(st), ok
+		}
 	}
-	snap := s.jobMgr.Snapshot(rec.ID)
-	if snap.State != jobs.StateRunning {
-		return "", false
+	// App installs/updates/removals run as separate jobs on the apps
+	// manager; mirror them as a running cluster too.
+	if s.appsMgr != nil {
+		for _, ref := range []string{rec.ID, rec.Name} {
+			if snap := s.appsMgr.GetClusterJob(ref); snap.State == jobs.StateRunning {
+				return string(model.ClusterStatusRunning), true
+			}
+		}
 	}
-	st, ok := jobActionStatus[snap.Action]
-	return string(st), ok
+	return "", false
+}
+
+// runningJobProgress returns the running job's percent (0-100), from the
+// lifecycle job or an app operation.
+func (s *Server) runningJobProgress(rec model.ClusterRecord) (int, bool) {
+	if s.jobMgr != nil {
+		if snap := s.jobMgr.Snapshot(rec.ID); snap.State == jobs.StateRunning {
+			return snap.Progress, true
+		}
+	}
+	if s.appsMgr != nil {
+		for _, ref := range []string{rec.ID, rec.Name} {
+			if snap := s.appsMgr.GetClusterJob(ref); snap.State == jobs.StateRunning {
+				return snap.Progress, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // readinessCacheTTL bounds how long a probe result is reused. The
@@ -329,7 +362,6 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)
-	ensureWebhookSecret(&req.Cluster)
 	if err := req.Cluster.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -344,6 +376,7 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to register cluster: "+err.Error())
 		return
 	}
+	s.ensureWebhookSecret(r.Context(), &req.Cluster, id)
 
 	if req.Cluster.Provision.KubeconfigOut == "" {
 		req.Cluster.Provision.KubeconfigOut = name + "-" + model.ShortClusterID(id) + ".yaml"
@@ -365,6 +398,7 @@ func (s *Server) HandleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to register cluster: "+err.Error())
 		return
 	}
+	s.ensureClusterZone(r.Context(), record)
 
 	writeJSON(w, http.StatusCreated, redactClusterRecord(record))
 }
@@ -395,6 +429,18 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 	}
 	kubeconfigBase := name + "-" + model.ShortClusterID(id)
 
+	// External clusters have no deployment domain; an operator-supplied
+	// DNS domain maps their records (and app hosts) into a real zone.
+	dnsDomain := model.NormalizeDNSDomain(req.ClusterDomain)
+	if dnsDomain != "" {
+		if err := model.ValidateClusterDomain(dnsDomain); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		dnsDomain = "external"
+	}
+
 	var controlVIP, kubeconfigPath string
 	if isInCluster {
 		// HarborMaster running as a pod manages its own cluster via the
@@ -418,13 +464,13 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 	rec := model.ClusterRecord{
 		ID:         id,
 		Name:       name,
-		Domain:     "external",
+		Domain:     dnsDomain,
 		Platform:   "external",
 		Status:     model.ClusterStatusRegistered,
 		Kubeconfig: kubeconfigPath,
 		Config: model.ClusterConfig{
 			ClusterName:   name,
-			ClusterDomain: "external",
+			ClusterDomain: dnsDomain,
 			Provision: model.ClusterProvisionConfig{
 				ControlVIP:    controlVIP,
 				KubeconfigOut: kubeconfigPath,
@@ -443,6 +489,7 @@ func (s *Server) HandleImportCluster(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save imported cluster: "+err.Error())
 		return
 	}
+	s.ensureClusterZone(r.Context(), rec)
 
 	go s.finishImportedCluster(rec)
 	writeJSON(w, http.StatusCreated, redactClusterRecord(rec))
@@ -486,25 +533,57 @@ func subtleConstantTimeEqual(a, b string) bool {
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
-// ensureWebhookSecret generates the per-cluster webhook shared
-// secret when webhook auth is enabled and none is set yet.
-func ensureWebhookSecret(cfg *model.ClusterConfig) {
-	if cfg.WebhookAuth.Enabled && strings.TrimSpace(cfg.WebhookAuth.Secret) == "" {
-		if id, err := model.GenerateClusterID(); err == nil {
-			cfg.WebhookAuth.Secret = id
-		}
+// ensureWebhookSecret makes sure an enabled webhook has a shared secret:
+// it is custodied in the Quartermaster as a system record and the cluster
+// config keeps only the "qm:<id>" reference (legacy plaintext values
+// migrate here on first use). Without a vault it falls back to a
+// plaintext secret.
+func (s *Server) ensureWebhookSecret(ctx context.Context, cfg *model.ClusterConfig, owner string) {
+	if cfg == nil || !cfg.WebhookAuth.Enabled {
+		return
 	}
+	current := strings.TrimSpace(cfg.WebhookAuth.Secret)
+	if quartermaster.IsReference(current) {
+		return
+	}
+	if s.quartermaster == nil || strings.TrimSpace(owner) == "" {
+		if current == "" {
+			if id, err := model.GenerateClusterID(); err == nil {
+				cfg.WebhookAuth.Secret = id
+			}
+		}
+		return
+	}
+	secret := current
+	if secret == "" {
+		id, err := model.GenerateClusterID()
+		if err != nil {
+			return
+		}
+		secret = id
+	}
+	entry, _, err := s.quartermaster.EnsureSystemByName(ctx,
+		"system/cluster/"+owner+"/webhook-secret", model.QuartermasterKindWebhookSecret, secret)
+	if err != nil {
+		slog.Warn("webhook secret custody failed", "cluster", owner, "error", err)
+		if current == "" {
+			cfg.WebhookAuth.Secret = secret
+		}
+		return
+	}
+	cfg.WebhookAuth.Secret = quartermaster.ReferencePrefix + entry.ID
 }
 
 // FindClusterByWebhookSecret returns the cluster whose enabled
 // webhook-auth shared secret matches (constant-time comparison),
-// for the TokenReview webhook endpoint.
-func (s *Server) FindClusterByWebhookSecret(secret string) (model.ClusterRecord, bool) {
+// for the TokenReview webhook endpoint. Custodied secrets are resolved
+// from the Quartermaster before comparing.
+func (s *Server) FindClusterByWebhookSecret(ctx context.Context, secret string) (model.ClusterRecord, bool) {
 	secret = strings.TrimSpace(secret)
 	if secret == "" || s.store == nil {
 		return model.ClusterRecord{}, false
 	}
-	clusters, err := s.store.List(context.Background())
+	clusters, err := s.store.List(ctx)
 	if err != nil {
 		return model.ClusterRecord{}, false
 	}
@@ -512,7 +591,15 @@ func (s *Server) FindClusterByWebhookSecret(secret string) (model.ClusterRecord,
 		if !rec.Config.WebhookAuth.Enabled {
 			continue
 		}
-		if subtleConstantTimeEqual(rec.Config.WebhookAuth.Secret, secret) {
+		stored := strings.TrimSpace(rec.Config.WebhookAuth.Secret)
+		if s.quartermaster != nil {
+			resolved, err := s.quartermaster.ResolveRef(ctx, stored)
+			if err != nil {
+				continue
+			}
+			stored = resolved
+		}
+		if subtleConstantTimeEqual(stored, secret) {
 			return rec, true
 		}
 	}
@@ -529,15 +616,19 @@ func (s *Server) ClusterRecordByRef(ctx context.Context, ref string) (model.Clus
 	return rec, true
 }
 
-// EnsureClusterWebhookSecret generates and persists the webhook
-// shared secret for a cluster that has webhook auth enabled but
-// no secret yet (e.g. records created before secret generation),
-// returning the updated record.
+// EnsureClusterWebhookSecret custodies the webhook shared secret for a
+// cluster that has webhook auth enabled (generating one when missing,
+// migrating plaintext values into the Quartermaster), returning the
+// updated record.
 func (s *Server) EnsureClusterWebhookSecret(ctx context.Context, rec model.ClusterRecord) (model.ClusterRecord, error) {
-	if !rec.Config.WebhookAuth.Enabled || strings.TrimSpace(rec.Config.WebhookAuth.Secret) != "" {
+	if !rec.Config.WebhookAuth.Enabled {
 		return rec, nil
 	}
-	ensureWebhookSecret(&rec.Config)
+	before := rec.Config.WebhookAuth.Secret
+	s.ensureWebhookSecret(ctx, &rec.Config, rec.ID)
+	if rec.Config.WebhookAuth.Secret == before {
+		return rec, nil
+	}
 	if err := s.store.Upsert(ctx, rec); err != nil {
 		return rec, err
 	}
@@ -560,7 +651,6 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Cluster.ApplyDefaults()
 	s.applyAutoscalerDefaultsIfUnset(&req.Cluster)
-	ensureWebhookSecret(&req.Cluster)
 	if strings.TrimSpace(req.Cluster.Provision.KubeVIPImage) == "" && strings.TrimSpace(s.cfg.DefaultKubeVIPImage) != "" {
 		req.Cluster.Provision.KubeVIPImage = s.cfg.DefaultKubeVIPImage
 	}
@@ -573,6 +663,7 @@ func (s *Server) HandleDeploy(w http.ResponseWriter, r *http.Request) {
 		writeClusterResolveError(w, err)
 		return
 	}
+	s.ensureWebhookSecret(r.Context(), &req.Cluster, req.ClusterID)
 	if len(req.ExistingNodes) > 0 {
 		nodes, verr := validateExistingNodes(req.ExistingNodes)
 		if verr != nil {
@@ -695,6 +786,7 @@ func (s *Server) HandleDeleteCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "Failed to remove cluster from store: "+err.Error())
 			return
 		}
+		s.bumpClusterZoneSerial(r.Context(), rec)
 		if s.barrelmen != nil {
 			s.barrelmen.SetClusterScope(rec.ID, model.BarrelmanScopeConfig{})
 		}
@@ -721,6 +813,62 @@ func (s *Server) HandleDeleteCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "destroying"})
+}
+
+// HandleUpdateClusterDNS sets a cluster's DNS mapping - its clusterDomain
+// and the address app ingress hosts resolve to - and moves the derived DNS
+// records to the new zone. PUT /api/clusters/{id}/dns.
+func (s *Server) HandleUpdateClusterDNS(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterRecord(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Domain         string `json:"domain"`
+		IngressAddress string `json:"ingressAddress"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	domain := model.NormalizeDNSDomain(req.Domain)
+	if domain != "" {
+		if err := model.ValidateClusterDomain(domain); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	ingress := strings.TrimSpace(req.IngressAddress)
+	if ingress != "" && net.ParseIP(ingress) == nil {
+		writeError(w, http.StatusBadRequest, "ingressAddress must be an IP address")
+		return
+	}
+	oldDomain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
+	if domain == "" {
+		if rec.Platform == "external" {
+			domain = "external"
+		} else {
+			domain = oldDomain
+		}
+	}
+	rec.Config.ClusterDomain = domain
+	rec.Config.IngressAddress = ingress
+	if rec.Platform == "external" {
+		// Imported clusters have no deployment domain: the grouping
+		// label follows the DNS domain.
+		rec.Domain = domain
+	}
+	if err := s.store.Upsert(r.Context(), rec); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save cluster DNS settings: "+err.Error())
+		return
+	}
+	s.ensureClusterZone(r.Context(), rec)
+	if oldDomain != domain {
+		if err := s.bumpDNSZoneSerial(r.Context(), oldDomain); err != nil {
+			slog.Warn("dns: bump old cluster zone failed", "domain", oldDomain, "error", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, redactClusterRecord(rec))
 }
 
 func (s *Server) HandleQuickInspect(w http.ResponseWriter, r *http.Request) {
@@ -785,7 +933,9 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 	}
 
 	wasAutoscalerEnabled := rec.Config.NodeAutoscaler.Enabled
+	oldZoneDomain := model.NormalizeDNSDomain(rec.Config.ClusterDomain)
 	applyClusterSettingsPatch(&rec, req)
+	s.ensureWebhookSecret(r.Context(), &rec.Config, rec.ID)
 
 	// Validate the patched config as a whole (version/CIDR/VIP/…):
 	// per-field patching must not be able to store values the
@@ -798,6 +948,14 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 	if err := s.store.Upsert(r.Context(), rec); err != nil {
 		writeError(w, http.StatusInternalServerError, "Failed to save cluster settings: "+err.Error())
 		return
+	}
+	// A renamed clusterDomain moves the derived records: ensure the
+	// new zone and invalidate the old one (it keeps only manual data).
+	s.ensureClusterZone(r.Context(), rec)
+	if oldZoneDomain != model.NormalizeDNSDomain(rec.Config.ClusterDomain) {
+		if err := s.bumpDNSZoneSerial(r.Context(), oldZoneDomain); err != nil {
+			slog.Warn("dns: bump old cluster zone failed", "domain", oldZoneDomain, "error", err)
+		}
 	}
 	if s.barrelmen != nil {
 		s.barrelmen.SetClusterScope(rec.ID, rec.Config.Barrelmen)
@@ -899,9 +1057,7 @@ func (s *Server) enrichSummaryWithLiveStats(parentCtx context.Context, rec model
 	summary.K8sVersion = overview.ServerVersion
 	summary.Healthy = overview.Healthy
 	summary.Metrics = overview.Metrics
-	for _, n := range overview.Nodes {
-		summary.LiveNodeStats = append(summary.LiveNodeStats, n)
-	}
+	summary.LiveNodeStats = append(summary.LiveNodeStats, overview.Nodes...)
 }
 
 func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettingsRequest) {
@@ -996,7 +1152,6 @@ func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettin
 		if s := strings.TrimSpace(rec.Config.WebhookAuth.Secret); s == "" || s == bareMetalSecretSentinel {
 			rec.Config.WebhookAuth.Secret = preservedSecret
 		}
-		ensureWebhookSecret(&rec.Config)
 	}
 	if req.Template != nil {
 		tmpl := strings.TrimSpace(*req.Template)
@@ -1054,7 +1209,19 @@ func mergeProviderFields(incoming, existing map[string]string) map[string]string
 	return out
 }
 
+// secretKeyMarkers are the substrings that mark a config key as
+// credential-bearing. The same list drives both response redaction and
+// write-only restore on save, so a redacted key is always preserved.
+var secretKeyMarkers = []string{"password", "secret", "token", "credential", "api_key", "apikey", "api-key"}
+
+// isSecretPluginKey reports whether a plugin-config key looks like a
+// credential (shared by redaction and merge-preserve).
 func isSecretPluginKey(key string) bool {
 	k := strings.ToLower(key)
-	return strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token")
+	for _, marker := range secretKeyMarkers {
+		if strings.Contains(k, marker) {
+			return true
+		}
+	}
+	return false
 }

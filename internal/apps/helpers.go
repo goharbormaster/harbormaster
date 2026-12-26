@@ -19,6 +19,7 @@ import (
 	"text/template"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"go.yaml.in/yaml/v2"
 	sigsyaml "sigs.k8s.io/yaml"
 )
@@ -570,6 +571,7 @@ func (b *tailBuffer) String() string {
 
 func runCmd(ctx context.Context, env []string, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	proc.Hide(cmd)
 	cmd.Env = env
 	// CombinedOutput equivalent with a tail-capped buffer: stdout and
 	// stderr both go to the same capped writer, preserving the
@@ -583,6 +585,7 @@ func runCmd(ctx context.Context, env []string, name string, args ...string) (str
 
 func runCmdStream(ctx context.Context, env []string, logFn func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	proc.Hide(cmd)
 	cmd.Env = env
 
 	stdout, err := cmd.StdoutPipe()
@@ -733,7 +736,7 @@ func helmIsolatedEnv(env []string) ([]string, func(), error) {
 	return filtered, func() { _ = os.RemoveAll(dir) }, nil
 }
 
-func installRemoteHelmChartStream(ctx context.Context, env []string, target AppPackage, repoURL, imageMirror, release, ns, valuesYAML string, rec model.ClusterRecord, logFn func(string), fields map[string]string) error {
+func installRemoteHelmChartStream(ctx context.Context, env []string, target AppPackage, repoURL, imageMirror, release, ns, valuesYAML, version string, rec model.ClusterRecord, logFn func(string), fields map[string]string) error {
 	isoEnv, cleanup, err := helmIsolatedEnv(env)
 	if err != nil {
 		return err
@@ -756,7 +759,7 @@ func installRemoteHelmChartStream(ctx context.Context, env []string, target AppP
 		return fmt.Errorf("helm repo update failed: %w", err)
 	}
 
-	args, cleanupArgs, err := buildHelmUpgradeArgs(release, target.HelmChart, ns, valuesYAML, rec, imageMirror, fields)
+	args, cleanupArgs, err := buildHelmUpgradeArgs(release, target.HelmChart, ns, valuesYAML, version, rec, imageMirror, fields)
 	if err != nil {
 		return err
 	}
@@ -768,12 +771,12 @@ func installRemoteHelmChartStream(ctx context.Context, env []string, target AppP
 
 // installLocalPackageStream installs a local package streaming output to
 // logFn (the single implementation behind both sync and async installs).
-func installLocalPackageStream(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string) error {
-	_, err := installLocalPackageInternal(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fields)
+func installLocalPackageStream(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string, resolve SecretResolver) error {
+	_, err := installLocalPackageInternal(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fields, resolve)
 	return err
 }
 
-func installLocalPackageInternal(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string) (string, error) {
+func installLocalPackageInternal(ctx context.Context, env []string, target AppPackage, release, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, logFn func(string), fields map[string]string, resolve SecretResolver) (string, error) {
 	info, err := os.Stat(target.ArchivePath)
 	if err != nil {
 		return "", fmt.Errorf("app path %q not accessible: %w", target.ArchivePath, err)
@@ -781,7 +784,7 @@ func installLocalPackageInternal(ctx context.Context, env []string, target AppPa
 
 	if target.Type == "helm" {
 		if logFn != nil {
-			args, cleanup, err := buildHelmUpgradeArgs(release, target.ArchivePath, ns, valuesYAML, rec, imageMirror, fields)
+			args, cleanup, err := buildHelmUpgradeArgs(release, target.ArchivePath, ns, valuesYAML, "", rec, imageMirror, fields)
 			if err != nil {
 				return "", err
 			}
@@ -808,7 +811,7 @@ func installLocalPackageInternal(ctx context.Context, env []string, target AppPa
 
 	// Render + label-inject manifests so the install can be inventoried
 	// and deleted by selector later (see UninstallManifestApp).
-	renderedPath, cleanupRendered, err := renderManifestsForApply(ctx, env, target, workDir, release)
+	renderedPath, cleanupRendered, err := renderManifestsForApply(ctx, env, target, workDir, release, resolve)
 	if err != nil {
 		return "", err
 	}
@@ -843,7 +846,7 @@ func managedLabels(target AppPackage, release string) map[string]string {
 // renderManifestsForApply renders the app's manifests (kubectl kustomize
 // for kustomize apps, raw YAML files for manifest apps), injects the
 // tracking labels into every document, and writes a temp file to apply.
-func renderManifestsForApply(ctx context.Context, env []string, target AppPackage, workDir, release string) (string, func(), error) {
+func renderManifestsForApply(ctx context.Context, env []string, target AppPackage, workDir, release string, resolve SecretResolver) (string, func(), error) {
 	var docs string
 	if target.Type == "kustomize" {
 		out, err := runCmd(ctx, env, "kubectl", "kustomize", workDir)
@@ -890,6 +893,12 @@ func renderManifestsForApply(ctx context.Context, env []string, target AppPackag
 		docs = sb.String()
 	}
 
+	// Quartermaster templates in rendered manifests ({{ Quartermaster.x }} /
+	// {{ qm:<id> }}), resolved server-side like Helm values.
+	docs, err := renderSecretRefs(ctx, docs, resolve)
+	if err != nil {
+		return "", nil, fmt.Errorf("manifests for %s: %w", target.ID, err)
+	}
 	labeled, err := injectManifestLabels(docs, managedLabels(target, release))
 	if err != nil {
 		return "", nil, fmt.Errorf("label manifests for %s: %w", target.ID, err)
@@ -983,7 +992,7 @@ func injectLabelsInto(obj map[string]any, labels map[string]string) {
 }
 
 func runHelmUpgradeInstall(ctx context.Context, env []string, release, chartRef, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, fields map[string]string) (string, error) {
-	args, cleanup, err := buildHelmUpgradeArgs(release, chartRef, ns, valuesYAML, rec, imageMirror, fields)
+	args, cleanup, err := buildHelmUpgradeArgs(release, chartRef, ns, valuesYAML, "", rec, imageMirror, fields)
 	if err != nil {
 		return "", err
 	}
@@ -992,10 +1001,15 @@ func runHelmUpgradeInstall(ctx context.Context, env []string, release, chartRef,
 	return runCmd(ctx, env, "helm", args...)
 }
 
-func buildHelmUpgradeArgs(release, chartRef, ns, valuesYAML string, rec model.ClusterRecord, imageMirror string, fields map[string]string) ([]string, func(), error) {
+func buildHelmUpgradeArgs(release, chartRef, ns, valuesYAML, version string, rec model.ClusterRecord, imageMirror string, fields map[string]string) ([]string, func(), error) {
 	args := []string{
 		"upgrade", "--install", release, chartRef,
 		"--namespace", ns, "--create-namespace",
+	}
+
+	// Chart version pin (remote repository charts only; "" = latest).
+	if v := strings.TrimSpace(version); v != "" {
+		args = append(args, "--version", v)
 	}
 
 	// Repository-settings image mirror: conventional global.imageRegistry

@@ -10,10 +10,6 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
-func NewPostgresSessionStore(connURL string) (*SQLSessionStore, error) {
-	return NewSQLSessionStore("pgx", connURL)
-}
-
 func NewSQLSessionStore(driver, dsn string) (*SQLSessionStore, error) {
 	tuning, err := SQLTuningFromEnv()
 	if err != nil {

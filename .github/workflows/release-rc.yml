@@ -43,23 +43,23 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: frontend-react/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       # Skip `npm ci` on a warm extracted tree (keyed on the lock file).
       - name: restore frontend node_modules
         id: npm-modules
         uses: actions/cache@v6
         with:
-          path: frontend-react/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend-react/package-lock.json') }}
+          path: frontend/node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
           restore-keys: |
             node-modules-${{ runner.os }}-
 
-      - name: Build React frontend (frontend-react/dist)
+      - name: Build React frontend (frontend/dist)
         run: |
           if [ "${{ steps.npm-modules.outputs.cache-hit }}" != "true" ]; then
-            npm --prefix frontend-react ci --no-audit --no-fund
+            npm --prefix frontend ci --no-audit --no-fund
           fi
-          npm --prefix frontend-react run build
+          npm --prefix frontend run build
 
       - name: Build harbormaster binaries
         shell: bash
@@ -70,7 +70,7 @@ jobs:
             ext=""
             if [ "$os" = "windows" ]; then ext=".exe"; fi
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-X github.com/goharbormaster/harbormaster/internal/cmd.Version=${{ github.ref_name }}" \
+              -ldflags "-X github.com/goharbormaster/harbormaster/internal/cmd.Version=${GITHUB_REF_NAME#v}" \
               -o "dist/harbormaster-$os-$arch$ext" ./cmd/harbormaster
           done
 
@@ -82,35 +82,7 @@ jobs:
       - name: Prepare release notes from changelog
         id: prepare
         shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          base="${version%%-*}"
-          notes="changelogs/${version}.md"
-          if [ ! -f "$notes" ]; then
-            # Release candidates reuse the base changelog.
-            notes="changelogs/${base}.md"
-          fi
-          if [ ! -f "$notes" ]; then
-            echo "::error::changelog not found: changelogs/${version}.md or changelogs/${base}.md"
-            exit 1
-          fi
-          # Drop the "# HarborMaster x.y.z" heading and the
-          # "**Release date:**" line (the release title carries both).
-          grep -v '^# HarborMaster' "$notes" | grep -v '^\*\*Release date:\*\*' > release-notes.md
-          # Relative doc paths break in a release body, which has no
-          # repository context: images point at the tagged raw files, every
-          # other relative link at the tagged repository tree (the changelog
-          # lives in changelogs/, so ../ is the repo root).
-          sed -i -E \
-            -e "s#\]\(\.\./assets/#](https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}/assets/#g" \
-            -e "s#\]\(\.\./#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/#g" \
-            -e "s#\]\((docs|changelogs|deploy)/#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1/#g" \
-            -e "s#\]\(([A-Za-z0-9_.-]+\.(md|json|ya?ml|png|gif|svg))\)#](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/\1)#g" \
-            release-notes.md
-          # Release candidates always carry the banner.
-          { printf '> **Release candidate** (`%s`) - pre-release build, not the final release.\n\n' "$GITHUB_REF_NAME"; cat release-notes.md; } > merged-notes.md
-          mv merged-notes.md release-notes.md
-          echo "name=HarborMaster ${version}" >> "$GITHUB_OUTPUT"
+        run: bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --prerelease --allow-base
 
       - name: Publish release
         uses: softprops/action-gh-release@v3

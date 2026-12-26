@@ -48,6 +48,32 @@ func TestAddrToHealthURL(t *testing.T) {
 	}
 }
 
+func TestDetachedAddrFollowsTLSDefaultPort(t *testing.T) {
+	t.Setenv("HARBORMASTER_TLS_CERT_FILE", "")
+	tests := []struct {
+		name string
+		args []string
+		addr string
+		want string
+	}{
+		{"plain http keeps addr", []string{"--addr", ":8080"}, ":8080", ":8080"},
+		{"tls flag moves 8080 to 8443", []string{"--tls-cert", "cert.pem", "--tls-key", "key.pem"}, ":8080", ":8443"},
+		{"tls equals form", []string{"--tls-cert=cert.pem"}, "127.0.0.1:8080", "127.0.0.1:8443"},
+		{"tls keeps custom port", []string{"--tls-cert", "cert.pem"}, ":9090", ":9090"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := detachedAddr(tt.args, tt.addr); got != tt.want {
+				t.Errorf("detachedAddr(%q, %q) = %q, want %q", tt.args, tt.addr, got, tt.want)
+			}
+		})
+	}
+	t.Setenv("HARBORMASTER_TLS_CERT_FILE", "cert.pem")
+	if got := detachedAddr(nil, ":8080"); got != ":8443" {
+		t.Errorf("env TLS cert: detachedAddr(:8080) = %q, want :8443", got)
+	}
+}
+
 func TestFlagValue(t *testing.T) {
 	tests := []struct {
 		name string

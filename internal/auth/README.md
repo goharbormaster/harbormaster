@@ -25,7 +25,7 @@ declare a Permission, identities carry group grants -> expanded permissions.
 
 **Types:** `Service`, `Option`, `ClusterTokenClaims`, `OIDCCredential`, `CredentialStore`, `UserInput`, `ProfileInput`, `GroupInput`, `LDAPUser`, `LDAPAuthenticator`, `Permission`, `Role`, `Identity`, `StoredToken`, `TokenMeta`
 
-**Constants and variables:** `ErrOIDCCredentialNotFound`, `PermWildcard`, `PermClustersRead`, `PermClustersCreate`, `PermClustersDeploy`, `PermClustersDelete`, `PermClustersSettings`, `PermClustersPower`, `PermClustersKubeconfig`, `PermNodesManage`, `PermDomainsRead`, `PermDomainsWrite`, `PermBareMetalRead`, `PermBareMetalWrite`, `PermResourcesRead`, `PermResourcesWrite`, `PermAppsRead`, `PermAppsInstall`, `PermAppsUninstall`, `PermAppsCatalog`, `PermDrydocksRead`, `PermDrydocksManage`, `PermBarrelmenRead`, `PermBarrelmenWrite`, `PermBarrelmenManage`, `PermBarrelmenClusterRead`, `PermBarrelmenClusterWrite`, `PermBarrelmenDomainRead`, `PermBarrelmenDomainWrite`, `PermJobsRead`, `PermJobsCancel`, `PermServerShutdown`, `PermSettingsRead`, `PermSettingsWrite`, `PermUsersRead`, `PermUsersWrite`, `PermAPIAccess`, `AllPermissions`, `RoleAdmin`, `RoleOperator`, `RoleViewer`, `ErrTooManyTokens`
+**Constants and variables:** `ErrOIDCCredentialNotFound`, `PermWildcard`, `PermClustersRead`, `PermClustersCreate`, `PermClustersDeploy`, `PermClustersDelete`, `PermClustersSettings`, `PermClustersPower`, `PermClustersKubeconfig`, `PermNodesManage`, `PermDomainsRead`, `PermDomainsWrite`, `PermBareMetalRead`, `PermBareMetalWrite`, `PermResourcesRead`, `PermResourcesWrite`, `PermAppsRead`, `PermAppsInstall`, `PermAppsUninstall`, `PermAppsCatalog`, `PermDrydocksRead`, `PermDrydocksManage`, `PermBarrelmenRead`, `PermBarrelmenWrite`, `PermBarrelmenManage`, `PermBarrelmenClusterRead`, `PermBarrelmenClusterWrite`, `PermBarrelmenDomainRead`, `PermBarrelmenDomainWrite`, `PermJobsRead`, `PermJobsCancel`, `PermServerShutdown`, `PermSettingsRead`, `PermSettingsWrite`, `PermUsersRead`, `PermUsersWrite`, `PermNetworksRead`, `PermNetworksWrite`, `PermQuartermasterRead`, `PermQuartermasterWrite`, `PermQuartermasterUse`, `PermAPIAccess`, `AllPermissions`, `RoleAdmin`, `RoleOperator`, `RoleViewer`, `RoleNetworkAdmin`, `RoleDeveloper`, `ErrTooManyTokens`
 
 **Functions:** `WithTokenStore`, `WithUserStore`, `WithGroupStore`, `WithSessionStore`, `New`, `LoadOrCreateClusterSigningKey`, `NewCredentialStore`, `ManagedSubject`, `NewLDAPAuthenticator`
 
@@ -33,7 +33,7 @@ declare a Permission, identities carry group grants -> expanded permissions.
 
 ## Notes
 
-- Builtin groups `admin`/`operator`/`user` are seeded when missing and never overwritten.
+- Builtin groups `admin`/`operator`/`user`/`network-admin`/`developer` are seeded when missing and never overwritten; they are flagged `builtin: true`, cannot be deleted via the API, and their permissions are read-only in the UI.
 - OIDC/LDAP sign-in is stateless: it does not create managed user records.
 - External groups listed in the group mapping (`GroupMappings` / Settings → Authentication & Groups) resolve to a managed group, whose permissions are merged into the identity; the mapped group name is also appended to `Identity.Groups`.
 - The static bearer token is resolved through the builtin `admin` group (`TokenGroup`), and OIDC/LDAP users whose groups map to nothing fall back to the builtin `user` group (`DefaultGroup`). The token group must hold `api:access` (the backend enforces it), so a non-admin group can be allowed to use the token without being granted everything.

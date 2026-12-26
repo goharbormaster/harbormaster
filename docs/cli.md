@@ -114,9 +114,18 @@ harbormaster serve [flags]
 | `--addr` | `HARBORMASTER_ADDR` | `:8080` | Listen address (e.g. `:8080`, `127.0.0.1:8080`); with TLS an address still on port 8080 moves to 8443 |
 | `--tls-cert` | `HARBORMASTER_TLS_CERT_FILE` | - | TLS certificate (PEM); with `--tls-key` serves HTTPS, unset serves plain HTTP |
 | `--tls-key` | `HARBORMASTER_TLS_KEY_FILE` | - | TLS private key (PEM), paired with `--tls-cert` |
+| `--dns-addr` | `HARBORMASTER_DNS_ADDR` | - | Embedded DNS listener address (e.g. `127.0.0.1:53`); unset = off (zones/records still work) |
+| `--dns-upstream` | `HARBORMASTER_DNS_UPSTREAM` | host resolvers | Upstream resolvers for non-authoritative queries, comma-separated |
+| `--dns-allow` | `HARBORMASTER_DNS_ALLOW` | none | Clients allowed to recurse or AXFR, comma-separated IPs/CIDRs |
+| `--dns-tsig` | `HARBORMASTER_DNS_TSIG` | - | AXFR TSIG keys `name:secret[:algorithm]`, comma-separated |
+| `--ingress-addr` | `HARBORMASTER_INGRESS_ADDR` | - | App ingress relay listen address (e.g. `0.0.0.0:443`); proxies zone hostnames to the owning cluster's ingress |
+| `--ingress-tls-cert` | `HARBORMASTER_INGRESS_TLS_CERT_FILE` | generated | TLS certificate for the ingress relay (self-signed generated for port 443) |
+| `--ingress-tls-key` | `HARBORMASTER_INGRESS_TLS_KEY_FILE` | generated | TLS private key for the ingress relay |
+| `--external-dns-token` | `HARBORMASTER_EXTERNAL_DNS_TOKEN` | - | Token enabling the ExternalDNS webhook at `/api/webhook/externaldns/<token>` |
 | `--detached` | `HARBORMASTER_DETACHED` | `false` | Run in the background: re-execs detached (new session/process group), logs to `<data-dir>/harbormaster.log`, waits for `/healthz`, prints the PID and exits |
-| `--store` | `HARBORMASTER_STORE` | `harbormaster.db` | Entity store DSN for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts): file path, `postgres://…`, `mysql://…` |
-| `--data-dir` | `HARBORMASTER_DATA_DIR` | `.` | Base dir for `apps/`, `kubeconfigs/`, `plugins/`, `credentials/`, relative store paths |
+| `--store` | `HARBORMASTER_STORE` | `harbormaster.db` | Entity store DSN for **all** stores (settings, clusters, tokens, users, groups, jobs, domains, bare-metal hosts, Quartermaster vault, blueprints, network pools, DNS zones/records, metric samples): file path, `postgres://…`, `mysql://…` |
+| `--quartermaster-key` | `HARBORMASTER_QUARTERMASTER_KEY` | — (required) | Quartermaster vault master key (32 bytes, base64 or hex); the server refuses to start without it. `--quartermaster-key-file` / `HARBORMASTER_QUARTERMASTER_KEY_FILE` read it from a file |
+| `--data-dir` | `HARBORMASTER_DATA_DIR` | `.` | Base dir for `apps/`, `kubeconfigs/`, `plugins/`, `bundles/`, `credentials/` (legacy), relative store paths |
 | `--log-level` | `HARBORMASTER_LOG_LEVEL` | `info` | `debug\|info\|warn\|error` |
 | `--auth-token` | `HARBORMASTER_TOKEN` | — | Bearer token for API/CLI auth (prefer env) |
 | `--auth-username` | `HARBORMASTER_AUTH_USERNAME` | — | Web UI login username |
@@ -147,6 +156,9 @@ Notes:
 - Graceful shutdown on `SIGINT`/`SIGTERM` (and via
   `POST /api/shutdown`, drained). Liveness: `GET /healthz`.
 - Full deployment modes (systemd, Docker Compose, Helm): [`../INSTALL.md`](../INSTALL.md).
+- Metric-history retention is env-only on the CLI:
+  `HARBORMASTER_METRICS_HISTORY_DAYS` (default `7`, `0` disables, max `90`),
+  also editable in Settings → Server & Logging.
 
 ## `cluster`
 
@@ -172,8 +184,10 @@ file (`-f`, required; JSON or YAML, parsed strictly by
 `model.LoadClusterConfig`): `clusterName`, `clusterDomain`,
 `controlPlane`/`worker`/`lb` pools (CPU/RAM/disks/networks),
 `provision` (`ControlVIP`, `PodCIDR`, `KubernetesVersion`, `CNI`,
-`CRI` + `criFields`, `CSI` + `csiFields`, `SSHConfig`), plus optional `nodeAutoscaler`, `oidc` and
-`webhookAuth` sections mirroring the create dialog. Start from
+`CRI` + `criFields`, `CSI` + `csiFields`, `SSHConfig`), plus optional
+top-level `ingressAddress`, `garbageCollector` (Bilge settings),
+`nodeAutoscaler`, `oidc` and `webhookAuth` sections mirroring the create
+dialog. Start from
 [`../examples/cluster.example.yaml`](../examples/cluster.example.yaml), a complete
 bare-`ClusterConfig` example (it replaced a `ClusterRecord` JSON
 dump that was never a valid `-f` input).
@@ -330,6 +344,7 @@ detached (`--wait=false`) create/deploy. Requires `clusters:read`.
 
 ```bash
 harbormaster credential get-token --issuer <url>
+    [--server URL] [--token TOKEN]
     [--data-dir DIR] [--subject SUB] [--client-id ID]
 ```
 
@@ -337,10 +352,17 @@ The **exec credential plugin** that HarborMaster-generated OIDC
 kubeconfigs invoke: prints exactly one `ExecCredential` JSON
 document to stdout (diagnostics go to stderr) so `kubectl` can
 authenticate to clusters trusting the configured issuer. Refresh
-tokens live in `<data-dir>/credentials/oidc.json` (0600, captured
-via the broker flow — see [oidc-clusters.md](oidc-clusters.md));
-the client secret is read from `HARBORMASTER_OIDC_CLIENT_SECRET` at
-runtime and never persisted. `--subject`/`--client-id` default to
+tokens live in Quartermaster as `oidc-refresh-token` system records
+(captured via the broker flow — see
+[oidc-clusters.md](oidc-clusters.md)); the legacy
+`<data-dir>/credentials/oidc.json` file is imported once. With
+`--server`/`--token` (or `HARBORMASTER_SERVER` / `HARBORMASTER_TOKEN`)
+the helper resolves the credential through the running server's
+`POST /api/auth/exec-token` endpoint (`quartermaster:use`, works across
+HA replicas); without it, it reads the vault/data dir locally (offline
+fallback). The client secret is read from
+`HARBORMASTER_OIDC_CLIENT_SECRET` at runtime and never persisted.
+`--subject`/`--client-id` default to
 the most recently stored credential for the issuer. This command
 is meant to be called by client-go, not interactively.
 

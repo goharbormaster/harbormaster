@@ -6,9 +6,11 @@ container images used by the cluster's pods with
 vulnerabilities (CVEs) per image and severity.
 
 Endpoints (all under `/api/clusters/{id}`): `GET /vulnerabilities`
-(`resources:read`) returns the last scan; `POST
-/vulnerabilities/scan` and `POST /vulnerabilities/auto-scan`
-(`resources:write`) start a scan and set the auto-scan interval.
+(`resources:read`) returns the last scan; `GET
+/vulnerabilities/status` returns that cluster's running scan job (idle
+when none); `POST /vulnerabilities/scan` and `POST
+/vulnerabilities/auto-scan` (`resources:write`) start a scan and set the
+auto-scan interval.
 
 ## How a scan works
 
@@ -22,17 +24,25 @@ Endpoints (all under `/api/clusters/{id}`): `GET /vulnerabilities`
    `UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL`). The first scan also
    downloads Trivy's vulnerability database into
    `<data-dir>/tools/trivy/cache/`.
-3. Results are stored per cluster in memory; the scan is a tracked
-   background job (`vuln-scan`, 30m timeout). Progress and
-   per-image lines appear in the Logs tab and the Jobs view.
-   Images that cannot be pulled/scanned (e.g. private registries
-   without credentials on the server host) carry their error in
-   the row instead of counts, without failing the scan.
+3. Results are stored per cluster in `<data-dir>/vuln-results.json`,
+   so they survive server restarts (reloaded lazily on first use), and
+   the scan is a tracked background job (`vuln-scan`, 30m timeout).
+   Scans run in parallel across clusters: the job lock is per cluster,
+   so a running scan only blocks another job on that same cluster.
+   Progress and per-image lines appear in the Logs tab and the Jobs
+   view. Images that cannot be pulled/scanned (e.g. private registries
+   without credentials on the server host) carry their error in the
+   row instead of counts, without failing the scan. When the runtime
+   digest is not pullable, the scan retries once with the pod's
+   registry reference; images that exist only on a node report a
+   short "not available in a registry" message instead of Trivy's raw
+   error dump.
 
 Scans start manually with **Scan images** (409 if another job is
-running on the cluster). Opening the tab shows the last stored
-scan for the cluster. Restarting the server clears stored
-results (re-scan to repopulate).
+running on that cluster; the button stays disabled while the selected
+cluster scans, including after a page reload). Opening the tab shows
+the last stored scan for the cluster, including one from before the
+last restart.
 
 ## Auto-scan
 
@@ -52,14 +62,18 @@ The table lists one row per scanned image with the workloads
 using it and vulnerability counts by severity (**Critical /
 High / Medium / Low / Total**), plus a summary strip with
 cluster-wide totals (including **Unknown**, and the count of
-images with vulnerabilities). Clicking an image row opens a modal
-with that image's findings (severity, vulnerability ID, package
-and path, installed and fixed versions). Clicking a vulnerability
-ID opens its detail: title, description, affected package
-(including Trivy target), installed/fixed versions, CVSS
-score/vector/source when present, publication and
-last-modified dates, and reference links including the primary
-advisory link.
+images with vulnerabilities). The severity chips at the top filter
+the image table (click again to clear). Clicking an image row opens
+a modal with that image's findings (severity, vulnerability ID,
+package and path, installed and fixed versions); its "used by"
+entries jump to the Resources tab with the workload's namespace
+selected and the pod/workload pre-filled in search. Clicking a
+vulnerability ID opens its detail: title, description, affected
+package (including Trivy target), installed/fixed versions, CVSS
+score/vector/source when present, publication and last-modified
+dates, and reference links including the primary advisory link; a
+`CVE-*` ID also links to its cve.org record. Long image and finding
+tables scroll with sticky headers.
 
 ## Trivy binary provisioning
 

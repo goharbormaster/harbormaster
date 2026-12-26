@@ -1,4 +1,4 @@
-// Command makebuiltinapps generates apps/builtin/** from scripts/apps.yaml.
+// Command makebuiltinapps generates apps/builtin/** from scripts/apps/apps.yaml.
 //
 // This replaces the duplicated PowerShell/Bash wrappers, each of which
 // embedded a copy of this generator as a here-doc/temp file. Output
@@ -105,7 +105,7 @@ func (s *stringListFlag) Set(v string) error {
 }
 
 func main() {
-	input := flag.String("input", "scripts/apps.yaml", "catalog definition file")
+	input := flag.String("input", "scripts/apps/apps.yaml", "catalog definition file")
 	outDir := flag.String("out", "apps/builtin", "output directory")
 	scriptDir := flag.String("script-dir", "", "base dir for relative iconFile paths (default: input file's directory)")
 	offline := flag.Bool("offline", false, "do not download icons; keep existing icon.png or generate fallback")

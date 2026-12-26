@@ -95,6 +95,7 @@ func (p *PluginConfig) UnmarshalJSON(data []byte) error {
 	if len(flat) == 0 {
 		p.Conn = nil
 		p.Additional = nil
+		p.Settings = nil
 		return nil
 	}
 	p.Conn = flat

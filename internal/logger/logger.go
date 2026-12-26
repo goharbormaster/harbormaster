@@ -202,12 +202,49 @@ func (s *SlogHCLogger) GetLevel() hclog.Level {
 	return hclog.Trace
 }
 
-func (s *SlogHCLogger) StandardLogger(_ *hclog.StandardLoggerOptions) *log.Logger {
-	return slog.NewLogLogger(s.logger.Handler(), slog.LevelInfo)
+func (s *SlogHCLogger) StandardLogger(opts *hclog.StandardLoggerOptions) *log.Logger {
+	return log.New(s.StandardWriter(opts), "", 0)
 }
 
-func (s *SlogHCLogger) StandardWriter(_ *hclog.StandardLoggerOptions) io.Writer {
-	return os.Stdout
+// stdlogWriter forwards stdlib log lines back through the adapter, so they
+// keep the configured level filtering and the handler's formatting instead
+// of bypassing both with a raw os.Stdout write (go-plugin hands its yamux
+// logger through StandardLogger; the "plugin" handler writes to stderr, so
+// stdout was also the wrong stream).
+type stdlogWriter struct {
+	l           *SlogHCLogger
+	inferLevels bool
+}
+
+var stdlogLevelPrefixes = []struct {
+	prefix string
+	level  hclog.Level
+}{
+	{"[TRACE]", hclog.Trace},
+	{"[DEBUG]", hclog.Debug},
+	{"[INFO]", hclog.Info},
+	{"[WARN]", hclog.Warn},
+	{"[ERROR]", hclog.Error},
+}
+
+func (w stdlogWriter) Write(p []byte) (int, error) {
+	msg := strings.TrimSpace(string(p))
+	lvl := hclog.Info
+	if w.inferLevels {
+		for _, pl := range stdlogLevelPrefixes {
+			if strings.HasPrefix(msg, pl.prefix) {
+				lvl = pl.level
+				msg = strings.TrimSpace(strings.TrimPrefix(msg, pl.prefix))
+				break
+			}
+		}
+	}
+	w.l.Log(lvl, msg)
+	return len(p), nil
+}
+
+func (s *SlogHCLogger) StandardWriter(opts *hclog.StandardLoggerOptions) io.Writer {
+	return stdlogWriter{l: s, inferLevels: opts != nil && opts.InferLevels}
 }
 
 func toSlogLevel(l hclog.Level) slog.Level {

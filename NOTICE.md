@@ -429,7 +429,7 @@ Total: 274 packages.
 
 ## Built-in app catalog (third-party applications)
 
-The built-in catalog (60 entries, generated from `scripts/apps.yaml`)
+The built-in catalog (71 entries, generated from `scripts/apps/apps.yaml`)
 contains HarborMaster-authored Helm values, install scripts,
 descriptions, and icons for third-party applications. HarborMaster
 does **not** redistribute those applications' binaries: Helm charts
@@ -449,17 +449,18 @@ terms); the upstream terms for the application you install govern.
 - **OIDC providers** (`type: oidc`, provisioning-managed): Dex,
   Keycloak, Zitadel
 - **Helm apps** (`type: helm`, fetched from upstream chart
-  repositories at install time): Argo CD, Argo Rollouts, cert-manager,
-  CSI Driver NFS, CSI Driver SMB, Descheduler, Elasticsearch, External
-  DNS, External Secrets Operator, Falco, Flux, Grafana, Harbor,
-  Headlamp, ingress-nginx, Jenkins, Kafka (Strimzi), Kibana, Kubescape,
-  Kured, Kyverno, Linkerd + Linkerd CRDs, Local Path Provisioner, Loki,
-  Longhorn, MetalLB, Metrics Server, MongoDB (Community Operator),
-  MySQL, NATS, Node Exporter, OpenEBS, OpenTelemetry Collector,
-  PostgreSQL, Prometheus, Redis, Rook-Ceph, Sealed Secrets,
-  Snapshot Controller, Tempo, Traefik, Vault, Velero, TopoLVM,
-  Democratic-CSI, CDI (Containerized Data Importer), and Keycloak
-  (community chart)
+  repositories at install time): Argo CD, Argo Rollouts, Argo
+  Workflows, cert-manager, CSI Driver NFS, CSI Driver SMB, Descheduler,
+  Elasticsearch, External DNS, External Secrets Operator, Falco, Fluent
+  Bit, Flux, Gatekeeper, Grafana, Harbor, Headlamp, ingress-nginx,
+  Jenkins, Kafka (Strimzi), KEDA, Kibana, Kubescape, Kured, Kyverno,
+  Linkerd + Linkerd CRDs, Local Path Provisioner, Loki, Longhorn,
+  MetalLB, Metrics Server, MinIO, MongoDB (Community Operator), MySQL,
+  NATS, Node Exporter, OAuth2 Proxy, OpenEBS, OpenTelemetry Collector,
+  PostgreSQL, Prometheus, Redis, Rook-Ceph, Sealed Secrets, Snapshot
+  Controller, Tempo, Traefik, Vault, Velero, Vertical Pod Autoscaler,
+  TopoLVM, Democratic-CSI, CDI (Containerized Data Importer), and
+  Keycloak (community chart)
 
 Application and project names above are trademarks of their
 respective owners and are used nominatively to describe

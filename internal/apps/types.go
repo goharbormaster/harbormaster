@@ -50,7 +50,7 @@ type AppFieldSchema struct {
 	Key         string            `json:"key" yaml:"key"`
 	Label       string            `json:"label" yaml:"label"`
 	Labels      map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "select"
+	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "select", "credential"
 	Placeholder string            `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
 	Default     string            `json:"default,omitempty" yaml:"default,omitempty"`
 	Required    bool              `json:"required" yaml:"required"`
@@ -63,6 +63,13 @@ type AppFieldSchema struct {
 type Manager struct {
 	AppsDir string
 	jobMgr  *jobs.Manager
+
+	// secretResolver resolves Quartermaster templates in install
+	// payloads (nil disables templating; see secrets.go).
+	secretResolver SecretResolver
+	// onAppChanged runs after a successful app install/update job
+	// (e.g. to re-sync the cluster DNS app hosts).
+	onAppChanged func(model.ClusterRecord)
 
 	// Catalog cache: ListApps rescans disk (incl. base64 icons) and is
 	// called by findAppByID/GetCNIInstallScript/InstallApp on hot paths.
@@ -110,10 +117,11 @@ type Manager struct {
 	// double-click must not run it twice).
 	plutoGroup singleflight.Group
 
-	// Last Trivy vulnerability scan result per cluster ID
-	// (in-memory; a fresh scan replaces it).
+	// Last Trivy vulnerability scan result per cluster ID, persisted to
+	// <data-dir>/vuln-results.json on every change (loaded lazily).
 	vulnMu      sync.RWMutex
 	vulnResults map[string]*VulnScanResult
+	vulnLoaded  bool
 	// onVulnScanComplete, when set, fires after a scan job finishes
 	// successfully (guarded by vulnMu); used by the host to raise
 	// barrelman alerts with the severity tallies.
@@ -163,8 +171,24 @@ type InstallRequest struct {
 	// template as .Fields.<key>. Missing keys fall back to field
 	// defaults; see resolveAppFieldValues.
 	Fields map[string]string `json:"fields,omitempty"`
+	// Version pins the Helm chart version for remote repository charts
+	// (empty = latest). Validated by validateChartVersion.
+	Version string `json:"version,omitempty"`
 	// Force skips auto-installing required dependencies.
 	Force bool `json:"force,omitempty"`
+}
+
+// AppChartVersions is the published chart version list of one catalog
+// app, newest first (Versions[0] is the latest). Error is set (with an
+// empty list) when the repository index could not be read - the install
+// dialog then falls back to "latest".
+type AppChartVersions struct {
+	AppID    string   `json:"appId"`
+	Chart    string   `json:"chart,omitempty"`
+	RepoURL  string   `json:"repoUrl,omitempty"`
+	Versions []string `json:"versions"`
+	Latest   string   `json:"latest,omitempty"`
+	Error    string   `json:"error,omitempty"`
 }
 
 // Tracking labels injected into every manifest/kustomize resource at
@@ -223,6 +247,9 @@ type InstalledHelmRelease struct {
 	// URL is the resolved web-UI access URL (Ingress host, then
 	// LoadBalancer, then NodePort) when the release exposes one.
 	URL string `json:"url,omitempty"`
+	// URLs lists every access URL of the release (all ingress hosts, root
+	// path only); URL is the first one for legacy consumers.
+	URLs []string `json:"urls,omitempty"`
 }
 
 type helmReleasePayload struct {
