@@ -68,7 +68,7 @@ jobs:
           git config --global init.defaultHash sha256
       - name: Mint token for plugin repos
         id: app_plugins
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
@@ -76,7 +76,7 @@ jobs:
           repositories: ${{ env.PLUGIN_REPOS }}
       - name: Mint token for website repo
         id: app_site
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}

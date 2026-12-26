@@ -224,7 +224,7 @@ jobs:
       - name: Mint GitHub App token
         if: github.event_name == 'schedule' || inputs.target == 'all' || inputs.target == matrix.repo
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.SYNC_APP_ID }}
           private-key: ${{ secrets.SYNC_APP_PRIVATE_KEY }}
