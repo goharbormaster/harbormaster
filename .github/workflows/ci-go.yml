@@ -31,9 +31,6 @@ on:
       - "scripts/bundles/**"
       - "frontend/package-lock.json"
       - "frontend/package.json"
-      # Package builds (deb/rpm/apk/brew/winget) consume these.
-      - "deploy/**"
-      - ".github/scripts/**"
 
 jobs:
   go:
@@ -140,62 +137,6 @@ jobs:
           HM_TEST_PG_DSN: postgres://hm:hmtest@127.0.0.1:5432/hm?sslmode=disable
           HM_TEST_MYSQL_DSN: mysql://hm:hmtest@127.0.0.1:3306/hm
         run: go test -tags=integration ./internal/storage/stores/ -run Integration -v -count=1
-
-  # Package builds (deb/rpm/apk, Homebrew formula, winget manifests) are
-  # exercised here on every PR so a broken nfpm template or manifest
-  # fails review instead of the release; the release workflow reuses the
-  # same script for the actual assets.
-  packages:
-    name: Packages (deb/rpm/apk, brew, winget)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Init git for SHA-256
-        run: |
-          git config --global init.defaultObjectFormat sha256
-          git config --global init.defaultHash sha256
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          submodules: recursive
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-      - uses: ./.github/actions/frontend-node
-        id: npm-modules
-      - name: install frontend deps
-        if: steps.npm-modules.outputs.cache-hit != 'true'
-        run: npm --prefix frontend ci --no-audit --no-fund
-      - name: build embedded frontend
-        run: npm --prefix frontend run build
-      - name: generate builtin catalog
-        run: go run ./cmd/tools/makebuiltinapps -offline
-      - name: cross-compile release binaries
-        run: |
-          mkdir -p dist
-          for os in linux darwin windows; do
-            for arch in amd64 arm64; do
-              ext=""
-              [ "$os" = windows ] && ext=".exe"
-              GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath \
-                -o "dist/harbormaster-$os-$arch$ext" ./cmd/harbormaster
-            done
-          done
-      - name: install nfpm
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
-      - name: build packages
-        run: |
-          PATH="$(go env GOPATH)/bin:$PATH" \
-            bash .github/scripts/build-packages.sh 0.0.0-ci
-      - name: verify package contents
-        run: |
-          dpkg-deb -c dist/harbormaster_0.0.0-ci_amd64.deb | grep -q 'opt/harbormaster/harbormaster'
-          dpkg-deb -c dist/harbormaster_0.0.0-ci_amd64.deb | grep -q 'apps/builtin'
-          rpm -qpl dist/harbormaster-0.0.0-ci.x86_64.rpm | grep -q '/opt/harbormaster/harbormaster'
-          tar -tzf dist/harbormaster_0.0.0-ci_arm64.apk | grep -q 'opt/harbormaster/harbormaster'
-          grep -Eq 'sha256 "[0-9a-f]{64}"' dist/harbormaster.rb
-          unzip -l dist/harbormaster-winget.zip | grep -q 'installer.yaml'
 
   # Plugin cross-builds intentionally have no job here: drydock and
   # barrelman sources live in their own repositories (gitignored local

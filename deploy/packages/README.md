@@ -1,8 +1,8 @@
 # Packages
 
 Distribution packages built from the release binaries by
-`.github/scripts/build-packages.sh` (wired into `.github/workflows/release.yml`,
-validated by the `Packages` job in `ci-go.yml`):
+`.github/scripts/build-packages.sh` in `.github/workflows/release.yml`
+(release tags only - nothing is packaged on pull requests):
 
 | Target | Format | Install |
 |---|---|---|
