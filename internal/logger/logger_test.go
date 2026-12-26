@@ -4,6 +4,8 @@ import (
 	"context"
 	"log/slog"
 	"testing"
+
+	"github.com/hashicorp/go-hclog"
 )
 
 type captureHandler struct {
@@ -38,5 +40,27 @@ func TestHCLogAdapterDemotesPluginProcessExited(t *testing.T) {
 	}
 	if capture.levels[1] != slog.LevelInfo {
 		t.Errorf("normal info level = %v, want INFO", capture.levels[1])
+	}
+}
+
+// StandardWriter backs go-plugin's stdlib-logger bridge: lines must flow
+// through the adapter (level mapping + handler formatting), not raw stdout.
+func TestHCLogAdapterStandardWriterUsesLogger(t *testing.T) {
+	capture := &captureHandler{}
+	adapter := NewHCLogAdapter(slog.New(capture))
+
+	w := adapter.StandardWriter(&hclog.StandardLoggerOptions{InferLevels: true})
+	if _, err := w.Write([]byte("[ERROR] yamux stream reset\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(capture.msgs) != 1 {
+		t.Fatalf("captured %d records, want 1", len(capture.msgs))
+	}
+	if capture.levels[0] != slog.LevelError {
+		t.Errorf("level = %v, want ERROR", capture.levels[0])
+	}
+	if capture.msgs[0] != "yamux stream reset" {
+		t.Errorf("message = %q, want the prefix stripped", capture.msgs[0])
 	}
 }

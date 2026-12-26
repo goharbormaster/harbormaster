@@ -72,6 +72,7 @@ func TestBuildDiskPrepScript(t *testing.T) {
 		"pick_prepared_lvm",
 		"pick_prepared_parted",
 		"already prepared by an earlier run",
+		"already prepared by an earlier run (mounts verified)",
 		"already in volume group",
 		"refusing to repartition a prepared disk",
 	} {

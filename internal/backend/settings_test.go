@@ -252,3 +252,43 @@ func TestSettingsPutRejectsBadOIDCWithoutPersisting(t *testing.T) {
 		t.Error("OIDC must remain disabled after rejected save")
 	}
 }
+
+func TestSettingsPutValidatesMetricHistoryRetention(t *testing.T) {
+	_, handler, _ := newSettingsServer(t)
+	cookies := adminCookies(t, handler)
+
+	put := func(days int) int {
+		t.Helper()
+		payload := settings.Settings{
+			Version: 1,
+			Server:  settings.ServerSettings{LogLevel: "info"},
+			Metrics: settings.MetricsSettings{HistoryRetentionDays: &days},
+		}
+		body, _ := json.Marshal(payload)
+		rec := doReq(handler, http.MethodPut, "/api/settings", string(body),
+			map[string]string{"Content-Type": "application/json"}, cookies)
+		return rec.Code
+	}
+
+	// 0 (disabled) and the 90-day cap are accepted and applied live.
+	if code := put(0); code != http.StatusOK {
+		t.Fatalf("historyRetentionDays=0 status = %d, want 200", code)
+	}
+	if code := put(30); code != http.StatusOK {
+		t.Fatalf("historyRetentionDays=30 status = %d, want 200", code)
+	}
+	if code := put(90); code != http.StatusOK {
+		t.Fatalf("historyRetentionDays=90 status = %d, want 200", code)
+	}
+	rec := doReq(handler, http.MethodGet, "/api/settings", "", nil, cookies)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"historyRetentionDays":90`) {
+		t.Errorf("GET /api/settings after save = %d %s, want historyRetentionDays 90", rec.Code, rec.Body.String())
+	}
+	// Out of range values are rejected.
+	if code := put(91); code != http.StatusBadRequest {
+		t.Errorf("historyRetentionDays=91 status = %d, want 400", code)
+	}
+	if code := put(-1); code != http.StatusBadRequest {
+		t.Errorf("historyRetentionDays=-1 status = %d, want 400", code)
+	}
+}

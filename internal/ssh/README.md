@@ -8,7 +8,7 @@ SSH client primitives for provisioning: connection config (user/password/key, pe
 
 **Types:** `SSHConfig`
 
-**Functions:** `SetInsecureHostKey`, `WaitForSSH`, `RunSSH`, `RunSSHContext`
+**Functions:** `SetInsecureHostKey`, `WaitForSSH`, `RunSSHContext`
 
 **Methods:** `Write`, `Len`, `String`, `LogValue`
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/goharbormaster/harbormaster/internal/auth"
+	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 )
 
@@ -288,7 +289,17 @@ func (s *Server) handleListGroups(w http.ResponseWriter, r *http.Request) {
 		writeDirectoryError(w, err, "list groups")
 		return
 	}
-	writeSettingsJSON(w, http.StatusOK, map[string]any{"groups": groups})
+	// Builtin groups are permanent presets: flag them so the UI never
+	// offers editing or deletion for them.
+	type groupDTO struct {
+		model.UserGroup
+		Builtin bool `json:"builtin,omitempty"`
+	}
+	out := make([]groupDTO, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, groupDTO{UserGroup: g, Builtin: auth.IsBuiltinGroup(g.Name)})
+	}
+	writeSettingsJSON(w, http.StatusOK, map[string]any{"groups": out})
 }
 
 func (s *Server) handleCreateGroup(w http.ResponseWriter, r *http.Request) {

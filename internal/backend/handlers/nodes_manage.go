@@ -188,7 +188,7 @@ func (s *Server) runAddNodeJob(ctx context.Context, cancel context.CancelFunc, j
 	defer cancel()
 
 	connCfg := s.resolvePluginConn(&rec)
-	d, err := s.newDrydock(rec.Platform, connCfg)
+	d, err := s.newDrydock(ctx, rec.Platform, connCfg)
 	if err != nil {
 		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("Failed to initialize drydock: %v", err))
 		return
@@ -210,6 +210,10 @@ func (s *Server) runAddNodeJob(ctx context.Context, cancel context.CancelFunc, j
 		Networks: req.Networks,
 		Template: req.Template,
 		Force:    req.Force,
+	}
+	if err := s.resolveNodeConfigSecrets(ctx, args.Networks, args.Disks); err != nil {
+		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
+		return
 	}
 	if err := d.CreateVM(args); err != nil {
 		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("VM creation failed for %s: %v", nodeName, err))
@@ -455,9 +459,9 @@ func (s *Server) drainAndDeleteK8sNode(ctx context.Context, rec model.ClusterRec
 }
 
 // deleteVMViaDrydock deletes one VM through the cluster's drydock plugin.
-func (s *Server) deleteVMViaDrydock(_ context.Context, rec model.ClusterRecord, nodeName string) error {
+func (s *Server) deleteVMViaDrydock(ctx context.Context, rec model.ClusterRecord, nodeName string) error {
 	connCfg := s.resolvePluginConn(&rec)
-	d, err := s.newDrydock(rec.Platform, connCfg)
+	d, err := s.newDrydock(ctx, rec.Platform, connCfg)
 	if err != nil {
 		return fmt.Errorf("initialize drydock: %w", err)
 	}

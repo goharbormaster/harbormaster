@@ -1,0 +1,16 @@
+# Winget installer manifest (portable server binary), rendered by
+# .github/scripts/build-packages.sh.
+PackageIdentifier: goharbormaster.HarborMaster
+PackageVersion: ${VERSION}
+InstallerType: portable
+Commands:
+  - harbormaster
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/goharbormaster/harbormaster/releases/download/v${VERSION}/harbormaster-windows-amd64.exe
+    InstallerSha256: ${SHA256_WINDOWS_AMD64}
+  - Architecture: arm64
+    InstallerUrl: https://github.com/goharbormaster/harbormaster/releases/download/v${VERSION}/harbormaster-windows-arm64.exe
+    InstallerSha256: ${SHA256_WINDOWS_ARM64}
+ManifestType: installer
+ManifestVersion: 1.6.0

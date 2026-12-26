@@ -2,7 +2,7 @@
 
 `github.com/goharbormaster/harbormaster/cmd/tools/makebuiltinapps`
 
-Generates the built-in app catalog under `apps/builtin` from the single source `scripts/apps.yaml` (app definitions, logos, READMEs).
+Generates the built-in app catalog under `apps/builtin` from the single source `scripts/apps/apps.yaml` (app definitions, logos, READMEs).
 
 ## Exported API
 

@@ -40,6 +40,22 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+            {{- if .Values.dns.enabled }}
+            - name: dns-udp
+              containerPort: {{ .Values.dns.port }}
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: {{ .Values.dns.port }}
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.ingressRelay.enabled }}
+            - name: ingress-http
+              containerPort: {{ .Values.ingressRelay.httpPort }}
+              protocol: TCP
+            - name: ingress-https
+              containerPort: {{ .Values.ingressRelay.httpsPort }}
+              protocol: TCP
+            {{- end }}
           env:
             - name: HARBORMASTER_ADDR
               value: {{ .Values.config.addr | quote }}
@@ -51,6 +67,34 @@ spec:
               value: {{ .Values.config.storeDSN | default (printf "%s/harbormaster.db" .Values.config.dataDir) | quote }}
             - name: HARBORMASTER_TOKEN_GROUP
               value: {{ .Values.config.tokenGroup | quote }}
+            {{- if .Values.dns.enabled }}
+            - name: HARBORMASTER_DNS_ADDR
+              value: {{ .Values.dns.addr | default (printf ":%v" .Values.dns.port) | quote }}
+            {{- if .Values.dns.upstream }}
+            - name: HARBORMASTER_DNS_UPSTREAM
+              value: {{ join "," .Values.dns.upstream | quote }}
+            {{- end }}
+            {{- if .Values.dns.allow }}
+            - name: HARBORMASTER_DNS_ALLOW
+              value: {{ join "," .Values.dns.allow | quote }}
+            {{- end }}
+            {{- if .Values.dns.tsig }}
+            - name: HARBORMASTER_DNS_TSIG
+              value: {{ join "," .Values.dns.tsig | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if .Values.ingressRelay.enabled }}
+            - name: HARBORMASTER_INGRESS_ADDR
+              value: {{ .Values.ingressRelay.addr | default (printf ":%v,:%v" .Values.ingressRelay.httpPort .Values.ingressRelay.httpsPort) | quote }}
+            {{- if .Values.ingressRelay.tlsCertFile }}
+            - name: HARBORMASTER_INGRESS_TLS_CERT_FILE
+              value: {{ .Values.ingressRelay.tlsCertFile | quote }}
+            {{- end }}
+            {{- if .Values.ingressRelay.tlsKeyFile }}
+            - name: HARBORMASTER_INGRESS_TLS_KEY_FILE
+              value: {{ .Values.ingressRelay.tlsKeyFile | quote }}
+            {{- end }}
+            {{- end }}
             {{- if .Values.config.defaultGroup }}
             - name: HARBORMASTER_DEFAULT_GROUP
               value: {{ .Values.config.defaultGroup | quote }}
@@ -208,6 +252,12 @@ spec:
                 secretKeyRef:
                   name: {{ include "harbormaster.secretName" . }}
                   key: HARBORMASTER_LDAP_BIND_PASSWORD
+                  optional: true
+            - name: HARBORMASTER_EXTERNAL_DNS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "harbormaster.secretName" . }}
+                  key: HARBORMASTER_EXTERNAL_DNS_TOKEN
                   optional: true
             {{- range .Values.env }}
             - name: {{ .name }}

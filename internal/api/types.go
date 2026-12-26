@@ -204,14 +204,6 @@ type Client struct {
 	cookie     string
 }
 
-func WithHTTPClient(hc *http.Client) ClientOption {
-	return func(c *Client) {
-		if hc != nil {
-			c.httpClient = hc
-		}
-	}
-}
-
 // WithToken sets the bearer token sent to authenticated APIs
 // (HARBORMASTER_TOKEN). Empty means unauthenticated (local/dev mode).
 func WithToken(token string) ClientOption {

@@ -7,7 +7,7 @@ import (
 )
 
 // TestBuiltinCatalogValidity guards the shipped catalog (apps/builtin,
-// generated from scripts/apps.yaml by cmd/tools/makebuiltinapps):
+// generated from scripts/apps/apps.yaml by cmd/tools/makebuiltinapps):
 // every builtin must be installable-shaped for its declared type.
 func TestBuiltinCatalogValidity(t *testing.T) {
 	root := filepath.Join("..", "..", "apps")
@@ -84,7 +84,7 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 			}
 			fieldKeys[f.Key] = true
 			switch f.Type {
-			case "", "text", "password", "number", "select":
+			case "", "text", "password", "number", "select", "credential":
 			default:
 				t.Errorf("%s: field %q unknown type %q", app.ID, f.Key, f.Type)
 			}
@@ -97,7 +97,7 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 		t.Fatalf("expected at least 20 builtin apps, got %d", builtinCount)
 	}
 	// Regression: loki was added to apps/builtin by hand without a catalog
-	// entry in scripts/apps.yaml; the generator -check guards this now.
+	// entry in scripts/apps/apps.yaml; the generator -check guards this now.
 	if !seen["loki"] {
 		t.Error("loki missing from builtin catalog")
 	}

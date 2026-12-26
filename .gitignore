@@ -31,9 +31,13 @@ credentials/
 # Node (frontend tooling)
 node_modules/
 
-# Generated builtin app catalog (source: scripts/apps.yaml;
+# Generated builtin app catalog (source: scripts/apps/apps.yaml;
 # regenerate with: go run ./cmd/tools/makebuiltinapps)
 /apps/
+
+# Generated builtin app bundles (source: scripts/bundles/bundles.yaml;
+# regenerate with: go run ./cmd/tools/makebuiltinbundles)
+/bundles/
 
 # Local runtime directories (root-anchored; nested dirs such as
 # cmd/tools/ are unaffected)

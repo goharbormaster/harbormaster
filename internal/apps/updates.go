@@ -206,11 +206,11 @@ func groupManifestInstances(objs []InstalledManifestObject) []manifestInstance {
 	return out
 }
 
-// --- Helm repo index (latest chart version) ---
+// --- Helm repo index (chart versions) ---
 
 type repoIndexCacheEntry struct {
-	latestByChart map[string]string
-	expiresAt     time.Time
+	versionsByChart map[string][]string
+	expiresAt       time.Time
 }
 
 type helmRepoIndex struct {
@@ -220,44 +220,57 @@ type helmRepoIndex struct {
 }
 
 // latestChartVersion returns the newest version of chartName
-// published in the repository at repoURL (its index.yaml), using a
-// short-lived per-repo cache.
+// published in the repository at repoURL (its index.yaml).
 func (m *Manager) latestChartVersion(ctx context.Context, repoURL, chartName string) (string, error) {
+	versions, err := m.chartVersions(ctx, repoURL, chartName)
+	if err != nil {
+		return "", err
+	}
+	return versions[0], nil
+}
+
+// chartVersions returns every version of chartName published in the
+// repository at repoURL, newest first (index 0 is the latest), using a
+// short-lived per-repo cache shared with the update checks.
+func (m *Manager) chartVersions(ctx context.Context, repoURL, chartName string) ([]string, error) {
 	repoURL = strings.TrimSpace(repoURL)
 	chartName = strings.TrimSpace(chartName)
 	if repoURL == "" || chartName == "" {
-		return "", fmt.Errorf("missing chart repository or chart name")
+		return nil, fmt.Errorf("missing chart repository or chart name")
 	}
 
 	m.indexMu.Lock()
 	if entry, ok := m.indexCache[repoURL]; ok && time.Now().Before(entry.expiresAt) {
 		m.indexMu.Unlock()
-		if v, found := entry.latestByChart[chartName]; found {
-			return v, nil
+		if v, found := entry.versionsByChart[chartName]; found {
+			return slices.Clone(v), nil
 		}
-		return "", fmt.Errorf("chart %q not found in repository index at %s", chartName, repoURL)
+		return nil, fmt.Errorf("chart %q not found in repository index at %s", chartName, repoURL)
 	}
 	m.indexMu.Unlock()
 
-	latest, err := fetchLatestChartVersions(ctx, repoURL)
+	all, err := fetchChartVersions(ctx, repoURL)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	m.indexMu.Lock()
 	if m.indexCache == nil {
 		m.indexCache = make(map[string]repoIndexCacheEntry)
 	}
-	m.indexCache[repoURL] = repoIndexCacheEntry{latestByChart: latest, expiresAt: time.Now().Add(indexCacheTTL)}
+	m.indexCache[repoURL] = repoIndexCacheEntry{versionsByChart: all, expiresAt: time.Now().Add(indexCacheTTL)}
 	m.indexMu.Unlock()
 
-	if v, found := latest[chartName]; found {
-		return v, nil
+	if v, found := all[chartName]; found {
+		return slices.Clone(v), nil
 	}
-	return "", fmt.Errorf("chart %q not found in repository index at %s", chartName, repoURL)
+	return nil, fmt.Errorf("chart %q not found in repository index at %s", chartName, repoURL)
 }
 
-func fetchLatestChartVersions(ctx context.Context, repoURL string) (map[string]string, error) {
+// fetchChartVersions downloads a repository's index.yaml and returns
+// each chart's versions, newest first and de-duplicated. The index's own
+// entry order is not trusted (it is whatever the publisher wrote).
+func fetchChartVersions(ctx context.Context, repoURL string) (map[string][]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, helmIndexFetchTimeout)
 	defer cancel()
 	url := strings.TrimSuffix(repoURL, "/") + "/index.yaml"
@@ -282,19 +295,69 @@ func fetchLatestChartVersions(ctx context.Context, repoURL string) (map[string]s
 	if err := yaml.Unmarshal(data, &idx); err != nil {
 		return nil, fmt.Errorf("parsing Helm repo index %s: %w", url, err)
 	}
-	latest := make(map[string]string, len(idx.Entries))
-	for chart, versions := range idx.Entries {
-		best := ""
-		for _, v := range versions {
-			if v.Version != "" && (best == "" || CompareVersions(v.Version, best) > 0) {
-				best = v.Version
+	all := make(map[string][]string, len(idx.Entries))
+	for chart, entries := range idx.Entries {
+		seen := make(map[string]bool, len(entries))
+		versions := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if e.Version == "" || seen[e.Version] {
+				continue
 			}
+			seen[e.Version] = true
+			versions = append(versions, e.Version)
 		}
-		if best != "" {
-			latest[chart] = best
+		if len(versions) == 0 {
+			continue
 		}
+		slices.SortFunc(versions, func(a, b string) int { return CompareVersions(b, a) })
+		all[chart] = versions
 	}
-	return latest, nil
+	return all, nil
+}
+
+// ListChartVersions returns the published versions of a catalog app's
+// Helm chart, newest first (Versions[0] is the latest). It never fails on
+// an unreachable repository index: the result then carries an empty list
+// and Error, so the install dialog can fall back to "latest".
+func (m *Manager) ListChartVersions(ctx context.Context, appID string) (AppChartVersions, error) {
+	pkg, err := m.findAppByID(appID)
+	if err != nil {
+		return AppChartVersions{}, err
+	}
+	if pkg.Type != AppTypeHelm || strings.TrimSpace(pkg.HelmRepoURL) == "" {
+		return AppChartVersions{}, fmt.Errorf("app %q has no remote Helm chart", appID)
+	}
+	chart := pkg.HelmChart
+	if i := strings.LastIndex(chart, "/"); i >= 0 {
+		chart = chart[i+1:]
+	}
+	repoURL := m.resolvedHelmRepoURL(pkg)
+	out := AppChartVersions{AppID: pkg.ID, Chart: chart, RepoURL: repoURL, Versions: []string{}}
+	versions, err := m.chartVersions(ctx, repoURL, chart)
+	if err != nil {
+		out.Error = err.Error()
+		return out, nil
+	}
+	out.Versions = versions
+	out.Latest = versions[0]
+	return out, nil
+}
+
+// chartVersionRe is the accepted shape of an operator-selected chart
+// version: it must never start with "-" (that would read as a flag).
+var chartVersionRe = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]*$`)
+
+// validateChartVersion rejects empty-or-malformed explicit versions;
+// "" (latest) is always allowed.
+func validateChartVersion(v string) error {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil
+	}
+	if !chartVersionRe.MatchString(v) {
+		return fmt.Errorf("invalid chart version %q", v)
+	}
+	return nil
 }
 
 // --- Update overview ---

@@ -25,10 +25,7 @@ type docEntry struct {
 // docIndex lists every embedded document with its first heading
 // (or a prettified file name) as the title.
 func docIndex() []docEntry {
-	var paths []string
-	for _, f := range []string{"INSTALL.md", "README.md"} {
-		paths = append(paths, f)
-	}
+	paths := []string{"INSTALL.md", "README.md"}
 	if entries, err := harbormaster.DocsFS.ReadDir("docs"); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {

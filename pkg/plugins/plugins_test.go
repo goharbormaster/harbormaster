@@ -29,6 +29,23 @@ func TestPluginConfigStructuredRoundTrip(t *testing.T) {
 	}
 }
 
+// A reused PluginConfig must not keep stale namespaces when the legacy
+// empty flat form is decoded (every branch clears the fields it does
+// not set, this one used to keep Settings).
+func TestPluginConfigLegacyEmptyResetsAllNamespaces(t *testing.T) {
+	cfg := PluginConfig{
+		Conn:       map[string]string{"a": "b"},
+		Additional: map[string]string{"c": "d"},
+		Settings:   map[string]string{"e": "f"},
+	}
+	if err := json.Unmarshal([]byte("{}"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Conn != nil || cfg.Additional != nil || cfg.Settings != nil {
+		t.Errorf("legacy empty form must clear every namespace, got %+v", cfg)
+	}
+}
+
 // legacyPluginService mimics a pre-settings plugin binary: it exports
 // every historical RPC method except GetSettingsSchema.
 type legacyPluginService struct{}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -207,6 +208,7 @@ func ScanImage(ctx context.Context, bin, cacheDir, imageRef string) ([]Vulnerabi
 		imageRef,
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
+	proc.Hide(cmd)
 	if cacheDir != "" {
 		cmd.Env = append(os.Environ(), "TRIVY_CACHE_DIR="+filepath.Join(cacheDir, "cache"))
 	}
@@ -226,6 +228,11 @@ func ScanImage(ctx context.Context, bin, cacheDir, imageRef string) ([]Vulnerabi
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			msg = runErr.Error()
+		}
+		// Trivy's "not found in docker/containerd/podman/remote" wall is
+		// noise: the image simply isn't in any registry we can reach.
+		if strings.Contains(msg, "unable to find the specified image") {
+			return nil, fmt.Errorf("image %s is not available in a registry (locally built or imported images cannot be scanned remotely)", imageRef)
 		}
 		// Trivy progress noise goes to stderr; keep the tail.
 		if lines := strings.Split(msg, "\n"); len(lines) > 6 {

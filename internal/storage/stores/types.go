@@ -191,3 +191,57 @@ type SQLBlueprintStore struct {
 	tuning SQLTuning
 	shared bool
 }
+
+// ErrNetworkPoolNotFound is returned (wrapped) by pool lookups when no
+// pool with the given ID exists.
+var ErrNetworkPoolNotFound = errors.New("network pool not found")
+
+// ErrDNSRecordNotFound is returned (wrapped) by record lookups when no
+// record with the given ID exists.
+var ErrDNSRecordNotFound = errors.New("dns record not found")
+
+// ErrDNSZoneNotFound is returned (wrapped) by zone lookups when no zone
+// with the given domain exists.
+var ErrDNSZoneNotFound = errors.New("dns zone not found")
+
+type JSONNetworkPoolStore struct {
+	mu     sync.RWMutex
+	path   string
+	pools  map[string]model.NetworkPool
+	saveFn func([]model.NetworkPool) error
+}
+
+type SQLNetworkPoolStore struct {
+	driver string
+	db     *sql.DB
+	tuning SQLTuning
+	shared bool
+}
+
+type JSONDNSRecordStore struct {
+	mu      sync.RWMutex
+	path    string
+	records map[string]model.DNSRecord
+	saveFn  func([]model.DNSRecord) error
+}
+
+type SQLDNSRecordStore struct {
+	driver string
+	db     *sql.DB
+	tuning SQLTuning
+	shared bool
+}
+
+type JSONDNSZoneStore struct {
+	mu     sync.RWMutex
+	path   string
+	zones  map[string]model.DNSZone
+	saveFn func([]model.DNSZone) error
+}
+
+type SQLDNSZoneStore struct {
+	driver string
+	db     *sql.DB
+	tuning SQLTuning
+	shared bool
+}

@@ -52,7 +52,9 @@ Delete rules (`DELETE /api/domains/{domain}`, `domains:write`):
 - No managed record → 404 (including derived-only domains; move or
   delete their clusters first).
 - Managed record still referenced by clusters → 409.
-- Empty managed record → deleted.
+- Empty managed record → deleted together with its DNS zone and manual
+  records, its domain-scoped address pools (global pools stay), and its
+  domain barrelman scope.
 
 The Domains view (top navigation) groups clusters by domain:
 
@@ -77,6 +79,12 @@ The Domains view (top navigation) groups clusters by domain:
     count, last activity. Jobs are keyed by subject (falling back
     to username); legacy jobs without a cluster ID match by cluster
     name.
+  - **Networks**: the domain's address pools (domain-scoped and global)
+    with CIDR, gateway, VLAN and scope.
+  - **DNS zones**: the domain's forward zones (its own and each cluster's
+    `clusterDomain` zone) and the generated PTR zones, with kind, serial,
+    primary NS, cluster count and manual/generated record counts; click
+    through to the zone detail.
 
 Creating a managed record requires `domains:write`. Domains are a
 grouping/inspection concept only: they do not restrict which

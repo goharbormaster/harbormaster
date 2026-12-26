@@ -1,0 +1,19 @@
+package model
+
+import "time"
+
+// MetricSample is one downsampled resource sample of a cluster - the
+// server-side history behind the Monitoring charts. It survives page
+// refreshes and is shared by every HA replica (stored in the entity
+// store, one row per cluster and minute).
+type MetricSample struct {
+	ClusterID  string    `json:"clusterId"`
+	Timestamp  time.Time `json:"timestamp"`
+	CPUPercent float64   `json:"cpuPercent"`
+	MemPercent float64   `json:"memPercent"`
+	Pods       int       `json:"pods,omitempty"`
+	// Capacity at sample time (summed node allocatable), for the
+	// capacity trend of the whole/domain scopes.
+	CPUTotalCores float64 `json:"cpuTotalCores,omitempty"`
+	MemTotalBytes int64   `json:"memTotalBytes,omitempty"`
+}

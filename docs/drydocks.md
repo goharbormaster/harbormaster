@@ -113,7 +113,7 @@ type ConnFieldSchema struct {
     Key         string // Map key passed into PluginConfig.Conn[Key]
     Label       string // Human-readable field label in the UI
     Labels      map[string]string // Optional localized labels by language code; falls back to Label
-    Type        string // "text", "password", "number", or "stringlist" (conn fields are never rendered as select)
+    Type        string // "text", "password", "number", "stringlist" or "credential" (conn fields are never rendered as select)
     Placeholder string // Optional input placeholder
     Default     string // Optional default value
     Hint        string // Optional how-to-fill help shown in the UI's press-to-show field hint
@@ -136,7 +136,7 @@ type PerNodeFieldSchema = AdditionalFieldSchema
 type SettingsFieldSchema struct {
     Key         string   // Map key passed into PluginConfig.Settings[Key]
     Label       string   // Human-readable field label in the UI
-    Type        string   // "text", "password", "number", "select", "checkbox", or "stringlist"
+    Type        string   // "text", "password", "number", "select", "checkbox", "stringlist" or "credential"
     Placeholder string   // Optional input placeholder
     Default     string   // Optional default value (also the fallback when unset)
     Required    bool     // Marks the field as required in the UI
@@ -151,11 +151,13 @@ type SettingsFieldSchema struct {
 
 ### Plugin settings (operator-editable, server-wide)
 
-`GetSettingsSchema()` is a required part of the contract. Declare server-wide values there — timeouts, poll intervals, default paths — instead of hard-coding constants. The host renders the schema in **Settings → Drydocks** (each drydock's settings card starts collapsed — click its header to show/hide the fields), persists values under `plugins.<plugin-name>` in `settings.json`, and delivers them on every `Init` as `PluginConfig.Settings` (injected by the host's `newDrydock`; settings never come from the deploy form or the stored cluster record). The host does not fill in defaults: treat unset/invalid values by falling back to your `Default` (or an internal constant) in `Init`. The VMware Workstation plugin is the worked example: `operationTimeoutSeconds`, `ipLookupTimeoutSeconds`, and `ipPollIntervalSeconds` are parsed in `Init` with constant fallbacks.
+`GetSettingsSchema()` is a required part of the contract. Declare server-wide values there — timeouts, poll intervals, default paths — instead of hard-coding constants. The host renders the schema in **Settings → Drydocks** (each drydock's settings card starts collapsed — click its header to show/hide the fields), persists values under `plugins.<plugin-name>` in `settings.json`, and delivers them on every `Init` as `PluginConfig.Settings` (injected by the host's `newDrydock`; settings never come from the deploy form or the stored cluster record). Values of `credential` type (or any value written as `qm:<id>`) are resolved from Quartermaster to plaintext for the `Init` call only; the stored config keeps the reference. The host does not fill in defaults: treat unset/invalid values by falling back to your `Default` (or an internal constant) in `Init`. The VMware Workstation plugin is the worked example: `operationTimeoutSeconds`, `ipLookupTimeoutSeconds`, and `ipPollIntervalSeconds` are parsed in `Init` with constant fallbacks.
 
 Labels/descriptions are localizable: `Labels` (and `Descriptions` for settings) map language codes to text; the UI falls back to `Label`/`Description`.
 
 **Field hints:** set `Hint` (with localized `Hints`) on every field — connection, additional, per-node, and settings. The host UI shows it in the press-to-show info panel next to the field label (together with synthesized required/default/placeholder/options lines), so operators always have in-context guidance on how to fill the field. Every bundled drydock (and barrelman) field carries one; keep hints short, concrete, and format-focused (units, examples, where the value comes from).
+
+**`credential` fields** render as a Quartermaster picker (a dropdown of vault entries filtered by kind, with a plain `qm:<id>` reference as the stored value). The host resolves the reference to plaintext only for the `Init` call — the stored config (settings, connection, additional and per-node values) keeps the reference and the resolved secret is never persisted or logged. Use it for API tokens, passwords and any secret a plugin needs; the plugin receives the plaintext value in its config like any other field. Plugins built against an older SDK treat it as a plain string.
 
 **`stringlist` fields** render as repeatable text rows with Add/Remove buttons (no comma typing needed — pasting a comma-separated value and clicking Add splits it into separate rows). The stored value is the entries joined with `,`, so plugins parse it with a simple comma split. Use it for placement lists that nodes round-robin across — e.g. vSphere `datacenters`/`networks`, Proxmox `nodes`, Hetzner `locations`, OpenStack `networks`/`availabilityZones`. Distribution is by node number parsed from the generated node name (`worker-01` → first entry, `worker-02` → second, wrapping), which is deterministic across independent per-VM `CreateVM` calls.
 
@@ -397,6 +399,10 @@ harbormaster drydock install <author>/<repo> --from-source
   (override with `HARBORMASTER_PLUGIN_INDEX_URL`), using the index's
   pinned `latest` version when set, otherwise the repo's latest
   release. Unknown names list the available plugins from the index.
+  The index is Ed25519-signed (`plugins.json.sig`) and refused when
+  the signature does not verify against the public key compiled into
+  the CLI; a mirror that re-signs the index sets
+  `HARBORMASTER_PLUGIN_INDEX_PUBKEY` (hex) to its own public key.
 
 - **Release mode (default):** fetches the latest release (or `-version` tag) of the GitHub repo, selects the asset for the local platform (`<repo>-<goos>-<goarch>` with optional `.hdp`/`.exe`/`.tar.gz`/`.tgz`, or `<repo>.tar.gz`/`.tgz`), and **requires** a `checksums.txt`/`sha256sums.txt` release asset whose SHA-256 entry matches the downloaded asset — installs without a verifiable checksum are refused unless `--allow-unverified` is passed. Tarball assets are unpacked for the binary (entry named `<repo>`, `<repo>.hdp`, or `<repo>.exe` preferred) and an optional `README.md`.
 - **`--from-source`:** clones the repo shallowly (`git clone --depth 1`, `--branch <version>` or HEAD), finds the plugin entrypoint (shallowest Go module containing `package main`, at most 3 levels deep), and builds it with the local Go toolchain (`CGO_ENABLED=0`, `GOOS`/`GOARCH` = local platform). The module's (or repo root's) `README.md` is uploaded alongside.

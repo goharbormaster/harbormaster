@@ -1,5 +1,19 @@
 package plugins
 
+// Schema field types shared by the host UI and plugins. A
+// FieldTypeCredential value is a secret or a Quartermaster reference
+// ("qm:<credential-id>"): the host resolves references right before
+// Init/delivery, so plugins always receive the plaintext secret.
+const (
+	FieldTypeText       = "text"
+	FieldTypePassword   = "password"
+	FieldTypeNumber     = "number"
+	FieldTypeStringList = "stringlist"
+	FieldTypeCredential = "credential"
+	FieldTypeSelect     = "select"
+	FieldTypeCheckbox   = "checkbox"
+)
+
 // PowerState is a VM power state reported by drydock plugins.
 type PowerState string
 
@@ -22,7 +36,7 @@ type ConnFieldSchema struct {
 	// both fall back to Hint.
 	Hint        string            `json:"hint,omitempty" yaml:"hint,omitempty"`
 	Hints       map[string]string `json:"hints,omitempty" yaml:"hints,omitempty"`
-	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "stringlist" (repeatable text rows; value is comma-joined)
+	Type        string            `json:"type" yaml:"type"` // "text", "password", "number", "stringlist" (repeatable text rows; value is comma-joined), "credential" (secret or Quartermaster "qm:<id>" reference, resolved at Init)
 	Placeholder string            `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
 	Default     string            `json:"default,omitempty" yaml:"default,omitempty"`
 	// Options lists allowed values for select-typed fields. Used by
@@ -68,7 +82,7 @@ type SettingsFieldSchema struct {
 	// Labels localizes Label by language code; Descriptions likewise
 	// localizes Description. Both fall back to the singular fields.
 	Labels       map[string]string `json:"labels,omitempty" yaml:"labels,omitempty"`
-	Type         string            `json:"type" yaml:"type"` // "text", "password", "number", "select", "checkbox", "stringlist"
+	Type         string            `json:"type" yaml:"type"` // "text", "password", "number", "select", "checkbox", "stringlist", "credential" (secret or Quartermaster "qm:<id>" reference, resolved before Init)
 	Placeholder  string            `json:"placeholder,omitempty" yaml:"placeholder,omitempty"`
 	Default      string            `json:"default,omitempty" yaml:"default,omitempty"`
 	Required     bool              `json:"required" yaml:"required"`

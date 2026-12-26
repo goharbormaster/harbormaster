@@ -2,7 +2,7 @@
 
 `github.com/goharbormaster/harbormaster/internal/config`
 
-Runtime configuration: defaults from flags and `HARBORMASTER_*` environment, persisted settings overlay, derived data-dir paths (`AppsDir`, `KubeconfigsDir`, `DrydocksDir`, `BarrelmenDir` recomputed from `DataDir` on every `Normalize`), and validation for auth, OIDC, LDAP and cluster provisioning inputs.
+Runtime configuration: defaults from flags and `HARBORMASTER_*` environment, persisted settings overlay, derived data-dir paths (`AppsDir`, `KubeconfigsDir`, `DrydocksDir`, `BarrelmenDir` recomputed from `DataDir` on every `Normalize`), and validation for auth, OIDC, LDAP and cluster provisioning inputs. Also carries the embedded DNS settings (`DNSAddr`, `DNSUpstream`, `DNSAllow`, `DNSTSIG`, `DNSAutoZoneDisabled`, `DNSPTRRecords`), the ingress relay (`IngressAddr`, `IngressTLSCertFile`, `IngressTLSKeyFile`), the ExternalDNS token (`ExternalDNSToken`), the Quartermaster key (`QuartermasterKey`, `QuartermasterKeyFile`) and metric-history retention (`MetricsHistoryRetentionDays`, default `DefaultMetricsHistoryRetentionDays` = 7).
 
 Package documentation:
 

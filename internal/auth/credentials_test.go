@@ -89,3 +89,38 @@ func TestCredentialStoreNotFound(t *testing.T) {
 		t.Fatal("want not-found error")
 	}
 }
+
+type fakeCredentialBackend struct {
+	creds []OIDCCredential
+}
+
+func (f *fakeCredentialBackend) Load(context.Context) ([]OIDCCredential, error) {
+	return f.creds, nil
+}
+
+func (f *fakeCredentialBackend) Save(_ context.Context, creds []OIDCCredential) error {
+	f.creds = creds
+	return nil
+}
+
+func TestCredentialStoreBackend(t *testing.T) {
+	fb := &fakeCredentialBackend{}
+	store, err := NewCredentialStoreWithBackend(t.TempDir(), fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put(OIDCCredential{Subject: "local:admin", Issuer: "https://idp", ClientID: "cid", RefreshToken: "rt"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(fb.creds) != 1 || fb.creds[0].RefreshToken != "rt" {
+		t.Fatalf("backend creds = %+v", fb.creds)
+	}
+	// A second store on the same backend sees the persisted credential.
+	reopened, err := NewCredentialStoreWithBackend(t.TempDir(), fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reopened.Get("local:admin", "https://idp", "cid"); !ok {
+		t.Fatal("credential not loaded from the backend")
+	}
+}

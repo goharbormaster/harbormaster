@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/goharbormaster/harbormaster/internal/dns"
 	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/storage"
 )
@@ -151,6 +152,30 @@ type domainError struct {
 	Error       string `json:"error"`
 }
 
+// domainNetwork is one address pool applying to a domain (scoped to it
+// or global).
+type domainNetwork struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	CIDR    string `json:"cidr"`
+	Gateway string `json:"gateway,omitempty"`
+	VLAN    int    `json:"vlan,omitempty"`
+	Global  bool   `json:"global"`
+}
+
+// domainDNSZone is one DNS zone belonging to a domain (its own, a
+// cluster's clusterDomain, or a PTR zone generated from an address pool).
+type domainDNSZone struct {
+	Domain           string `json:"domain"`
+	Kind             string `json:"kind"` // forward | reverse
+	Serial           uint32 `json:"serial"`
+	PrimaryNS        string `json:"primaryNs,omitempty"`
+	PTREnabled       bool   `json:"ptrEnabled,omitempty"`
+	Clusters         int    `json:"clusters"`
+	ManualRecords    int    `json:"manualRecords"`
+	GeneratedRecords int    `json:"generatedRecords"`
+}
+
 type domainDetail struct {
 	Domain        string                 `json:"domain"`
 	Description   string                 `json:"description,omitempty"`
@@ -162,6 +187,8 @@ type domainDetail struct {
 	Clusters      []domainClusterSummary `json:"clusters"`
 	Apps          []domainApp            `json:"apps"`
 	Users         []domainUser           `json:"users"`
+	Networks      []domainNetwork        `json:"networks"`
+	DNSZones      []domainDNSZone        `json:"dnsZones"`
 	Errors        []domainError          `json:"errors,omitempty"`
 }
 
@@ -198,6 +225,8 @@ func (s *Server) HandleGetDomain(w http.ResponseWriter, r *http.Request) {
 		Clusters: []domainClusterSummary{},
 		Apps:     []domainApp{},
 		Users:    []domainUser{},
+		Networks: []domainNetwork{},
+		DNSZones: []domainDNSZone{},
 	}
 	if len(recs) > 0 {
 		detail.Domain = domainOf(recs[0])
@@ -229,7 +258,138 @@ func (s *Server) HandleGetDomain(w http.ResponseWriter, r *http.Request) {
 	}
 
 	detail.Users = s.domainUsers(ctx, ids, names)
+	detail.Networks = s.domainNetworks(ctx, detail.Domain)
+	detail.DNSZones = s.domainDNSZones(ctx, detail.Domain, recs)
 	writeJSON(w, http.StatusOK, detail)
+}
+
+// deleteDomainPools removes the address pools scoped to a domain
+// (global pools are shared and stay).
+func (s *Server) deleteDomainPools(ctx context.Context, domain string) {
+	if s.networkPools == nil {
+		return
+	}
+	pools, err := s.networkPools.List(ctx)
+	if err != nil {
+		slog.Warn("domain delete: list pools failed", "domain", domain, "error", err)
+		return
+	}
+	domain = model.NormalizeDNSDomain(domain)
+	for _, pool := range pools {
+		if model.NormalizeDNSDomain(pool.Domain) != domain {
+			continue
+		}
+		if err := s.networkPools.Delete(ctx, pool.ID); err != nil {
+			slog.Warn("domain delete: pool delete failed", "pool", pool.Name, "error", err)
+		}
+	}
+}
+
+// domainNetworks lists the address pools that apply to a domain
+// (scoped to it, plus global pools).
+func (s *Server) domainNetworks(ctx context.Context, domain string) []domainNetwork {
+	out := []domainNetwork{}
+	if s.networkPools == nil {
+		return out
+	}
+	pools, err := s.networkPools.List(ctx)
+	if err != nil {
+		slog.Warn("domain networks: list pools failed", "domain", domain, "error", err)
+		return out
+	}
+	domain = model.NormalizeDNSDomain(domain)
+	for _, pool := range pools {
+		poolDomain := model.NormalizeDNSDomain(pool.Domain)
+		if poolDomain != "" && poolDomain != domain {
+			continue
+		}
+		out = append(out, domainNetwork{
+			ID: pool.ID, Name: pool.Name, CIDR: pool.CIDR,
+			Gateway: pool.Gateway, VLAN: pool.VLAN, Global: poolDomain == "",
+		})
+	}
+	slices.SortFunc(out, func(a, b domainNetwork) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// domainDNSZones lists the zones belonging to a domain: the zone of the
+// domain itself and the clusterDomain zones of its clusters.
+func (s *Server) domainDNSZones(ctx context.Context, domain string, clusters []model.ClusterRecord) []domainDNSZone {
+	out := []domainDNSZone{}
+	if s.dnsZones == nil {
+		return out
+	}
+	manual := map[string]int{}
+	if s.dnsRecords != nil {
+		if records, err := s.dnsRecords.List(ctx); err == nil {
+			for _, rec := range records {
+				manual[model.NormalizeDNSDomain(rec.Domain)]++
+			}
+		}
+	}
+	// Forward zones: the domain itself and its clusters' clusterDomains.
+	names := map[string]bool{}
+	real := func(d string) bool { return d != "" && d != "external" && d != "default" }
+	if d := model.NormalizeDNSDomain(domain); real(d) {
+		names[d] = true
+	}
+	for _, rec := range clusters {
+		if d := model.NormalizeDNSDomain(rec.Config.ClusterDomain); real(d) {
+			names[d] = true
+		}
+	}
+	for name := range names {
+		if dns.IsReverseZone(name) {
+			continue // reverse zones come from the pools below
+		}
+		zone, err := s.dnsZones.Get(ctx, name)
+		if err != nil {
+			continue // no zone for this name
+		}
+		zone = zone.WithDefaults()
+		count := 0
+		for _, rec := range clusters {
+			if model.NormalizeDNSDomain(rec.Config.ClusterDomain) == name {
+				count++
+			}
+		}
+		out = append(out, domainDNSZone{
+			Domain: name, Kind: "forward", Serial: zone.Serial, PrimaryNS: zone.PrimaryNS,
+			PTREnabled: zone.PTREnabled, Clusters: count, ManualRecords: manual[name],
+		})
+	}
+	// PTR zones: the reverse zone of every pool applying to the domain.
+	if s.PTRRecordsEnabled() && s.networkPools != nil {
+		if pools, err := s.networkPools.List(ctx); err == nil {
+			domainName := model.NormalizeDNSDomain(domain)
+			seen := map[string]bool{}
+			for _, pool := range pools {
+				poolDomain := model.NormalizeDNSDomain(pool.Domain)
+				if poolDomain != "" && poolDomain != domainName {
+					continue
+				}
+				zoneName, err := dns.ReverseZoneName(pool.CIDR)
+				if err != nil || seen[zoneName] {
+					continue
+				}
+				seen[zoneName] = true
+				generated := dns.BuildReverseEntries(zoneName, dns.PTRTargets(pool, clusters))
+				zone := model.DNSZone{Domain: zoneName}.WithDefaults()
+				if stored, err := s.dnsZones.Get(ctx, zoneName); err == nil {
+					zone = stored.WithDefaults()
+				} else {
+					zone.Serial = dns.SerialFor(generated)
+				}
+				out = append(out, domainDNSZone{
+					Domain: zoneName, Kind: "reverse", Serial: zone.Serial,
+					PrimaryNS: zone.PrimaryNS, ManualRecords: manual[zoneName],
+					GeneratedRecords: len(generated),
+				})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b domainDNSZone) int { return strings.Compare(a.Domain, b.Domain) })
+	return out
 }
 
 // domainAppsForCluster aggregates Helm releases and manifest-app
@@ -520,6 +680,7 @@ func (s *Server) HandleCreateDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save domain: "+err.Error())
 		return
 	}
+	s.ensureDomainZone(r.Context(), name)
 	s.dispatchEvent("domain.created", "info", fmt.Sprintf("Domain %q created", name), domain.Description, "domain", nil,
 		map[string]string{"domain": name})
 	writeJSON(w, http.StatusCreated, domain)
@@ -619,6 +780,10 @@ func (s *Server) HandleDeleteDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to delete domain: "+err.Error())
 		return
 	}
+	// Deleting a domain deletes its DNS zone, manual records and the
+	// address pools scoped to it (global pools are shared and stay).
+	s.deleteDNSZoneData(r.Context(), name)
+	s.deleteDomainPools(r.Context(), name)
 	if s.barrelmen != nil {
 		s.barrelmen.SetDomainScope(name, model.BarrelmanScopeConfig{})
 	}

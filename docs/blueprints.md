@@ -3,9 +3,11 @@
 Blueprints are saved, reusable cluster specifications: everything the
 create-cluster form collects (drydock platform and connection, node
 pools, Kubernetes version, CNI/CRI/CSI selection with their fields and
-values, OIDC/webhook/autoscaler settings, and an optional app set). A
-blueprint is **not** a live cluster - starting a cluster from one opens
-the create form prefilled for review before anything is deployed.
+values, OIDC/webhook/autoscaler settings, per-cluster `clusterDomain`
+and `ingressAddress`, Bilge `garbageCollector` settings, and an
+optional app set). A blueprint is **not** a live cluster - starting a
+cluster from one opens the create form prefilled for review before
+anything is deployed.
 
 ## Where they live
 
@@ -52,6 +54,8 @@ In a cluster's **Settings** tab, *Save as blueprint* captures the stored
 cluster configuration, platform and drydock connection under a name you
 choose. Plaintext SSH passwords/keys are never stored in a blueprint:
 only Quartermaster references (or empty fields to fill at create time).
+App `valuesYaml`/`fields` may contain `{{ Quartermaster.<name-or-id> }}`
+/ `{{ qm:<id> }}` templating, resolved server-side at install time.
 
 ## Import and export
 

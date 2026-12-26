@@ -12,6 +12,8 @@ Endpoints (all under `/api/clusters/{id}`):
 | `POST /updates/pluto-scan` | Pluto scan for a target version | `apps:read` |
 | `POST /updates/app` | update one installed app | `apps:install` |
 | `POST /updates/kubernetes` | start a Kubernetes upgrade | `clusters:deploy` |
+| `GET /apps/{ns}/{release}/values` | load an installed Helm release's current values (Edit values) | `apps:read` |
+| `POST /apps/{ns}/{release}/values` | save edited values through the update job | `apps:install` |
 
 ## Application updates
 
@@ -36,7 +38,10 @@ they differ:
 **Update** (`POST /updates/app`) re-runs the app's install as a
 tracked job (action `update`): Helm apps via `helm upgrade
 --install` with no values file sent, so Helm keeps the previous
-release's values; manifest/Kustomize apps via `kubectl apply`.
+release's values (values edited through the installed-apps *Edit values*
+dialog are sent instead); manifest/Kustomize apps via `kubectl apply`.
+`{{ Quartermaster.<name-or-id> }}` / `{{ qm:<id> }}` templating in
+values and rendered manifests is resolved server-side on update.
 Objects removed from a newer manifest bundle are not pruned
 (plain `kubectl apply` never deletes). Releases matching no
 catalog app are listed as **Not in catalog** and cannot be

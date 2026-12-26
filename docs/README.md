@@ -14,8 +14,11 @@
 - [Themes](themes.md) — theme families × modes, CSS variable contract, runtime and built-in themes
 - [Architecture](architecture.md) — target scheme, implementation map, key flows
 - [High availability](ha.md) — supported single-instance topology, backup/restore, upgrade notes
+- [Quartermaster](quartermaster.md) - the credential vault: entry kinds, `qm:<id>` references, app-values templating, expiry/rotation, the exec helper and HA
 - [Security](security.md) - authentication (password, token, OIDC, LDAP), RBAC groups/permissions, secret handling
 - [Drydocks](drydocks.md) — writing drydock plugins against `plugins.PluginProvider` (incl. plugin settings)
+- [Installing and managing apps](apps-operations.md)
+- [App bundles](bundles.md) - curated ordered app sets, `extends` ordering, uploading your own bundle - catalog installs, requirements, fields and values, release statuses, editing values, uninstall and app-host DNS sync
 - [App catalog structure](apps-structure.md) — `apps/builtin` layout and the `app.yaml` manifest
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
 - [Updates](updates.md) — cluster Update tab: app updates (Helm/manifest/Kustomize tagging), in-place kubeadm upgrades, Pluto scans
@@ -24,7 +27,10 @@
 - [Barrelmen](barrelmen.md) — alerting plugins (built-in log sink, Telegram, email, webhook): routing rules, message templates, writing a barrelman
 - [Cluster blueprints](blueprints.md) — saved reusable cluster specs: list, editor, builtin starters, import/export, create-cluster prefill
 - [Domains](domains.md) — clusters grouped by domain; per-domain clusters, apps, operating users; managed domain records
+- [Networks and DNS](networks.md)
+- [DNS server setup](dns-server.md) - running the embedded DNS, upstreams and recursion allow-lists, TSIG transfers, and forwarding zones from BIND/Windows DNS/Pi-hole/dnsmasq/unbound/CoreDNS — address pools with usage, authoritative DNS zones (forward and PTR), records, the embedded DNS server, ExternalDNS webhook and the app ingress relay
 - [Monitoring](monitoring.md) — fleet/domain/cluster resource dashboard: capacity KPIs, charts, live utilization trends
+- [Bilge](bilge.md) — the garbage collector: stale pods/jobs, orphans, unused CRDs/PVCs/PVs, per-type safe/dangerous rules, protection window, automatic cleanup
 - [OIDC cluster connections](oidc-clusters.md) — brokered OIDC login (exec credential helper), exec-plugin kubeconfigs (kubelogin/aws-iam-authenticator), webhook auth
 - [Translations](translations.md) — pluggable frontend language packs, plugin field localization, documentation translation conventions
 

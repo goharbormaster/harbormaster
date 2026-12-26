@@ -75,6 +75,7 @@ func Connect(config *rest.Config, rec model.ClusterRecord) (*Client, error) {
 	return &Client{
 		ClusterClient: clientset,
 		DynamicClient: dynClient,
+		RestConfig:    config,
 		ClusterRecord: rec,
 		Context:       context.Background(),
 	}, nil
@@ -113,18 +114,6 @@ func ConnectFromKubeconfig(kubeconfigPath string, rec model.ClusterRecord, timeo
 		if err != nil {
 			return nil, fmt.Errorf("load kubeconfig %q: %w", path, err)
 		}
-	}
-	if timeout > 0 {
-		restCfg.Timeout = timeout
-	}
-	return Connect(restCfg, rec)
-}
-
-// ConnectFromBytes builds a k8s.Client directly from raw kubeconfig YAML bytes.
-func ConnectFromBytes(kubeconfigBytes []byte, rec model.ClusterRecord, timeout time.Duration) (*Client, error) {
-	restCfg, err := clientcmd.RESTConfigFromKubeConfig(kubeconfigBytes)
-	if err != nil {
-		return nil, fmt.Errorf("parse kubeconfig bytes: %w", err)
 	}
 	if timeout > 0 {
 		restCfg.Timeout = timeout

@@ -24,7 +24,8 @@ LDAP login for the UI with kubeconfig-based cluster access.
 ## Flow
 
 1. Configure the **same issuer** in Settings → OIDC (issuer, client
-   ID/secret are reused for brokering) and make sure the cluster's
+   ID/secret are reused for brokering; the client secret accepts a
+   `qm:<id>` Quartermaster reference) and make sure the cluster's
    apiserver trusts it (`--oidc-client-id` must match the token
    audience).
 2. **Cluster Management → Connect via OIDC**
@@ -36,17 +37,23 @@ LDAP login for the UI with kubeconfig-based cluster access.
    (exact subject match first, else the latest credential for the
    issuer), the response carries a broker login URL
    (`/api/auth/oidc/broker/start`); `offline_access` is added to the
-   configured scopes automatically. The refresh token is stored in
-   `<data-dir>/credentials/oidc.json` (0600), keyed by
-   `subject|issuer|clientID`.
+   configured scopes automatically. The refresh token is custodied in
+   Quartermaster as an `oidc-refresh-token` system record
+   (`system/oidc-credential/<hash>` - hex of subject + issuer + client ID); the legacy
+   `<data-dir>/credentials/oidc.json` file is imported once at startup
+   and renamed `.migrated`.
 4. The generated kubeconfig execs
-   `harbormaster credential get-token --data-dir … --issuer …`
-   (plus `--subject` / `--client-id` when known). The helper
-   returns the stored ID/access token, refreshing through the
+   `harbormaster credential get-token --server … --token …`
+   (plus `--issuer` / `--subject` / `--client-id` when known). With
+   `--server`/`--token` (or `HARBORMASTER_SERVER`) the helper asks the
+   running server through `POST /api/auth/exec-token` (permission
+   `quartermaster:use`); offline it reads the vault/data dir directly.
+   The helper returns the stored ID/access token, refreshing through the
    token endpoint when within 1 minute of expiry and rotating the
    stored refresh token when the provider issues a new one. The
    client secret is read at runtime from
-   `HARBORMASTER_OIDC_CLIENT_SECRET` and never persisted.
+   `HARBORMASTER_OIDC_CLIENT_SECRET` (or a `qm:<id>` reference in
+   settings) and never persisted.
 5. With an existing credential, the cluster is inspected at connect
    time and flipped to Ready on success; on failure it is stored
    registered/pending (no broker URL is returned). Without a
@@ -135,8 +142,10 @@ enabled. At kubeadm init HarborMaster writes
 passes `--apiserver-extra-args=authentication-token-webhook=…,
 authentication-token-webhook-cache-ttl=30s`. A per-cluster shared
 secret is generated when webhook auth is enabled with none set
-(register, settings save, and lazily on token mint), stored on the
-cluster record, and preserved across settings patches. The
+(register, settings save, and lazily on token mint), custodied in
+Quartermaster as a `webhook-secret` system record
+(`system/cluster/<id>/webhook-secret`) with only the `qm:` reference on
+the cluster record, and preserved across settings patches. The
 apiserver presents it as a bearer token; the webhook identifies the
 cluster by it and answers `authenticated:false` (HTTP 200) for
 unknown secrets or invalid user tokens.
@@ -144,8 +153,10 @@ unknown secrets or invalid user tokens.
 Accepted user tokens:
 
 - **Cluster JWTs** minted by HarborMaster (24h, HS256, scoped to one
-  cluster, signed by `<data-dir>/credentials/webhook-signing.key`,
-  0600, generated on first use): `POST
+  cluster, signed by the `webhook-signing-key` Quartermaster system
+  record `system/webhook-signing-key`, generated on first use; the
+  legacy `<data-dir>/credentials/webhook-signing.key` file is imported
+  once at startup and then ignored): `POST
   /api/clusters/{id}/webhook-kubeconfig` (requires
   `clusters:kubeconfig`) returns token, expiry, and a bearer-token
   kubeconfig. Rotating the signing key invalidates outstanding
@@ -185,7 +196,8 @@ only — they do not configure the provider itself.
   and `<scheme>://<host>/auth/callback` (UI login).
 - Plugin token caches live wherever the plugin puts them; run the
   server with a writable HOME/data dir.
-- Revocation: remove the credential entry from
-  `<data-dir>/credentials/oidc.json` and/or revoke the grant at the
-  IdP. Cluster-side RBAC changes apply per request because the
-  apiserver validates tokens itself.
+- Revocation: remove the `oidc-refresh-token` Quartermaster system
+  record (or the legacy `<data-dir>/credentials/oidc.json` entry only
+  before the one-time migration) and/or revoke the grant at the IdP.
+  Cluster-side RBAC changes apply per request because the apiserver
+  validates tokens itself.

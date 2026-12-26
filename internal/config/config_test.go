@@ -228,3 +228,18 @@ func TestLDAPValidationAndDefaults(t *testing.T) {
 		t.Errorf("default group filter = %q", normalized.LDAPGroupFilter)
 	}
 }
+
+func TestMetricsHistoryRetentionEnvIsClamped(t *testing.T) {
+	t.Setenv("HARBORMASTER_METRICS_HISTORY_DAYS", "1000")
+	if got := FromEnv().MetricsHistoryRetentionDays; got != MaxMetricsHistoryRetentionDays {
+		t.Errorf("MetricsHistoryRetentionDays = %d, want clamp to %d", got, MaxMetricsHistoryRetentionDays)
+	}
+	t.Setenv("HARBORMASTER_METRICS_HISTORY_DAYS", "0")
+	if got := FromEnv().MetricsHistoryRetentionDays; got != 0 {
+		t.Errorf("MetricsHistoryRetentionDays = %d, want 0 (disabled)", got)
+	}
+	t.Setenv("HARBORMASTER_METRICS_HISTORY_DAYS", "-5")
+	if got := FromEnv().MetricsHistoryRetentionDays; got != DefaultMetricsHistoryRetentionDays {
+		t.Errorf("MetricsHistoryRetentionDays = %d, want default %d for negative env", got, DefaultMetricsHistoryRetentionDays)
+	}
+}

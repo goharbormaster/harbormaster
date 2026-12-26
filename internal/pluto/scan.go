@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/goharbormaster/harbormaster/internal/proc"
 	"os/exec"
 	"strings"
 )
@@ -103,6 +104,7 @@ func runScan(ctx context.Context, bin string, args []string, targetVersion strin
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, bin, args...)
+	proc.Hide(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

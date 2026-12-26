@@ -291,6 +291,26 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Embedded DNS listener counters (only when the listener runs).
+	if s.dnsStats != nil {
+		st := s.dnsStats()
+		e.family("harbormaster_dns_queries_total", "DNS queries served by the embedded listener, by outcome.", "counter")
+		for _, row := range []struct {
+			outcome string
+			value   uint64
+		}{
+			{"authoritative", st.Authoritative},
+			{"forwarded", st.Forwarded},
+			{"refused", st.Refused},
+			{"transfer", st.Transfers},
+			{"error", st.Errors},
+		} {
+			e.series("harbormaster_dns_queries_total", "DNS queries served by the embedded listener, by outcome.", "counter",
+				map[string]string{"outcome": row.outcome}, float64(row.value))
+		}
+		e.series("harbormaster_dns_queries_received_total", "DNS queries received by the embedded listener.", "counter", nil, float64(st.Queries))
+	}
+
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)

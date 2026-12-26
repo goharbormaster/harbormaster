@@ -374,6 +374,48 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "logged out"})
 }
 
+// handleExecToken mints an exec credential for the caller from the
+// credential vault - the exec plugin's online path. It works on any
+// replica of an HA deployment because the vault is in the shared store.
+func (s *Server) handleExecToken(w http.ResponseWriter, r *http.Request) {
+	identity, ok := s.authenticate(r)
+	if !ok {
+		writeAuthError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var req struct {
+		Issuer   string `json:"issuer"`
+		ClientID string `json:"clientId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAuthError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	issuer := strings.TrimSpace(req.Issuer)
+	if issuer == "" {
+		writeAuthError(w, http.StatusBadRequest, "issuer is required")
+		return
+	}
+	if s.credStore == nil {
+		writeAuthError(w, http.StatusServiceUnavailable, "credential store unavailable")
+		return
+	}
+	cfg := s.configSnapshot()
+	token, expiresAt, err := s.credStore.GetValidToken(r.Context(), identity.Subject, issuer, req.ClientID, cfg.OIDCClientSecret)
+	if err != nil {
+		writeAuthError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeSettingsJSON(w, http.StatusOK, map[string]any{
+		"apiVersion": "client.authentication.k8s.io/v1beta1",
+		"kind":       "ExecCredential",
+		"status": map[string]any{
+			"token":               token,
+			"expirationTimestamp": expiresAt.UTC().Format(time.RFC3339),
+		},
+	})
+}
+
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if svc := s.authService(); svc == nil || !svc.Enabled() {

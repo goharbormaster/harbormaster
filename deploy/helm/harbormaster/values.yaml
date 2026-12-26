@@ -41,6 +41,38 @@ service:
   port: 8080
   annotations: {}
 
+# Embedded authoritative DNS server (see docs/dns-server.md). When
+# enabled, HARBORMASTER_DNS_ADDR is exported and the Service exposes
+# `dns.port` over UDP and TCP. The pod listens on `dns.port`; point
+# `dns.addr` elsewhere only if you override the container port too.
+dns:
+  enabled: false
+  port: 53
+  # Listener address (empty = ":<port>")
+  addr: ""
+  # Upstream resolvers for non-authoritative queries (empty = host
+  # resolvers; on Kubernetes set them explicitly).
+  upstream: []
+  # Clients allowed to recurse or AXFR (empty = none).
+  allow: []
+  # AXFR TSIG keys as name:secret[:algorithm].
+  tsig: []
+
+# App ingress relay (see docs/networks.md): proxies zone hostnames to the
+# owning cluster's ingress through the Kubernetes API. Publish it with a
+# reachable Service type (e.g. service.type=LoadBalancer or NodePort).
+# Mount a TLS pair with extraVolumes/extraVolumeMounts and point
+# tlsCertFile/tlsKeyFile at it; otherwise a self-signed certificate is
+# generated for the HTTPS port.
+ingressRelay:
+  enabled: false
+  httpPort: 80
+  httpsPort: 443
+  # Listener addresses (empty = ":<httpPort>,:<httpsPort>")
+  addr: ""
+  tlsCertFile: ""
+  tlsKeyFile: ""
+
 ingress:
   enabled: false
   className: ""
@@ -104,6 +136,8 @@ secrets:
   authPassword: ""
   oidcClientSecret: ""
   ldapBindPassword: ""
+  # ExternalDNS webhook token (literal or qm:<id>)
+  externalDnsToken: ""
   # Quartermaster credential-vault master key (32 bytes, base64 or
   # hex) — REQUIRED unless supplied via env[] or existingSecret.
   quartermasterKey: ""
@@ -111,7 +145,8 @@ secrets:
 # Name of a pre-existing Secret with keys:
 # HARBORMASTER_TOKEN, HARBORMASTER_AUTH_USERNAME,
 # HARBORMASTER_AUTH_PASSWORD, HARBORMASTER_OIDC_CLIENT_SECRET,
-# HARBORMASTER_LDAP_BIND_PASSWORD, HARBORMASTER_QUARTERMASTER_KEY
+# HARBORMASTER_LDAP_BIND_PASSWORD, HARBORMASTER_QUARTERMASTER_KEY,
+# HARBORMASTER_EXTERNAL_DNS_TOKEN
 existingSecret: ""
 
 # Initial local admin user (password login). Unless a password is

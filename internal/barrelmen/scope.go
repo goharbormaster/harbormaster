@@ -16,7 +16,12 @@ const RedactedBarrelmanSecret = "********"
 // credential-bearing (mirrors the settings/plugin redaction heuristic).
 func IsSecretBarrelmanKey(key string) bool {
 	k := strings.ToLower(key)
-	return strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token")
+	for _, marker := range []string{"password", "secret", "token", "credential", "api_key", "apikey", "api-key"} {
+		if strings.Contains(k, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // RedactBarrelmanScopeConfig returns a copy whose secret-looking

@@ -25,9 +25,59 @@ var (
 )
 
 // SetQuartermaster wires the Quartermaster used to resolve SSH
-// credential references at operation time (nil disables resolution).
+// credential references at operation time (nil disables resolution). It
+// also feeds the barrelmen secret resolver (channel configs) and the app
+// payload templating.
 func (s *Server) SetQuartermaster(v *quartermaster.Service) {
 	s.quartermaster = v
+	if s.appsMgr != nil {
+		if v == nil {
+			s.appsMgr.SetSecretResolver(nil)
+		} else {
+			s.appsMgr.SetSecretResolver(func(ctx context.Context, ref string) (string, error) {
+				return s.resolveAppSecret(ctx, ref)
+			})
+		}
+	}
+	if s.barrelmen == nil {
+		return
+	}
+	if v == nil {
+		s.barrelmen.SetSecretResolver(nil)
+		return
+	}
+	s.barrelmen.SetSecretResolver(func(value string) (string, error) {
+		// Delivery runs in background goroutines without a request
+		// context; vault reads are local and quick.
+		return v.ResolveRef(context.Background(), value)
+	})
+}
+
+// resolveAppSecret resolves an app-payload Quartermaster reference: a
+// credential name or "qm:<id>", user entries only (system records are not
+// referenceable from app values).
+func (s *Server) resolveAppSecret(ctx context.Context, ref string) (string, error) {
+	if s.quartermaster == nil {
+		return "", fmt.Errorf("quartermaster is not available")
+	}
+	id := ref
+	if quartermaster.IsReference(ref) {
+		id = quartermaster.ReferenceID(ref)
+	} else {
+		cred, err := s.quartermaster.GetByName(ctx, ref)
+		if err != nil {
+			return "", err
+		}
+		id = cred.ID
+	}
+	cred, err := s.quartermaster.GetByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if cred.System {
+		return "", quartermaster.ErrSystemEntry
+	}
+	return s.quartermaster.Resolve(ctx, id)
 }
 
 func (s *Server) resolvePair(ctx context.Context, passwordID, keyID string) (password, key string, err error) {

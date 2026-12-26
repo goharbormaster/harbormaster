@@ -49,7 +49,7 @@ func TestLooksLikeVersion(t *testing.T) {
 	}
 }
 
-func TestFetchLatestChartVersions(t *testing.T) {
+func TestFetchChartVersions(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/index.yaml" {
 			http.NotFound(w, r)
@@ -61,6 +61,7 @@ entries:
   - version: 7.2.0
   - version: 7.10.0
   - version: 7.3.1
+  - version: 7.10.0
   other-chart:
   - version: 1.0.0
 generated: "2024-01-01T00:00:00Z"
@@ -68,15 +69,36 @@ generated: "2024-01-01T00:00:00Z"
 	}))
 	defer srv.Close()
 
-	latest, err := fetchLatestChartVersions(context.Background(), srv.URL)
+	all, err := fetchChartVersions(context.Background(), srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if latest["argo-cd"] != "7.10.0" {
-		t.Errorf("argo-cd latest = %q, want 7.10.0", latest["argo-cd"])
+	// Newest first, de-duplicated, regardless of the index's own order.
+	want := []string{"7.10.0", "7.3.1", "7.2.0"}
+	if got := all["argo-cd"]; len(got) != len(want) {
+		t.Fatalf("argo-cd versions = %v, want %v", got, want)
+	} else {
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("argo-cd versions = %v, want %v", got, want)
+			}
+		}
 	}
-	if latest["other-chart"] != "1.0.0" {
-		t.Errorf("other-chart latest = %q, want 1.0.0", latest["other-chart"])
+	if got := all["other-chart"]; len(got) != 1 || got[0] != "1.0.0" {
+		t.Errorf("other-chart versions = %v, want [1.0.0]", got)
+	}
+}
+
+func TestValidateChartVersion(t *testing.T) {
+	for _, ok := range []string{"", "7.10.0", "v1.2.3-rc.1", "1.0.0+build.5"} {
+		if err := validateChartVersion(ok); err != nil {
+			t.Errorf("validateChartVersion(%q) = %v, want nil", ok, err)
+		}
+	}
+	for _, bad := range []string{"--set", "-1.0.0", "1.0 0", "1.0.0;rm"} {
+		if err := validateChartVersion(bad); err == nil {
+			t.Errorf("validateChartVersion(%q) = nil, want error", bad)
+		}
 	}
 }
 

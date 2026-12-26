@@ -3,7 +3,6 @@ package cmd
 import (
 	"bufio"
 	"context"
-	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -79,21 +78,6 @@ func runBarrelmanList(args []string) error {
 		fmt.Fprintf(w, "%s\t%s/%s\t%d\t%s\n", name, d.OS, d.Arch, d.SizeBytes, path)
 	}
 	return w.Flush()
-}
-
-func barrelmanNameArg(fs *flag.FlagSet, args []string, sub string) (string, string, string, string, error) {
-	positional, err := parseInterspersed(fs, args)
-	if err != nil {
-		return "", "", "", "", err
-	}
-	name := ""
-	if len(positional) > 0 {
-		name = strings.TrimSpace(positional[0])
-	}
-	if name == "" {
-		return "", "", "", "", fmt.Errorf("barrelman name is required: harbormaster barrelman %s <name>", sub)
-	}
-	return name, "", "", "", nil
 }
 
 func runBarrelmanInfo(args []string) error {

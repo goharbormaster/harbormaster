@@ -126,3 +126,46 @@ type BlueprintStore interface {
 	Delete(ctx context.Context, id string) error
 	Close() error
 }
+
+// NetworkPoolStore persists underlay address pools (see
+// model.NetworkPool) in the same backend as clusters (network_pools
+// table / networks.json).
+type NetworkPoolStore interface {
+	List(ctx context.Context) ([]model.NetworkPool, error)
+	GetByID(ctx context.Context, id string) (model.NetworkPool, error)
+	Upsert(ctx context.Context, pool model.NetworkPool) error
+	Delete(ctx context.Context, id string) error
+	Close() error
+}
+
+// DNSRecordStore persists DNS zone entries (see model.DNSRecord).
+type DNSRecordStore interface {
+	List(ctx context.Context) ([]model.DNSRecord, error)
+	GetByID(ctx context.Context, id string) (model.DNSRecord, error)
+	Upsert(ctx context.Context, rec model.DNSRecord) error
+	Delete(ctx context.Context, id string) error
+	Close() error
+}
+
+// DNSZoneStore persists per-domain zone bookkeeping (see model.DNSZone):
+// SOA parameters and the monotonic serial.
+type DNSZoneStore interface {
+	List(ctx context.Context) ([]model.DNSZone, error)
+	Get(ctx context.Context, domain string) (model.DNSZone, error)
+	Upsert(ctx context.Context, zone model.DNSZone) error
+	Delete(ctx context.Context, domain string) error
+	Close() error
+}
+
+// MetricSampleStore persists downsampled cluster resource samples for the
+// Monitoring charts (shared by every HA replica). Rows are keyed by
+// cluster ID and timestamp, so concurrent samplers upsert idempotently.
+type MetricSampleStore interface {
+	// Append upserts samples (one row per cluster and timestamp).
+	Append(ctx context.Context, samples []model.MetricSample) error
+	// List returns a cluster's samples at or after since, oldest first.
+	List(ctx context.Context, clusterID string, since time.Time) ([]model.MetricSample, error)
+	// Prune deletes samples older than before.
+	Prune(ctx context.Context, before time.Time) error
+	Close() error
+}

@@ -59,12 +59,22 @@ func credentialKey(subject, issuer, clientID string) string {
 	return subject + "|" + normalizeIssuer(issuer) + "|" + clientID
 }
 
+// CredentialBackend persists brokered OIDC credentials. The default is
+// the local JSON file; the server wires a Quartermaster-backed one so
+// every replica of an HA deployment sees the same tokens.
+type CredentialBackend interface {
+	Load(ctx context.Context) ([]OIDCCredential, error)
+	Save(ctx context.Context, creds []OIDCCredential) error
+}
+
 // CredentialStore persists brokered OIDC credentials to
-// <dataDir>/credentials/oidc.json (0600, atomic writes).
+// <dataDir>/credentials/oidc.json (0600, atomic writes) or, when a
+// backend is wired, to that backend (the Quartermaster in the server).
 type CredentialStore struct {
-	mu    sync.RWMutex
-	path  string
-	creds map[string]OIDCCredential
+	mu      sync.RWMutex
+	path    string
+	backend CredentialBackend
+	creds   map[string]OIDCCredential
 }
 
 func oidcCredentialsPath(dataDir string) string {
@@ -74,23 +84,38 @@ func oidcCredentialsPath(dataDir string) string {
 // NewCredentialStore opens (or lazily creates) the credential store
 // under dataDir. A missing file is an empty store.
 func NewCredentialStore(dataDir string) (*CredentialStore, error) {
+	return NewCredentialStoreWithBackend(dataDir, nil)
+}
+
+// NewCredentialStoreWithBackend opens the credential store through a
+// persistence backend (nil = the local JSON file).
+func NewCredentialStoreWithBackend(dataDir string, backend CredentialBackend) (*CredentialStore, error) {
 	s := &CredentialStore{
-		path:  oidcCredentialsPath(dataDir),
-		creds: make(map[string]OIDCCredential),
-	}
-	data, err := os.ReadFile(s.path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return s, nil
-		}
-		return nil, fmt.Errorf("read oidc credentials %q: %w", s.path, err)
-	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return s, nil
+		path:    oidcCredentialsPath(dataDir),
+		backend: backend,
+		creds:   make(map[string]OIDCCredential),
 	}
 	var list []OIDCCredential
-	if err := json.Unmarshal(data, &list); err != nil {
-		return nil, fmt.Errorf("parse oidc credentials %q: %w", s.path, err)
+	if backend != nil {
+		loaded, err := backend.Load(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("load oidc credentials: %w", err)
+		}
+		list = loaded
+	} else {
+		data, err := os.ReadFile(s.path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return s, nil
+			}
+			return nil, fmt.Errorf("read oidc credentials %q: %w", s.path, err)
+		}
+		if len(bytes.TrimSpace(data)) == 0 {
+			return s, nil
+		}
+		if err := json.Unmarshal(data, &list); err != nil {
+			return nil, fmt.Errorf("parse oidc credentials %q: %w", s.path, err)
+		}
 	}
 	for _, c := range list {
 		s.creds[credentialKey(c.Subject, c.Issuer, c.ClientID)] = c
@@ -102,6 +127,12 @@ func (s *CredentialStore) saveLocked() error {
 	list := make([]OIDCCredential, 0, len(s.creds))
 	for _, c := range s.creds {
 		list = append(list, c)
+	}
+	if s.backend != nil {
+		if err := s.backend.Save(context.Background(), list); err != nil {
+			return fmt.Errorf("persist oidc credentials: %w", err)
+		}
+		return nil
 	}
 	data, err := json.MarshalIndent(list, "", "  ")
 	if err != nil {

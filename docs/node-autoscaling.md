@@ -111,6 +111,10 @@ Bare-metal support is manual, through the host inventory:
   write-only over the API: responses carry the `********` sentinel,
   and submitting empty or the sentinel on update keeps the stored
   secret (no API path clears one — delete and re-add the host).
+  Per-host credentials can also be Quartermaster-backed:
+  `sshPasswordQuartermasterId` / `sshKeyQuartermasterId` store a vault
+  reference instead of the secret; setting or clearing the Quartermaster
+  ID replaces/clears the typed password or key.
   States: `free` → `reserved` (join pending) → `in-use`, plus
   operator-set `maintenance` and system-set `error` (join or cleanup
   failure). Maintenance is reachable from `free`/`error` only;

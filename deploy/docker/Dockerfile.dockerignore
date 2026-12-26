@@ -1,9 +1,9 @@
 .git
 # Nested checkouts (plugin repos) carry their own .git dirs
 **/.git
-frontend-react/node_modules
+frontend/node_modules
 **/node_modules
-frontend-react/dist
+frontend/dist
 /dist
 # Generated locally; regenerated inside the builder stage
 /plugins

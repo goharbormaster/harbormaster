@@ -82,6 +82,32 @@ func TestHandleListClustersRedactsSecrets(t *testing.T) {
 	}
 }
 
+func TestSettingsPatchPreservesEveryRedactedPluginKey(t *testing.T) {
+	rec := secretBearingRecord()
+	rec.PluginConn.Conn["apiKey"] = "api-key-value"
+	rec.PluginConn.Conn["api_key"] = "api-key-value-2"
+	rec.PluginConn.Conn["credential"] = "cred-value"
+	red := redactClusterRecord(rec)
+	for _, k := range []string{"apiKey", "api_key", "credential"} {
+		if _, ok := red.PluginConn.Conn[k]; ok {
+			t.Errorf("plugin key %q must be redacted in responses", k)
+		}
+	}
+	// The settings form only ever sees the redacted record: saving it back
+	// must keep every redacted secret (they are omitted, not empty).
+	applyClusterSettingsPatch(&rec, UpdateClusterSettingsRequest{
+		PluginConn: &model.PluginConfig{Conn: red.PluginConn.Conn, Additional: red.PluginConn.Additional},
+	})
+	for _, k := range []string{"password", "api_token", "apiKey", "api_key", "credential"} {
+		if rec.PluginConn.Conn[k] == "" {
+			t.Errorf("stored plugin secret %q was wiped by a settings save", k)
+		}
+	}
+	if rec.PluginConn.Conn["baseURL"] != "http://127.0.0.1:8697" {
+		t.Errorf("non-secret plugin value lost: %+v", rec.PluginConn.Conn)
+	}
+}
+
 func TestSettingsPatchKeepsSecretsWhenEmpty(t *testing.T) {
 	rec := secretBearingRecord()
 	applyClusterSettingsPatch(&rec, UpdateClusterSettingsRequest{

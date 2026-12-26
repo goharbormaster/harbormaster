@@ -1,0 +1,54 @@
+# DNS demo: the embedded authoritative DNS server for the seeded
+# fleet's domains, on an unprivileged host port.
+#   docker compose -f demos/dns/docker-compose.yml up -d
+#   UI: http://127.0.0.1:8080 (admin / harbormaster-admin)
+#   dig @127.0.0.1 -p 15353 harbor-prod.prod.example.com
+#   dig @127.0.0.1 -p 15353 prod.example.com SOA
+name: hm-demo-dns
+
+services:
+
+  seed:
+    image: alpine:3.20
+    volumes:
+      - hm-data:/data
+      - ../seed:/seed:ro
+    command:
+      - sh
+      - -c
+      - |
+        if [ -f /data/harbormaster.db ]; then echo "already seeded"; exit 0; fi
+        cp /seed/clusters.json /data/harbormaster.db
+        cp /seed/jobs.json /data/jobs.json
+        echo "seeded demo fleet"
+
+  harbormaster:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+    image: harbormaster:dev
+    command: ["serve", "--data-dir", "/data"]
+    ports:
+      - "127.0.0.1:8080:8080"
+      # Host 5353 is often mDNS; 15353 keeps the demo out of its way.
+      - "127.0.0.1:15353:53/udp"
+      - "127.0.0.1:15353:53/tcp"
+    environment:
+      HARBORMASTER_AUTH_USERNAME: admin
+      HARBORMASTER_AUTH_PASSWORD: harbormaster-admin
+      # Demo-only key: data is unreadable if it changes. Never use for real.
+      HARBORMASTER_QUARTERMASTER_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      # Embedded DNS: authoritative for the seeded domains, recursing
+      # upstream. The allow list is wide because Docker rewrites the
+      # client source address; the published port is loopback-only.
+      HARBORMASTER_DNS_ADDR: ":53"
+      HARBORMASTER_DNS_ALLOW: "0.0.0.0/0"
+      HARBORMASTER_DNS_UPSTREAM: "1.1.1.1,8.8.8.8"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    volumes:
+      - hm-data:/data
+
+volumes:
+  hm-data:

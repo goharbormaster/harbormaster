@@ -548,11 +548,13 @@ var builtinGroups = []GroupInput{
 	{Name: "admin", Description: "Built-in administrators (all permissions)", Roles: []string{string(RoleAdmin)}},
 	{Name: "operator", Description: "Built-in operators (day-2 operations)", Roles: []string{string(RoleOperator)}},
 	{Name: "user", Description: "Built-in users (read-only)", Roles: []string{string(RoleViewer)}},
+	{Name: "network-admin", Description: "Built-in network administrators (address pools, DNS, domains)", Roles: []string{string(RoleNetworkAdmin)}},
+	{Name: "developer", Description: "Built-in developers (app installs, cluster inspection)", Roles: []string{string(RoleDeveloper)}},
 }
 
-// isBuiltinGroup reports whether name is one of the seeded groups,
+// IsBuiltinGroup reports whether name is one of the seeded groups,
 // which are permanent (never deleted).
-func isBuiltinGroup(name string) bool {
+func IsBuiltinGroup(name string) bool {
 	for _, g := range builtinGroups {
 		if g.Name == name {
 			return true
@@ -612,7 +614,7 @@ func (s *Service) DeleteGroup(ctx context.Context, name string) error {
 	if s == nil || s.groupStore == nil {
 		return fmt.Errorf("%w: %q", storage.ErrGroupNotFound, name)
 	}
-	if isBuiltinGroup(name) {
+	if IsBuiltinGroup(name) {
 		return fmt.Errorf("%w: builtin group %q cannot be deleted", ErrValidation, name)
 	}
 	if _, err := s.groupStore.GetByID(ctx, name); err != nil {

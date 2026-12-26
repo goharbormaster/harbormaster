@@ -60,14 +60,24 @@ func ownedByRelease(obj unstructured.Unstructured, release string) bool {
 // candidate Ingress/Service objects: Ingress host first, then
 // LoadBalancer, then NodePort (via nodeIP). Deterministic: candidates
 // are considered in name order.
-func accessURLForRelease(release string, ingresses, services []unstructured.Unstructured, nodeIP string) string {
+func accessURLsForRelease(release string, ingresses, services []unstructured.Unstructured, nodeIP string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(u string) {
+		u = strings.TrimSpace(u)
+		if u == "" || seen[u] {
+			return
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
 	ownedIng := filterOwned(ingresses, release)
 	slices.SortFunc(ownedIng, func(a, b unstructured.Unstructured) int {
 		return strings.Compare(a.GetName(), b.GetName())
 	})
 	for _, ing := range ownedIng {
-		if url := ingressAccessURL(ing, release); url != "" {
-			return url
+		for _, u := range ingressAccessURLs(ing, release) {
+			add(u)
 		}
 	}
 
@@ -76,16 +86,16 @@ func accessURLForRelease(release string, ingresses, services []unstructured.Unst
 		return strings.Compare(a.GetName(), b.GetName())
 	})
 	for _, svc := range ownedSvc {
-		if url := serviceAccessURL(svc, nodeIP, "LoadBalancer"); url != "" {
-			return url
+		if u := serviceAccessURL(svc, nodeIP, "LoadBalancer"); u != "" {
+			add(u)
 		}
 	}
 	for _, svc := range ownedSvc {
-		if url := serviceAccessURL(svc, nodeIP, "NodePort"); url != "" {
-			return url
+		if u := serviceAccessURL(svc, nodeIP, "NodePort"); u != "" {
+			add(u)
 		}
 	}
-	return ""
+	return out
 }
 
 func filterOwned(objs []unstructured.Unstructured, release string) []unstructured.Unstructured {
@@ -127,13 +137,15 @@ func asInt64(v any) int64 {
 	return 0
 }
 
-// ingressAccessURL builds scheme://host[:port][/path] from an Ingress.
-// Wildcard hosts (*.example.com) get the release name substituted.
-func ingressAccessURL(ing unstructured.Unstructured, release string) string {
+// ingressAccessURLs returns every host of an Ingress as scheme://host.
+// The path is always dropped: apps live at / and API prefixes (/api,
+// /service, ...) are not useful links. Wildcard hosts get the release name.
+func ingressAccessURLs(ing unstructured.Unstructured, release string) []string {
 	scheme := "http"
 	if tls := nestedMapList(ing.Object, "spec", "tls"); len(tls) > 0 {
 		scheme = "https"
 	}
+	var out []string
 	for _, rule := range nestedMapList(ing.Object, "spec", "rules") {
 		host, _ := rule["host"].(string)
 		host = strings.TrimSpace(host)
@@ -143,29 +155,9 @@ func ingressAccessURL(ing unstructured.Unstructured, release string) string {
 		if strings.HasPrefix(host, "*.") {
 			host = release + host[1:]
 		}
-		path := ""
-		httpBlock, _ := rule["http"].(map[string]any)
-		if httpBlock != nil {
-			if paths, ok := httpBlock["paths"].([]any); ok {
-				for _, p := range paths {
-					pm, ok := p.(map[string]any)
-					if !ok {
-						continue
-					}
-					pv, _ := pm["path"].(string)
-					if pv != "" && pv != "/" {
-						path = pv
-						if !strings.HasPrefix(path, "/") {
-							path = "/" + path
-						}
-						break
-					}
-				}
-			}
-		}
-		return fmt.Sprintf("%s://%s%s", scheme, host, path)
+		out = append(out, scheme+"://"+host)
 	}
-	return ""
+	return out
 }
 
 // serviceAccessURL builds a URL for a LoadBalancer or NodePort service.
@@ -219,6 +211,35 @@ func serviceAccessURL(svc unstructured.Unstructured, nodeIP, wantType string) st
 type nsAccess struct {
 	ingresses []unstructured.Unstructured
 	services  []unstructured.Unstructured
+	workloads []workloadReadiness
+}
+
+// workloadReadiness is one controller's replica state, attributed to its
+// Helm release.
+type workloadReadiness struct {
+	release string
+	ready   int32
+	desired int32
+}
+
+// releaseOwner resolves the Helm release that owns a workload.
+func releaseOwner(labels, annotations map[string]string) string {
+	if v := labels["app.kubernetes.io/instance"]; v != "" {
+		return v
+	}
+	return annotations["meta.helm.sh/release-name"]
+}
+
+// workloadNotReady reports whether a release's workloads are still short
+// of their desired replicas: Helm reports "deployed" as soon as the objects
+// apply, not when pods actually run.
+func workloadNotReady(workloads []workloadReadiness, release string) bool {
+	for _, wl := range workloads {
+		if wl.release == release && wl.ready < wl.desired {
+			return true
+		}
+	}
+	return false
 }
 
 // fetchNSAccess lists Ingresses and Services in a namespace via the
@@ -234,6 +255,38 @@ func fetchNSAccess(ctx context.Context, client *k8s.Client, ns string) nsAccess 
 	}
 	if list, err := client.DynamicClient.Resource(serviceGVR).Namespace(ns).List(ctx, metav1.ListOptions{}); err == nil {
 		acc.services = list.Items
+	}
+	// Workload readiness powers the release status (pending until ready).
+	if client.ClusterClient != nil {
+		if list, err := client.ClusterClient.AppsV1().Deployments(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, d := range list.Items {
+				desired := int32(1)
+				if d.Spec.Replicas != nil {
+					desired = *d.Spec.Replicas
+				}
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(d.Labels, d.Annotations), ready: d.Status.ReadyReplicas, desired: desired,
+				})
+			}
+		}
+		if list, err := client.ClusterClient.AppsV1().StatefulSets(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, st := range list.Items {
+				desired := int32(1)
+				if st.Spec.Replicas != nil {
+					desired = *st.Spec.Replicas
+				}
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(st.Labels, st.Annotations), ready: st.Status.ReadyReplicas, desired: desired,
+				})
+			}
+		}
+		if list, err := client.ClusterClient.AppsV1().DaemonSets(ns).List(ctx, metav1.ListOptions{}); err == nil {
+			for _, ds := range list.Items {
+				acc.workloads = append(acc.workloads, workloadReadiness{
+					release: releaseOwner(ds.Labels, ds.Annotations), ready: ds.Status.NumberReady, desired: ds.Status.DesiredNumberScheduled,
+				})
+			}
+		}
 	}
 	return acc
 }

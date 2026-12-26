@@ -112,13 +112,6 @@ func initLogger(levelStr string) {
 	slog.SetDefault(slog.New(logger.Handler("json", level)))
 }
 
-func envOrDefault(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
-}
-
 func maskDSN(dsn string) string {
 	u, err := url.Parse(dsn)
 	if err == nil && u.User != nil {

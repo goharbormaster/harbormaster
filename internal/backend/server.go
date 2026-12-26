@@ -18,6 +18,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/auth"
 	"github.com/goharbormaster/harbormaster/internal/backend/handlers"
 	"github.com/goharbormaster/harbormaster/internal/config"
+	"github.com/goharbormaster/harbormaster/internal/dns"
 	"github.com/goharbormaster/harbormaster/internal/model"
 	"github.com/goharbormaster/harbormaster/internal/quartermaster"
 	"github.com/goharbormaster/harbormaster/internal/settings"
@@ -65,6 +66,9 @@ type Server struct {
 	// httpMetrics counts requests for the Prometheus exporter
 	// (GET /metrics; see metrics.go).
 	httpMetrics *httpMetricsCollector
+	// dnsStats snapshots the embedded DNS listener counters for
+	// /metrics (nil when the listener is off; set by the serve command).
+	dnsStats func() dns.Stats
 	// jobPruneLastNano throttles retention pruning from the record hook.
 	jobPruneLastNano atomic.Int64
 	// auditMu serializes appends to the audit JSONL log (audit.go).
@@ -113,6 +117,32 @@ func (s *Server) configSnapshot() config.Config {
 	return s.cfg
 }
 
+// SetDNSStats registers the embedded DNS listener's counter snapshot for
+// the Prometheus exporter (GET /metrics).
+func (s *Server) SetDNSStats(fn func() dns.Stats) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dnsStats = fn
+}
+
+// StartIngressRelay starts the optional app ingress relay on addr
+// ("" = off): it proxies zone hostnames to the owning cluster's ingress
+// controller through the Kubernetes API. TLS is used when a cert pair is
+// configured or the port is 443 (self-signed certificate when none is).
+func (s *Server) StartIngressRelay(addr, certFile, keyFile string) error {
+	return s.h.StartIngressRelay(addr, certFile, keyFile)
+}
+
+// StartDNS (re)starts the embedded DNS listener ("" = off).
+func (s *Server) StartDNS(addr string, upstreams, allow, tsig []string) error {
+	return s.h.StartDNS(addr, upstreams, allow, tsig)
+}
+
+// DNSStats returns the embedded DNS listener counters for /metrics.
+func (s *Server) DNSStats() dns.Stats {
+	return s.h.DNSStats()
+}
+
 // seedBundledData copies the image-bundled builtin app catalog
 // and reference drydock/barrelman plugins (./apps + ./plugins
 // relative to the working directory — the Docker layout,
@@ -126,6 +156,7 @@ func (s *Server) configSnapshot() config.Config {
 // destination, so both are no-ops there.
 func seedBundledData(cfg config.Config) {
 	seedDirIfMissing(filepath.Join("apps", "builtin"), filepath.Join(cfg.AppsDir, "builtin"))
+	seedDirIfMissing(filepath.Join("bundles", "builtin"), filepath.Join(cfg.DataDir, "bundles", "builtin"))
 	seedDirIfMissing(filepath.Join("plugins", "drydocks"), cfg.DrydocksDir)
 	seedDirIfMissing(filepath.Join("plugins", "barrelmen"), cfg.BarrelmenDir)
 }
@@ -207,6 +238,23 @@ func NewServer(cfg config.Config) (*Server, error) {
 	userStore := storeBackend.Users
 	groupStore := storeBackend.Groups
 	jobStore := storeBackend.Jobs
+
+	// The credential vault opens first: persisted settings may hold
+	// Quartermaster references that everything below (Redis, auth,
+	// OIDC/LDAP) needs resolved. Stored settings keep the references;
+	// only the in-memory runtime config gets the secrets.
+	quartermasterSvc, err := quartermaster.Open(storeBackend.Quartermasters, cfg.QuartermasterKey, cfg.QuartermasterKeyFile)
+	if err != nil {
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, fmt.Errorf("initialize quartermaster: %w", err)
+	}
+	if err := resolveConfigSecrets(context.Background(), &cfg, quartermasterSvc); err != nil {
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, err
+	}
+
 	// Redis is optional (HARBORMASTER_REDIS_URL): when configured, sessions
 	// live there; otherwise in the selected entity store.
 	sessionStore := storeBackend.Sessions
@@ -226,7 +274,7 @@ func NewServer(cfg config.Config) (*Server, error) {
 		_ = h.Close()
 		return nil, fmt.Errorf("initialize settings store: %w", err)
 	}
-	credStore, err := auth.NewCredentialStore(cfg.DataDir)
+	credStore, err := auth.NewCredentialStoreWithBackend(cfg.DataDir, &vaultCredentialBackend{vault: quartermasterSvc, dataDir: cfg.DataDir})
 	if err != nil {
 		_ = settingsStore.Close()
 		_ = storeBackend.Close()
@@ -247,29 +295,44 @@ func NewServer(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	if err := cfg.ValidateOIDC(); err != nil {
-		return nil, err
-	}
-	if err := cfg.ValidateLDAP(); err != nil {
-		return nil, err
-	}
-
-	quartermasterSvc, err := quartermaster.Open(storeBackend.Quartermasters, cfg.QuartermasterKey, cfg.QuartermasterKeyFile)
-	if err != nil {
 		_ = settingsStore.Close()
 		_ = storeBackend.Close()
 		_ = h.Close()
-		return nil, fmt.Errorf("initialize quartermaster: %w", err)
+		return nil, err
 	}
+	if err := cfg.ValidateLDAP(); err != nil {
+		_ = settingsStore.Close()
+		_ = storeBackend.Close()
+		_ = h.Close()
+		return nil, err
+	}
+	if err := config.ValidateExternalDNSToken(cfg.ExternalDNSToken); err != nil {
+		// Warn only: a short token from env/flag must not block startup,
+		// but it is rejected when entered through the settings API.
+		slog.Warn("ExternalDNS webhook token is weak", "error", err)
+	}
+
 	h.SetQuartermaster(quartermasterSvc)
 	// Custody the webhook cluster-token signing key in the Quartermaster:
-	// import the legacy file key once as a system record, then
-	// load the effective key from the Quartermaster record.
-	if signingKey, kerr := auth.LoadOrCreateClusterSigningKey(cfg.DataDir); kerr == nil {
-		_, plainHex, verr := quartermasterSvc.EnsureSystemByName(context.Background(), "system/webhook-signing-key", model.QuartermasterKindWebhookSigning, hex.EncodeToString(signingKey))
+	// import the legacy file key once as a system record, then always load
+	// the effective key from the Quartermaster record and retire the
+	// plaintext file copy.
+	const webhookSigningKeyName = "system/webhook-signing-key"
+	qmCtx := context.Background()
+	if rec, gerr := quartermasterSvc.GetSystemByName(qmCtx, webhookSigningKeyName, model.QuartermasterKindWebhookSigning); gerr == nil {
+		if plain, rerr := quartermasterSvc.Resolve(qmCtx, rec.ID); rerr != nil {
+			slog.Warn("quartermaster signing-key resolve failed", "error", rerr)
+		} else if decoded, derr := hex.DecodeString(plain); derr == nil {
+			authSvc.SetClusterSigningKey(decoded)
+			_ = auth.RetireClusterSigningKeyFile(cfg.DataDir)
+		}
+	} else if signingKey, kerr := auth.LoadOrCreateClusterSigningKey(cfg.DataDir); kerr == nil {
+		_, plainHex, verr := quartermasterSvc.EnsureSystemByName(qmCtx, webhookSigningKeyName, model.QuartermasterKindWebhookSigning, hex.EncodeToString(signingKey))
 		if verr != nil {
 			slog.Warn("quartermaster signing-key import failed", "error", verr)
 		} else if decoded, derr := hex.DecodeString(plainHex); derr == nil {
 			authSvc.SetClusterSigningKey(decoded)
+			_ = auth.RetireClusterSigningKeyFile(cfg.DataDir)
 		}
 	} else {
 		slog.Warn("load cluster signing key for quartermaster import failed", "error", kerr)

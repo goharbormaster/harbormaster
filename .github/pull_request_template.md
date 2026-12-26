@@ -11,7 +11,7 @@
 
 - [ ] `go vet ./...` clean and `gofmt -l .` empty
 - [ ] `go test ./...` passes
-- [ ] Frontend typecheck clean (`npm --prefix frontend-react run build` if UI changed)
+- [ ] Frontend typecheck clean (`npm --prefix frontend run build` if UI changed)
 - [ ] Helm lint + template render pass (if the chart changed)
 - [ ] Docker image builds (if `deploy/docker/` changed)
 

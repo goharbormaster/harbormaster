@@ -111,11 +111,6 @@ func ParseAndExtractEndpointHost(kubeconfigBytes []byte) (string, error) {
 	return parsed.Hostname(), nil
 }
 
-func ExtractEndpointHostFromKubeconfig(kubeconfigBytes []byte) string {
-	host, _ := ParseAndExtractEndpointHost(kubeconfigBytes)
-	return host
-}
-
 // validateImportRequest checks the import payload shape. Duplicate
 // cluster names are allowed (IDs distinguish the records), so there
 // is deliberately no existence check here.

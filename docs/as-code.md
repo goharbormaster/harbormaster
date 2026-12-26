@@ -69,7 +69,12 @@ apps:
   `provision.ssh*` and per-node `existingNodes[].ssh*` — passwords
   as `${ENV}` refs only) and webhook secrets are never exported.
   Per-node SSH changes are invisible to plan, like secret rotation
-  (both sides compare by ref name).
+  (both sides compare by ref name). Quartermaster references
+  (`qm:<id>` in plugin/settings secrets, `{{ Quartermaster.<name> }}`
+  in app values) are not `${ENV}` refs: `validate` treats a
+  `qm:` value in a secret-looking field as plaintext and `export`
+  rewrites secret-looking values to `${…}` refs, so keep them in
+  non-secret-looking fields or resolve via `${ENV}`.
 - **Settings subset:** only the sections present in the file are
   compared/applied — global node-autoscaler defaults,
   `appRepositories`, `updates`, `pluto`, `trivy`. Absent sections
@@ -106,8 +111,10 @@ every step passes the same RBAC as the equivalent UI/CLI action
   runner-local Helm values file, path relative to the spec file) or
   `fields` are re-applied through the idempotent install endpoint
   (assumed upgrade — the installed inventory exposes no values to
-  diff). Apps on clusters created by the same apply run install
-  right after creation.
+  diff). `{{ Quartermaster.<name-or-id> }}` / `{{ qm:<id> }}`
+  templating in those values/fields is resolved server-side at install
+  time like a normal app install. Apps on clusters created by the same
+  apply run install right after creation.
 - `blocked` entries (structural changes: platform, pool
   counts/sizes, node source, ambiguous identity) are reported and
   never attempted. Objects absent from the file are never deleted

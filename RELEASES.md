@@ -27,6 +27,14 @@ repository name only; it now recognizes the published
 `harbormaster-<name>` / `barrelman-<name>` prefixes and `.hbp`
 tarballs).
 
+**1.2.0** (2026-12-27) is a minor release on the Maiden Voyage line:
+network management and DNS (address pools with usage, DNS zones/records
+with PTR, the embedded DNS server, ExternalDNS webhook, ingress relay),
+Quartermaster coverage everywhere, builtin groups `network-admin` and
+`developer`, stored metric history with configurable retention, app
+bundles, and the Bilge garbage collector. See
+[changelogs/1.2.0.md](changelogs/1.2.0.md).
+
 **1.1.0** (2026-12-21) is a minor release on the Maiden Voyage
 line: persistent login sessions (entity store or optional Redis
 backend), OIDC/LDAP group mapping onto local groups with permission
@@ -49,13 +57,13 @@ Semantic Versioning (`vMAJOR.MINOR.PATCH` git tags):
 
 The current version lives in three places and must stay in sync
 (CI does not check this — verify before tagging). All three read
-`1.1.0` today:
+`1.2.0` today:
 
 | Location | Field |
 |---|---|
 | `internal/cmd/config.go` | `Version` |
 | `deploy/helm/harbormaster/Chart.yaml` | `version` + `appVersion` |
-| `frontend-react/package.json` | `version` |
+| `frontend/package.json` | `version` |
 
 Release builds stamp `Version` from the git tag via `-X` ldflags
 (`.github/workflows/release.yml`), tag verbatim including the
@@ -135,30 +143,35 @@ website, rulesets) use the SHA-256 Git object format
    docker build -f deploy/docker/Dockerfile -t harbormaster:rc .  # required — packaging regressions
    # (e.g. apt package names) only surface here; smoke-test the result
    go run golang.org/x/vuln/cmd/govulncheck@latest ./...
-   npm --prefix frontend-react audit --audit-level=high
+   npm --prefix frontend audit --audit-level=high
    ```
 4. **Publish the repositories, then tag** `vX.Y.Z` and push.
    Push every repository (core, drydocks, barrelmen, templates,
    website), make them public, and apply the rulesets from the
    `github-rulesets` repository (see its README) so protection is
-   enforced from day one. `release.yml` publishes:
+   enforced from day one. The tag push starts the publish pipeline
+   (step 5), which ends by creating the GitHub Release with:
    - binaries for linux/darwin/windows × amd64/arm64
      (`dist/harbormaster-<os>-<arch>[.exe]`),
    - `checksums.txt` (SHA-256 over `dist/*`),
    - a GitHub Release whose body is `changelogs/<version>.md`.
-5. **Publish image/chart**:
-   - `docker.yml` (on `v*` tags only — PRs and branch pushes do
-     not build the image; verify packaging locally before tagging,
-     step 3) pushes `ghcr.io/goharbormaster/harbormaster`
-     (`latest` on the default branch, short SHA, semver tag;
-     multi-arch amd64/arm64). The image bundles kubectl, Helm,
-     Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
-     Trivy are SHA-256-verified at build time; kubectl and Helm
-     are pinned-version downloads only.
-   - `helm.yml` lints/renders/packages the chart on chart PRs
-     and, on tag pushes only, pushes to
-     `oci://ghcr.io/goharbormaster/charts` (the chart name from
-     `Chart.yaml` resolves to `.../charts/harbormaster`).
+5. **Publish image/chart/release** - one ordered pipeline,
+    `publish.yml`, runs on the tag push and chains the stages with
+    `needs` (a failed stage stops the rest):
+    - `docker.yml` first: pushes `ghcr.io/goharbormaster/harbormaster`
+      (`latest` on the default branch, short SHA, semver tag;
+      multi-arch amd64/arm64). The image bundles kubectl, Helm,
+      Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
+      Trivy are SHA-256-verified at build time; kubectl and Helm
+      are pinned-version downloads only.
+    - `helm.yml` next: lints/renders/packages the chart and pushes to
+      `oci://ghcr.io/goharbormaster/charts` (the chart name from
+      `Chart.yaml` resolves to `.../charts/harbormaster`).
+    - `release.yml` last: publishes the binaries, `checksums.txt` and the
+      GitHub Release (marked pre-release with the RC banner when the tag
+      contains `-`).
+    Each stage is still re-runnable on its own
+    (`gh workflow run <stage>.yml --ref <tag>`).
 6. **Smoke-test the artifacts** (download the binary or pull the
    image, serve on loopback, open the UI).
 
@@ -168,6 +181,8 @@ Pre-release builds use semver pre-release tags on the release
 branch: `vX.Y.Z-rcN` (e.g. `v1.1.0-rc1`). They exercise the
 full release pipeline without claiming the final version:
 
+- On an RC tag, `publish.yml` runs the same ordered chain
+  (`docker` → `helm` → release); `release.yml` detects the `-` in the tag.
 - `release.yml` marks the GitHub Release as a **pre-release**
   (`prerelease` is set whenever the tag contains `-`) and prepends
   a release-candidate banner to the notes.

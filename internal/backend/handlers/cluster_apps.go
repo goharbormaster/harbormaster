@@ -113,6 +113,26 @@ func (s *Server) HandleCancelClusterAppJob(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]string{"status": "cancelled"})
 }
 
+// appInfoForRelease resolves the catalog identity of an installed release
+// so job records show the same app id/name for installs and uninstalls
+// (falls back to the release name when the app is not in the catalog).
+func (s *Server) appInfoForRelease(appID, release string) (string, string) {
+	id := strings.TrimSpace(appID)
+	if id == "" {
+		id = strings.TrimSpace(release)
+	}
+	if id != "" && s.appsMgr != nil {
+		if pkg, err := s.appsMgr.FindAppByID(id); err == nil {
+			name := strings.TrimSpace(pkg.Name)
+			if name == "" {
+				name = pkg.ID
+			}
+			return pkg.ID, name
+		}
+	}
+	return id, id
+}
+
 func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.getClusterWithKubeconfig(w, r)
 	if !ok {
@@ -137,11 +157,16 @@ func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer cancelJob()
-	job.SetAppInfo(release, release)
+	jobAppID, jobAppName := s.appInfoForRelease("", release)
+	job.SetAppInfo(jobAppID, jobAppName)
 
 	out, err := s.appsMgr.UninstallRelease(ctx, rec, rec.Kubeconfig, namespace, release)
 	if out != "" {
 		job.Log(out)
+	}
+	if err == nil {
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
 	}
 	if err != nil {
 		job.Fail(err.Error())
@@ -165,6 +190,119 @@ func (s *Server) HandleUninstallClusterApp(w http.ResponseWriter, r *http.Reques
 
 // HandleListClusterAppLinks returns the cluster's URL-exposing
 // installed apps (for the domain modal on the cluster list).
+// HandleInstallClusterBundle serves POST /api/clusters/{id}/bundles/install:
+// installs the collected bundle apps in order as one job (each app waits for
+// its workloads before the next starts).
+func (s *Server) HandleInstallClusterBundle(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		BundleID string                   `json:"bundleId"`
+		Name     string                   `json:"name"`
+		Steps    []apps.BundleInstallStep `json:"steps"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	if len(req.Steps) == 0 {
+		writeError(w, http.StatusBadRequest, "steps are required")
+		return
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = req.BundleID
+	}
+	timeout := 2 * time.Hour
+	job, ctx, cancel, started := s.jobMgr.TryBeginForCluster(r.Context(), rec.ID, rec.Name,
+		"bundle-install", 0, fmt.Sprintf("Installing bundle %s", name), "", timeout)
+	if !started {
+		writeError(w, http.StatusConflict, "A job is already running for this cluster")
+		return
+	}
+	job.SetAppInfo(req.BundleID, name)
+	go func() {
+		defer cancel()
+		err := s.appsMgr.InstallBundleStream(ctx, rec.Kubeconfig, req.Steps, rec, job.Log,
+			func(done, total int) {
+				if total > 0 {
+					job.SetStage(done*100/total, fmt.Sprintf("Bundle: %d/%d apps installed", done, total))
+				}
+			})
+		if err != nil {
+			job.Fail(err.Error())
+			return
+		}
+		job.Complete(nil, "")
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "installing", "bundle": req.BundleID})
+}
+
+// HandleGetClusterAppValues serves
+// GET /api/clusters/{id}/apps/{namespace}/{release}/values - the release's
+// user-supplied Helm values (YAML) for the values editor.
+func (s *Server) HandleGetClusterAppValues(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	namespace := strings.TrimSpace(r.PathValue("namespace"))
+	release := strings.TrimSpace(r.PathValue("release"))
+	if namespace == "" || release == "" {
+		writeError(w, http.StatusBadRequest, "Namespace and release name are required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), listReleasesTimeout)
+	defer cancel()
+	values, err := s.appsMgr.GetReleaseValues(ctx, rec.Kubeconfig, namespace, release)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"values": values})
+}
+
+// HandleUpdateClusterAppValues serves
+// POST /api/clusters/{id}/apps/{namespace}/{release}/values - upgrades the
+// release with edited values through the shared app job (the chart comes
+// from the catalog app named by appId).
+func (s *Server) HandleUpdateClusterAppValues(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	namespace := strings.TrimSpace(r.PathValue("namespace"))
+	release := strings.TrimSpace(r.PathValue("release"))
+	if namespace == "" || release == "" {
+		writeError(w, http.StatusBadRequest, "Namespace and release name are required")
+		return
+	}
+	var req struct {
+		AppID      string `json:"appId"`
+		ValuesYAML string `json:"valuesYaml"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	appID := strings.TrimSpace(req.AppID)
+	if appID == "" {
+		writeError(w, http.StatusBadRequest, "appId is required (the catalog app behind the release)")
+		return
+	}
+	installReq := apps.InstallRequest{
+		AppID: appID, Cluster: rec.Name, Namespace: namespace, Release: release,
+		ValuesYAML: req.ValuesYAML,
+	}
+	if err := s.appsMgr.StartAsyncUpdate(r.Context(), rec.Kubeconfig, installReq, rec); err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "updating"})
+}
+
 func (s *Server) HandleListClusterAppLinks(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.getClusterWithKubeconfig(w, r)
 	if !ok {
@@ -236,7 +374,8 @@ func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer cancelJob()
-	job.SetAppInfo(req.AppID, req.Release)
+	jobAppID, jobAppName := s.appInfoForRelease(req.AppID, req.Release)
+	job.SetAppInfo(jobAppID, jobAppName)
 
 	switch target.Type {
 	case "helm":
@@ -250,6 +389,8 @@ func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.Complete(nil, "")
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
 		s.dispatchEvent("app.uninstalled", "info",
 			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
 			"uninstall", &rec,
@@ -263,6 +404,8 @@ func (s *Server) HandleUninstallApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.Complete(nil, "")
+		// Reconcile the cluster's DNS app hosts (prunes the removed app).
+		s.onAppChanged(rec)
 		s.dispatchEvent("app.uninstalled", "info",
 			fmt.Sprintf("App %q uninstalled from cluster %q", req.Release, rec.Name), "",
 			"uninstall", &rec,

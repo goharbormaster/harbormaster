@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"maps"
-	"strings"
 
 	"github.com/goharbormaster/harbormaster/internal/barrelmen"
 	"github.com/goharbormaster/harbormaster/internal/model"
@@ -83,12 +82,8 @@ func redactSecretMap(m map[string]string) map[string]string {
 	}
 	out := maps.Clone(m)
 	for k := range out {
-		lk := strings.ToLower(k)
-		for _, marker := range []string{"password", "secret", "token", "credential", "api_key", "apikey", "api-key"} {
-			if strings.Contains(lk, marker) {
-				delete(out, k)
-				break
-			}
+		if isSecretPluginKey(k) {
+			delete(out, k)
 		}
 	}
 	return out

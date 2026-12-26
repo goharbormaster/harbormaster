@@ -1,0 +1,44 @@
+# nfpm template for the Linux packages (.deb/.rpm/.apk), rendered by
+# .github/scripts/build-packages.sh (envsubst: ARCH, VERSION).
+name: harbormaster
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: HarborMaster <maintainers@goharbormaster.dev>
+description: |
+  HarborMaster is a Kubernetes cluster lifecycle and application manager:
+  it provisions clusters, inspects their workloads, installs apps and
+  bundles, and runs in-cluster or on a single host.
+vendor: HarborMaster
+homepage: https://github.com/goharbormaster/harbormaster
+license: Apache-2.0
+
+contents:
+  - src: dist/harbormaster-linux-${ARCH}
+    dst: /opt/harbormaster/harbormaster
+    file_info:
+      mode: 0755
+  - src: apps
+    dst: /opt/harbormaster/apps
+  - src: bundles
+    dst: /opt/harbormaster/bundles
+  - src: deploy/systemd/harbormaster.service
+    dst: /lib/systemd/system/harbormaster.service
+    file_info:
+      mode: 0644
+  - src: deploy/systemd/harbormaster.env.example
+    dst: /etc/harbormaster/harbormaster.env.example
+    file_info:
+      mode: 0600
+  - dst: /var/lib/harbormaster
+    type: dir
+    file_info:
+      owner: harbormaster
+      group: harbormaster
+      mode: 0750
+
+scripts:
+  postinstall: deploy/packages/postinstall.sh
+  preremove: deploy/packages/preremove.sh

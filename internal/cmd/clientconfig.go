@@ -76,7 +76,12 @@ func saveClientConfig(cfg *clientConfig) error {
 		return err
 	}
 	// The file holds bearer tokens: owner-only.
-	return os.WriteFile(path, data, 0o600)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	// WriteFile's mode only applies when creating: tighten an existing
+	// file too (a pre-existing config may have been created world-readable).
+	return os.Chmod(path, 0o600)
 }
 
 func (c *clientConfig) findContext(name string) *clientContext {

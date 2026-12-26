@@ -112,13 +112,18 @@ tries them (token first, then local password, managed users, LDAP):
   request host — register that URI too) so HarborMaster stores the
   refresh token for connecting to clusters that trust the same issuer.
   The normal UI login also captures the refresh token when the
-  provider issues one. Credentials live in
-  `<data-dir>/credentials/oidc.json` (`0600`, atomic writes), keyed by
-  HarborMaster subject; the exec helper
-  `harbormaster credential get-token` refreshes them and emits an
-  `ExecCredential`. The OIDC client secret is never stored there — the
-  helper reads `HARBORMASTER_OIDC_CLIENT_SECRET` from the environment
-  at runtime.
+  provider issues one. Refresh tokens and brokered credentials are
+  custodied in Quartermaster as system records (`oidc-refresh-token`
+  kind, `system/oidc-credential/<hash>` names - hash of subject, issuer and client ID; the legacy
+  `<data-dir>/credentials/oidc.json` file is imported once at startup
+  and renamed `.migrated`). The exec helper `harbormaster credential
+  get-token` refreshes them and emits an `ExecCredential`; with
+  `--server`/`--token` (or `HARBORMASTER_SERVER`) it asks the running
+  server through `POST /api/auth/exec-token` (`quartermaster:use`), and
+  falls back to the vault/local file offline. The OIDC client secret is
+  never stored there — the helper reads `HARBORMASTER_OIDC_CLIENT_SECRET`
+  from the environment at runtime, or resolves a `qm:<id>` reference
+  configured in settings.
 
 Public surface (no session/bearer required): `POST /api/auth/login`,
 `GET /api/auth/providers`, the OIDC start/callback endpoints,
@@ -149,9 +154,15 @@ and `?view=monitoring` gating in the UI). It serves aggregate counts
 and configured capacities from the same cached snapshot as the
 exporter — no live logs, secrets, or per-cluster probe data. The
 per-cluster live gauges in the view come from the existing
-`GET /api/clusters/{id}/quick` endpoint (also `clusters:read`); the
-Domain scope tab additionally requires `domains:read`, and the
-job-history card `jobs:read`. See [monitoring.md](monitoring.md).
+`GET /api/clusters/{id}/quick` endpoint (also `clusters:read`), and the
+stored metric history comes from `GET /api/clusters/{id}/metrics/history`
+and `GET /api/monitoring/history` (same permission; one sample per
+cluster per minute: CPU/memory/pods plus capacity, retained
+`historyRetentionDays` days — default 7,
+`HARBORMASTER_METRICS_HISTORY_DAYS` or Settings → Server & Logging,
+0 disables, 90-day cap). The Domain scope tab additionally requires
+`domains:read`, and the job-history card `jobs:read`. See
+[monitoring.md](monitoring.md).
 
 **Fail-safe bind rule:** `serve` refuses a non-loopback bind
 (`:8080`, LAN IPs) when `config.AuthEnabled()` is false — no env/flag
@@ -163,10 +174,14 @@ run unauthenticated — local development only.
 
 For apiserver TokenReview webhook auth, HarborMaster mints short-lived
 (24 h) HS256 cluster JWTs scoped to one cluster. The signing key is
-generated on first use and stored at
-`<data-dir>/credentials/webhook-signing.key` (`0600`, hex, 0600/0700
-dirs); rotating (deleting/replacing) it invalidates outstanding
-cluster tokens, personal API tokens keep working. Minting a webhook
+generated on first use and custodied in Quartermaster as the system
+record `system/webhook-signing-key` (`webhook-signing-key` kind); the
+legacy `<data-dir>/credentials/webhook-signing.key` file is imported
+once at startup (the file stays on disk but is no longer read). Rotating (replacing) it
+invalidates outstanding cluster tokens, personal API tokens keep
+working. Per-cluster webhook secrets are Quartermaster
+`webhook-secret` system records (`system/cluster/<id>/webhook-secret`)
+and the cluster record keeps only the `qm:` reference. Minting a webhook
 kubeconfig requires `clusters:kubeconfig`. The TokenReview endpoint
 (`POST /api/webhook/tokenreview`) is a public route: the apiserver
 authenticates with the per-cluster webhook secret in the bearer
@@ -186,7 +201,7 @@ lives in `internal/auth/rbac.go` (`AllPermissions`); `GET /api/permissions`
 **Groups are the unit of authorization**: a principal's local groups
 (from managed-group membership or external group mapping) each
 contribute their permission grants, expanded at authentication time.
-The builtin groups ship with preset permission bundles.
+The builtin groups ship with preset permission bundles: `admin` (`*`), `operator` (day-2 operations), `user` (read-only), `network-admin` (address pools, DNS and domain records) and `developer` (app installs and cluster inspection).
 
 Current permissions:
 
@@ -196,26 +211,30 @@ Current permissions:
 | `clusters:create` | register + import clusters |
 | `clusters:deploy` | deploy/re-deploy (incl. clean: `kubeadm reset` was merged from the retired `clusters:clean`), Kubernetes upgrades |
 | `clusters:delete` | destroy/unregister clusters |
-| `clusters:settings` | per-cluster settings tab (incl. autoscaler + apply-now) |
+| `clusters:settings` | per-cluster settings tab (incl. autoscaler + apply-now, Bilge settings `PUT /api/clusters/{id}/garbage/settings`) |
 | `clusters:power` | start/stop/reboot VMs |
 | `clusters:kubeconfig` | kubeconfig download and webhook kubeconfig mint (admin credential material) |
 | `nodes:manage` | add/remove/cordon/drain nodes, manual bare-metal node add — all node lifecycle |
 | `domains:read` | Domains view: list + inspection (clusters, installed apps, operating users) |
 | `domains:write` | create/update/delete managed domain records (update = description + membership settings) |
 | `baremetal:read` / `baremetal:write` | bare-metal host inventory CRUD (hosts are fixed capacity, never autoscaled) |
-| `resources:read` / `resources:write` | dynamic K8s resources, pod/cluster logs, vulnerability scans (start = write) |
-| `apps:read` | catalog + installed apps, update overview, Pluto scan |
+| `resources:read` / `resources:write` | dynamic K8s resources, pod/cluster logs, vulnerability scans (start = write), Bilge scan (`GET /api/clusters/{id}/garbage`) / delete (`POST .../garbage`) |
+| `apps:read` | catalog + installed apps, update overview, Pluto scan, bundles list (`GET /api/bundles`) |
 | `apps:install` / `apps:uninstall` | install/update apps; uninstall releases/manifest apps |
-| `apps:catalog` | upload/delete catalog packages, sync app repositories |
+| `apps:catalog` | upload/delete catalog packages, sync app repositories, upload/delete bundles (`POST /api/bundles`) |
 | `drydocks:read` / `drydocks:manage` | plugin list; install/remove plugins **and** Pluto/Trivy binary downloads (fetched code needs the same bar as plugins) |
 | `jobs:read` | job history list/detail incl. logs |
 | `jobs:cancel` | cancel one running job by ID (`POST /api/jobs/{id}/cancel`; cluster + app jobs, job-visibility scoped) |
 | `settings:read` / `settings:write` | global Settings page/API |
 | `users:read` / `users:write` | managed users/groups/tokens administration (`GET /api/permissions` included) |
 | `server:shutdown` | graceful server shutdown endpoint |
+| `barrelmen:cluster:read` / `barrelmen:cluster:write` | a cluster's own barrelman scope: read its config / edit it and send test alerts |
+| `barrelmen:domain:read` / `barrelmen:domain:write` | a domain's barrelman scope: read / edit + test |
+| `blueprints:read` / `blueprints:write` | cluster blueprints: list/detail; create/update/delete |
+| `networks:read` / `networks:write` | Networks view: address pools, DNS zones and records, exports, ExternalDNS webhook records; write = create/update/delete pools/zones/records and sync app hosts |
 | `quartermaster:read` | quartermaster metadata list/get (secrets are never returned, for any group) |
 | `quartermaster:write` | create/rotate/delete Quartermaster entries |
-| `quartermaster:use` | attach Quartermaster entries to SSH config in forms (resolution itself is server-internal during operations) |
+| `quartermaster:use` | attach Quartermaster entries in forms (`credential` fields, SSH pickers) and mint OIDC exec tokens (`POST /api/auth/exec-token`); resolution itself is server-internal during operations |
 | `api:access` | authenticate over the CLI/API with the static bearer token (`HARBORMASTER_TOKEN`) — the token group must hold it; grant it to a non-admin group to allow token access without full admin |
 
 Retired permission names (`clusters:clean`, `deployers:*`) are not
@@ -225,13 +244,17 @@ them to the current names (`clusters:deploy`, `drydocks:read`,
 `drydocks:manage`).
 
 Builtin permission presets (seeded as managed groups at startup when
-missing; existing groups are never overwritten):
+missing; existing groups are never overwritten, and builtin groups are
+flagged `builtin: true` by the API — they cannot be deleted, and their
+permissions are read-only in the UI; extend them via custom groups):
 
 | Group | Grants |
 |---|---|
-| `admin` | everything (`*`) — local password user and (by default) the bearer token |
-| `operator` | `clusters:read/create/deploy/delete/settings/power`, `nodes:manage`, `domains:read/write`, `baremetal:read/write`, `resources:read/write`, `apps:read/install/uninstall`, `drydocks:read`, `jobs:read/cancel`, `quartermaster:read/write/use` — **not** kubeconfig download, catalog upload, plugin/binary management, global settings, user administration, or shutdown |
-| `user` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `jobs:read` (no `baremetal:read`) |
+| `admin` | everything (`*`) - local password user and (by default) the bearer token |
+| `operator` | `clusters:read/create/deploy/delete/settings/power`, `nodes:manage`, `domains:read/write`, `baremetal:read/write`, `resources:read/write`, `apps:read/install/uninstall`, `drydocks:read`, `barrelmen:read/write` (+ cluster/domain read/write), `jobs:read/cancel`, `quartermaster:read/write/use`, `networks:read/write` - **not** kubeconfig download, catalog upload, plugin/binary management, global settings, user administration, or shutdown |
+| `user` | read-only: `clusters:read`, `domains:read`, `resources:read`, `apps:read`, `drydocks:read`, `barrelmen:read` (+ cluster/domain read), `jobs:read`, `networks:read` (no `baremetal:read`) |
+| `network-admin` | `clusters:read`, `domains:read/write`, `networks:read/write`, `resources:read`, `jobs:read`, `quartermaster:read/use` - address pools, DNS zones and domain records |
+| `developer` | `clusters:read`, `domains:read`, `apps:read/install/uninstall`, `resources:read`, `jobs:read`, `networks:read`, `quartermaster:read/use` - app installs and cluster inspection without lifecycle or settings changes |
 
 Assign managed users to them in Settings → Users & Groups, or extend
 them with direct grants. The group form shows a builtin group's
@@ -261,8 +284,8 @@ groups in **Users & Groups**, then map them under
 
 The Settings page (menu → **Settings**; tabs: Server & Logging,
 Authentication & Groups, OIDC, LDAP, Users & Groups, Repositories,
-Drydocks, Apps, Updates, Pluto, Trivy, Metrics, Barrelmen, Node
-Autoscaler) edits the
+Drydocks, Apps, Updates, Pluto, Trivy, Metrics, Networks, Barrelmen,
+Node Autoscaler) edits the
 global configuration and persists it via the settings store —
 `<data-dir>/settings.json` (`0600`, atomic writes) by default, or the
 `hm_settings` table when a SQL store is selected (`storage.storeDSN` /
@@ -276,8 +299,12 @@ accordingly.
 Saves are validated first (OIDC discovery must succeed, LDAP must
 answer a connection/bind check, RBAC JSON must parse) and applied
 live: auth/RBAC rebuild (existing sessions carried over), OIDC, LDAP,
-log level, job retention, repositories, app repositories, plugin
-settings, Updates/Pluto/Trivy, autoscaler defaults. Listen address
+log level, job retention, metric-history retention, repositories, app
+repositories, plugin settings, Updates/Pluto/Trivy, Networks (DNS
+toggles, ExternalDNS token), autoscaler defaults. settings secrets
+(OIDC client secret, LDAP bind password, Redis URL, ExternalDNS token)
+may be `qm:<id>` references resolved from Quartermaster at use time.
+Listen address
 and store DSN are flagged `requiresRestart` and take effect on the
 next start. SSH host-key mode is **not** a global setting — the global
 default is env/flag `HARBORMASTER_SSH_INSECURE_HOSTKEY` at startup, and
@@ -324,21 +351,26 @@ Downloading a kubeconfig — admin or webhook — requires
 
 The top-level **Quartermaster** view manages HarborMaster's encrypted Quartermaster entries
 (`quartermaster:read` lists metadata, `quartermaster:write`
-creates/rotates/deletes, `quartermaster:use` attaches entries in SSH
-forms). Quartermaster entries (SSH passwords, SSH private keys, generic
-secrets, API tokens) are envelope-encrypted at rest (AES-256-GCM,
-per-entry data key wrapped by the Quartermaster key) and stored in the
-selected entity store (`quartermasters.json` or the `quartermasters`
-table). Secrets are write-only: create/rotate send the value, and it
-can never be read back through the API — list/get return metadata
-only, for every group including admins. Deleting an entry that is
-still referenced by cluster SSH config, a node, or a bare-metal host
-is refused (409) until the reference is removed.
+creates/rotates/deletes, `quartermaster:use` attaches entries in forms
+and mints exec tokens). Quartermaster entries are envelope-encrypted at
+rest (AES-256-GCM, per-entry data key wrapped by the Quartermaster key)
+and stored in the selected entity store (`quartermaster.json` or the
+`quartermasters` table). User entry kinds: `ssh-password`,
+`ssh-private-key`, `generic-secret` and `api-token`. System entry kinds
+(read-only, never created/rotated/deleted via the API):
+`webhook-signing-key`, `webhook-secret` and `oidc-refresh-token`.
+Secrets are write-only: create/rotate send the value, and it can never
+be read back through the API — list/get return metadata only (including
+expiry/rotation metadata with barrelman reminders), for every group
+including admins. Deleting an entry that is still referenced (cluster
+SSH config, a node, a bare-metal host, plugin configs, settings
+secrets, webhook secrets, app values) is refused (409) until the
+reference is removed.
 
 SSH forms can either type a secret inline (stored plaintext as
 before — see the limitation below) or pick a Quartermaster entry
 (password and private-key pickers are filtered by entry kind). The
-pickers appear in exactly these places:
+SSH pickers appear in exactly these places:
 
 - **Create cluster** dialog — the cluster-global SSH password/key,
   and per-node SSH on existing-node rows set to *SSH: node*
@@ -351,13 +383,21 @@ pickers appear in exactly these places:
   host's saved credentials
 
 The server decrypts only at operation time and never persists the
-resolved plaintext. No other form consumes entries yet: drydock and
-barrelman secret fields, and the OIDC/LDAP secrets in settings, are
-still typed inline (see the limitation below). The webhook cluster-token signing key is also
-custodied in Quartermaster as a system record (`system/webhook-signing-key`,
-imported once from the legacy `<data-dir>/credentials/webhook-signing.key`
-file at startup, then loaded from Quartermaster); system records cannot
-be rotated or deleted via the API.
+resolved plaintext. Every other consumer resolves `qm:<id>` the same
+way:
+
+- plugin configs — drydock connection/additional/per-node fields,
+  barrelman channel configs in every scope, plugin settings;
+- settings secrets — OIDC client secret, LDAP bind password, Redis URL,
+  ExternalDNS webhook token;
+- schema-driven forms with a `credential` field type (Quartermaster
+  picker, stored as the reference);
+- app values and manifests — `{{ Quartermaster.<name-or-id> }}` and
+  `{{ qm:<id> }}` templating;
+- webhook signing key and per-cluster webhook secrets (system records,
+  see above), and brokered OIDC refresh tokens (`oidc-refresh-token`).
+
+System records cannot be rotated or deleted via the API.
 
 The Quartermaster key (KEK) must be supplied by the operator — HarborMaster
 never generates or stores it: `serve --quartermaster-key` /
@@ -383,15 +423,20 @@ writes, or the SQL `payload` column) when entered inline — use
 Quartermaster references (above) to avoid plaintext SSH secrets
 at rest. Bare-metal host SSH credentials are stored the same way
 when typed inline, as are the OIDC client secret and LDAP bind
-password in `settings.json` (`0600`) and brokered OIDC refresh tokens
-in `credentials/oidc.json` (`0600`). Not plaintext: managed and local
+password in `settings.json` (`0600`) when typed inline instead of a
+`qm:<id>` reference. Brokered OIDC refresh tokens, webhook secrets and
+the signing key live in Quartermaster (`quartermaster.json` / the
+`quartermasters` table) — losing the legacy `credentials/` files no
+longer loses them, but losing the store or the Quartermaster key does.
+Not plaintext: managed and local
 passwords (bcrypt hashes), personal API tokens and the static bearer
 token (SHA-256 hashes). The predecessor file format included plaintext
 credentials in `cluster.json`; that file was removed before the first
 git commit and the credentials in it must be considered compromised —
 rotate them. The store is not encrypted at rest (no envelope/KMS
 encryption is provided); protect the
-data directory accordingly (`--data-dir`), including `credentials/`.
+data directory accordingly (`--data-dir`) and keep
+`HARBORMASTER_QUARTERMASTER_KEY` (or its key file) safe.
 
 ## SSH host keys
 

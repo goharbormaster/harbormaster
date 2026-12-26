@@ -303,6 +303,9 @@ func (m *Manager) resolveInstallTarget(req InstallRequest) (AppPackage, string, 
 	if err := validateDNS1123("release name", release, 53); err != nil {
 		return AppPackage{}, "", "", err
 	}
+	if err := validateChartVersion(req.Version); err != nil {
+		return AppPackage{}, "", "", err
+	}
 	return target, ns, release, nil
 }
 
@@ -510,6 +513,9 @@ func (m *Manager) installWithDependencies(ctx context.Context, kubeconfigPath st
 
 // installOne installs exactly one resolved app (no dependency handling).
 func (m *Manager) installOne(ctx context.Context, env []string, target AppPackage, ns, release string, req InstallRequest, rec model.ClusterRecord, logFn func(string)) error {
+	if err := m.resolveInstallFieldSecrets(ctx, &req); err != nil {
+		return err
+	}
 	fieldValues, err := resolveAppFieldValues(target, req.Fields)
 	if err != nil {
 		return err
@@ -520,13 +526,19 @@ func (m *Manager) installOne(ctx context.Context, env []string, target AppPackag
 	if strings.TrimSpace(valuesYAML) == "" {
 		valuesYAML = target.DefaultValues
 	}
+	// Resolve Quartermaster templates after the default fallback, so the
+	// catalog's own values.yaml can reference credentials too.
+	valuesYAML, err = renderSecretRefs(ctx, valuesYAML, m.secretResolver)
+	if err != nil {
+		return fmt.Errorf("values: %w", err)
+	}
 	repoURL := m.resolvedHelmRepoURL(target)
 	_, imageMirror := m.repositorySettings()
 	if repoURL != "" && target.HelmRepoURL != "" {
-		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, rec, logFn, fieldValues)
+		return installRemoteHelmChartStream(ctx, env, target, repoURL, imageMirror, release, ns, valuesYAML, req.Version, rec, logFn, fieldValues)
 	}
 	if target.ArchivePath != "" {
-		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues)
+		return installLocalPackageStream(ctx, env, target, release, ns, valuesYAML, rec, imageMirror, logFn, fieldValues, m.secretResolver)
 	}
 	return fmt.Errorf("app %q has no installable chart, repository, or manifests", target.Name)
 }
@@ -600,11 +612,31 @@ func (m *Manager) ListInstalledHelmReleases(ctx context.Context, rec model.Clust
 				acc = fetchNSAccess(ctx, client, releases[i].Namespace)
 				cache[releases[i].Namespace] = acc
 			}
-			releases[i].URL = accessURLForRelease(releases[i].Name, acc.ingresses, acc.services, nodeIP)
+			releases[i].URLs = accessURLsForRelease(releases[i].Name, acc.ingresses, acc.services, nodeIP)
+			if len(releases[i].URLs) > 0 {
+				releases[i].URL = releases[i].URLs[0]
+			}
+			// Helm's "deployed" only means the objects applied: show the
+			// release as pending while its workloads are not ready yet.
+			if releases[i].Status == "deployed" && workloadNotReady(acc.workloads, releases[i].Name) {
+				releases[i].Status = "pending"
+			}
 		}
 	}
 
 	return releases, nil
+}
+
+// GetReleaseValues returns the user-supplied values of an installed Helm
+// release as YAML (helm get values).
+func (m *Manager) GetReleaseValues(ctx context.Context, kubeconfigPath, namespace, releaseName string) (string, error) {
+	env := append(os.Environ(), "KUBECONFIG="+kubeconfigPath)
+	ns := firstNonEmpty(strings.TrimSpace(namespace), "default")
+	out, err := runCmd(ctx, env, "helm", "get", "values", releaseName, "--namespace", ns, "--output", "yaml")
+	if err != nil {
+		return "", fmt.Errorf("helm get values %s/%s: %w", ns, releaseName, err)
+	}
+	return out, nil
 }
 
 func (m *Manager) UninstallRelease(ctx context.Context, rec model.ClusterRecord, kubeconfigPath, namespace, releaseName string) (string, error) {
@@ -682,6 +714,12 @@ func (m *Manager) startAsyncAppJob(ctx context.Context, kubeconfigPath string, r
 	return nil
 }
 
+// SetOnAppChanged registers a callback run after an app install or
+// update job finishes (nil clears it).
+func (m *Manager) SetOnAppChanged(fn func(model.ClusterRecord)) {
+	m.onAppChanged = fn
+}
+
 func (m *Manager) CancelClusterJob(cluster string) bool {
 	_, _, ok := m.jobMgr.Cancel(cluster)
 	return ok
@@ -710,6 +748,9 @@ func (m *Manager) runAsyncAppJob(ctx context.Context, cancel context.CancelFunc,
 		appendLog(fmt.Sprintf("%s installed successfully.", displayName))
 	}
 	job.Complete(nil, "")
+	if m.onAppChanged != nil {
+		m.onAppChanged(rec)
+	}
 }
 
 // FindAppByID is the exported catalog lookup used by handlers.
@@ -789,8 +830,8 @@ func (m *Manager) ListInstalledManifestApps(ctx context.Context, rec model.Clust
 	nodeIP := firstNodeIP(rec)
 	groupURLs := make(map[groupKey]string, len(groups))
 	for key, g := range groups {
-		if url := accessURLForRelease(key.release, g.ingresses, g.services, nodeIP); url != "" {
-			groupURLs[key] = url
+		if urls := accessURLsForRelease(key.release, g.ingresses, g.services, nodeIP); len(urls) > 0 {
+			groupURLs[key] = urls[0]
 		}
 	}
 
