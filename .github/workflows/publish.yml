@@ -1,0 +1,46 @@
+name: Publish
+
+# One ordered pipeline per release tag: the Docker image publishes first,
+# then the Helm chart, then the GitHub Release. A tag push used to fan out
+# to docker.yml, helm.yml and release(-rc).yml in parallel; they are now
+# reusable workflows chained here with needs, so a failed image/chart build
+# stops before the Release is created. Each stage stays independently
+# re-runnable via its own workflow_dispatch.
+
+on:
+  push:
+    tags: ["v*"]
+  # Manual re-run of the whole chain against a tag ref:
+  # gh workflow run publish.yml --ref <tag>
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a publish in progress.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  docker:
+    uses: ./.github/workflows/docker.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write
+
+  helm:
+    needs: docker
+    uses: ./.github/workflows/helm.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write
+
+  release:
+    needs: helm
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
+    permissions:
+      contents: write

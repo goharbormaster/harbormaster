@@ -270,7 +270,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          APP_ID: ${{ steps.app.outputs.app-id }}
+          APP_ID: ${{ secrets.SYNC_APP_ID }}
           SOURCE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash source/.github/sync/open-pr.sh

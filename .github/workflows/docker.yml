@@ -6,19 +6,17 @@ env:
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
 
-# The image is published only when a release tag is pushed (or a tag
-# ref is dispatched manually). PRs that touch the Dockerfile still
-# build it (without pushing) so packaging breakage shows up in review;
-# branch pushes never build.
+# Tag publishes are orchestrated by publish.yml (docker -> helm ->
+# release), which calls this workflow first. PRs that touch the Dockerfile
+# still build it (without pushing) so packaging breakage shows up in
+# review; branch pushes never build.
 on:
-  push:
-    tags: ["v*"]
   pull_request:
     paths:
       - "deploy/docker/**"
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run docker.yml --ref <tag>
+  # Manual run against a tag ref: gh workflow run docker.yml --ref <tag>
   workflow_dispatch:
+  workflow_call:
 
 # One publish per tag ref at a time; tag builds are never cancelled,
 # superseded PR builds are.

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build release-notes.md from changelogs/<tag>.md for the release workflows.
-# Shared by release.yml and release-rc.yml so the two cannot drift.
+# Build release-notes.md from changelogs/<tag>.md for the release workflow.
 #
 # Usage: release-notes.sh <tag> [--prerelease] [--allow-base] [--codename]
 #   --prerelease  prepend the RC banner (and mark the release pre-release)

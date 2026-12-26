@@ -6,15 +6,14 @@ env:
   GIT_DEFAULT_OBJECT_FORMAT: sha256
   GIT_DEFAULT_HASH: sha256
 
-# Final releases only: release candidates run release-rc.yml.
+# Handles both final releases and release candidates (a "-" in the tag):
+# the tag decides pre-release marking, the RC banner and the changelog
+# fallback. Called by publish.yml after the image and chart are published.
 on:
-  push:
-    tags:
-      - "v*"
-      - "!*-rc*"
   # Manual re-run against a tag ref (tag push events have not fired
   # reliably): gh workflow run release.yml --ref <tag>
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
@@ -39,20 +38,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      # Skip `npm ci` on a warm extracted tree (keyed on the lock file).
-      - name: restore frontend node_modules
+      - uses: ./.github/actions/frontend-node
         id: npm-modules
-        uses: actions/cache@v6
-        with:
-          path: frontend/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            node-modules-${{ runner.os }}-
 
       - name: Build React frontend (frontend/dist)
         run: |
@@ -87,13 +74,20 @@ jobs:
       - name: Prepare release notes from changelog
         id: prepare
         shell: bash
-        run: bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --codename
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --prerelease --allow-base
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --codename
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
           name: ${{ steps.prepare.outputs.name }}
-          prerelease: false
+          prerelease: ${{ steps.prepare.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
           files: dist/*
           body_path: release-notes.md

@@ -119,7 +119,7 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           APP_SLUG: ${{ steps.app_site.outputs.app-slug }}
-          APP_ID: ${{ steps.app_site.outputs.app-id }}
+          APP_ID: ${{ secrets.SYNC_APP_ID }}
         run: |
           cd site
           # Stage first: plugins.json.sig may be new (untracked) while

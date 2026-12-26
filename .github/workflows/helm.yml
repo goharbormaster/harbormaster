@@ -7,18 +7,15 @@ env:
   GIT_DEFAULT_HASH: sha256
 
 on:
-  # Branch pushes do not run the chart workflow (PRs cover lint/render);
-  # tag pushes package and publish the chart.
-  push:
-    tags: ["v*"]
-    paths:
-      - "deploy/helm/**"
+  # Tag publishes are orchestrated by publish.yml (docker -> helm ->
+  # release), which calls this workflow after the image is pushed; PRs
+  # still cover lint/render.
   pull_request:
     paths:
       - "deploy/helm/**"
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run helm.yml --ref <tag>
+  # Manual run against a tag ref: gh workflow run helm.yml --ref <tag>
   workflow_dispatch:
+  workflow_call:
 
 # Cancel superseded PR runs (new commits on the same PR); branch/tag
 # pushes and publishes are never cancelled.

@@ -1,0 +1,33 @@
+name: CI Actions
+
+# Lints every GitHub Actions workflow and composite action (syntax, expression
+# types, shellcheck on run: blocks). A workflow change can otherwise only be
+# exercised by a real run, so this catches mistakes at review time.
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Pinned so lint results are reproducible (bump deliberately).
+      - name: actionlint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12

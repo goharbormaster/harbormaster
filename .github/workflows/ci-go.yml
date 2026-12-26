@@ -66,21 +66,8 @@ jobs:
         run: go run ./cmd/tools/makebuiltinapps -offline
       # The embedded frontend dist is gitignored; backend static/auth
       # tests serve / and /login from it, so build it here too.
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      # setup-node caches npm's tarballs; this caches the extracted tree
-      # so a warm run skips `npm ci` entirely. Keyed on the lock file.
-      - name: restore frontend node_modules
+      - uses: ./.github/actions/frontend-node
         id: npm-modules
-        uses: actions/cache@v6
-        with:
-          path: frontend/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            node-modules-${{ runner.os }}-
       - name: install frontend deps
         if: steps.npm-modules.outputs.cache-hit != 'true'
         run: npm --prefix frontend ci --no-audit --no-fund
@@ -88,6 +75,20 @@ jobs:
         run: npm --prefix frontend run build
       - name: test (race)
         run: go test -race ./...
+
+      # Advisory scan already runs weekly (security-sweep); here it only
+      # fires when the dependency set changed, so a new vulnerable module
+      # is caught at review instead of the next Monday.
+      - name: govulncheck (dependency changes only)
+        shell: bash
+        run: |
+          base="origin/${GITHUB_BASE_REF}"
+          if git rev-parse --verify "$base" >/dev/null 2>&1 \
+             && ! git diff --name-only "$base"...HEAD | grep -qE '^(go\.mod|go\.sum)$'; then
+            echo "go.mod/go.sum unchanged; skipping govulncheck"
+            exit 0
+          fi
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   sql-integration:
     name: SQL store integration

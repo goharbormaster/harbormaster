@@ -24,7 +24,7 @@ on:
 
 jobs:
   frontend:
-    name: Frontend (typecheck + build)
+    name: Frontend (typecheck, lint, test, build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # NOTE: no job-level defaults.run.working-directory — it would also
@@ -41,21 +41,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      # setup-node caches npm's tarballs; this caches the extracted tree
-      # so a warm run skips `npm ci` entirely. Keyed on the lock file.
-      - name: restore node_modules
+      - uses: ./.github/actions/frontend-node
         id: npm-modules
-        uses: actions/cache@v6
-        with:
-          path: frontend/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
-          restore-keys: |
-            node-modules-${{ runner.os }}-
       - name: install
         if: steps.npm-modules.outputs.cache-hit != 'true'
         working-directory: frontend
@@ -63,6 +50,12 @@ jobs:
       - name: typecheck
         working-directory: frontend
         run: npm run typecheck
+      - name: lint
+        working-directory: frontend
+        run: npm run lint
+      - name: test
+        working-directory: frontend
+        run: npm run test
       - name: build
         working-directory: frontend
         run: npm run build
