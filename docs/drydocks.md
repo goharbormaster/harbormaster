@@ -399,6 +399,10 @@ harbormaster drydock install <author>/<repo> --from-source
   (override with `HARBORMASTER_PLUGIN_INDEX_URL`), using the index's
   pinned `latest` version when set, otherwise the repo's latest
   release. Unknown names list the available plugins from the index.
+  The index is Ed25519-signed (`plugins.json.sig`) and refused when
+  the signature does not verify against the public key compiled into
+  the CLI; a mirror that re-signs the index sets
+  `HARBORMASTER_PLUGIN_INDEX_PUBKEY` (hex) to its own public key.
 
 - **Release mode (default):** fetches the latest release (or `-version` tag) of the GitHub repo, selects the asset for the local platform (`<repo>-<goos>-<goarch>` with optional `.hdp`/`.exe`/`.tar.gz`/`.tgz`, or `<repo>.tar.gz`/`.tgz`), and **requires** a `checksums.txt`/`sha256sums.txt` release asset whose SHA-256 entry matches the downloaded asset — installs without a verifiable checksum are refused unless `--allow-unverified` is passed. Tarball assets are unpacked for the binary (entry named `<repo>`, `<repo>.hdp`, or `<repo>.exe` preferred) and an optional `README.md`.
 - **`--from-source`:** clones the repo shallowly (`git clone --depth 1`, `--branch <version>` or HEAD), finds the plugin entrypoint (shallowest Go module containing `package main`, at most 3 levels deep), and builds it with the local Go toolchain (`CGO_ENABLED=0`, `GOOS`/`GOARCH` = local platform). The module's (or repo root's) `README.md` is uploaded alongside.

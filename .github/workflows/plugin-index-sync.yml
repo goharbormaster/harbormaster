@@ -1,7 +1,9 @@
 name: Plugin index sync
 
 # Keeps index/plugins.json on the website repo (goharbormaster.github.io)
-# pointing at each plugin's latest GitHub Release. Runs daily and on
+# pointing at each plugin's latest GitHub Release, and signs it
+# (index/plugins.json.sig, Ed25519; key in the PLUGIN_INDEX_SIGNING_KEY
+# secret, public key compiled into the CLI). Runs daily and on
 # manual dispatch; a no-change run is a no-op. Uses the same
 # goharbormaster-sync GitHub App as cross-repo-sync.yml: one token scoped
 # to the plugin repos (read releases), one scoped to the website repo
@@ -101,6 +103,18 @@ jobs:
           PLUGINS_TOKEN: ${{ steps.app_plugins.outputs.token }}
           REPOSITORIES: ${{ env.PLUGIN_REPOS }}
         run: python3 source/.github/sync/update_plugin_index.py
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: source/go.mod
+      - name: Sign plugin index
+        # Ed25519 over the raw plugins.json bytes -> plugins.json.sig,
+        # verified by `drydock install <name>` / `barrelman install
+        # <name>` against the public key compiled into the CLI. Signing
+        # is deterministic, so an unchanged index leaves no diff.
+        env:
+          PLUGIN_INDEX_SIGNING_KEY: ${{ secrets.PLUGIN_INDEX_SIGNING_KEY }}
+        working-directory: source
+        run: go run ./cmd/tools/signpluginindex "${GITHUB_WORKSPACE}/site/index/plugins.json"
       - name: Commit index update if changed
         env:
           DRY_RUN: ${{ inputs.dry_run }}
@@ -121,6 +135,6 @@ jobs:
           app_id="${APP_ID:-41898282}"
           git config user.name "${app_slug}[bot]"
           git config user.email "${app_id}+${app_slug}[bot]@users.noreply.github.com"
-          git add index/plugins.json
-          git commit -m "chore(site): update plugin index from latest plugin releases [skip ci]"
+          git add index/plugins.json index/plugins.json.sig
+          git commit -m "chore(site): update and sign plugin index from latest plugin releases [skip ci]"
           git push origin main
