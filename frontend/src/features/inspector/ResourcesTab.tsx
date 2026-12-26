@@ -14,15 +14,8 @@ import {
 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
@@ -40,7 +33,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { YamlEditor } from "@/components/YamlEditor";
 import { ResourceLogsDialog } from "@/features/inspector/ResourceLogsDialog";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
@@ -50,7 +42,8 @@ import type {
   K8sObjectMeta,
   K8sResourceObject,
 } from "@/lib/inspect";
-import { cleanK8sObject } from "@/lib/inspect";
+import { cleanK8sObject, LOGGABLE_RESOURCES, resourceParams } from "@/lib/inspect";
+import { ResourceYamlDialog } from "@/features/inspector/ResourceYamlDialog";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -59,20 +52,6 @@ import { KindIcon } from "@/components/kindIcons";
 import { usePermission, PERMS } from "@/lib/perms";
 import { statusLabelKey } from "@/lib/cluster";
 import { errText } from "@/lib/errors";
-
-const LOGGABLE_RESOURCES = new Set(["pods", "deployments", "statefulsets", "daemonsets", "replicasets", "jobs"]);
-
-
-
-function resourceParams(meta: InspectResource, namespace: string): URLSearchParams {
-  return new URLSearchParams({
-    group: meta.group || "",
-    version: meta.version || "",
-    resource: meta.name || "",
-    namespaced: String(!!meta.namespaced),
-    namespace: meta.namespaced ? namespace : "",
-  });
-}
 
 function kindKey(m: InspectResource): string {
   return `${m.group || ""}/${m.version}/${m.kind}`;
@@ -231,8 +210,6 @@ export function ResourcesTab({
 
   // Manifest editor state
   const [editing, setEditing] = useState<{ meta: InspectResource; obj: K8sResourceObject } | null>(null);
-  const [editorText, setEditorText] = useState("");
-  const [editorError, setEditorError] = useState<string | null>(null);
 
   // Pod logs modal state
   const [logsTarget, setLogsTarget] = useState<{ meta: InspectResource; obj: K8sResourceObject } | null>(null);
@@ -358,43 +335,10 @@ export function ResourcesTab({
     }));
   }, [resources, kindQuery]);
 
-  const saveManifest = useMutation({
-    mutationFn: async () => {
-      if (!editing) throw new Error("no target");
-      const parsedObj = parseYaml(editorText) as Record<string, unknown>;
-      const params = resourceParams(editing.meta, editing.obj.namespace || "");
-      return api.put(`/api/clusters/${encodeURIComponent(refLabel)}/resources?${params}`, parsedObj);
-    },
-    onSuccess: () => {
-      if (!editing) return;
-      toast.success(
-        t("inspector.updated.kind.name", { kind: editing.obj.kind, name: editing.obj.name }),
-      );
-      setEditing(null);
-      void listQuery.refetch();
-    },
-    onError: (err) => setEditorError(errText(err, t("inspector.failed.to.update.resource"))),
-  });
-
-  const onSaveManifest = () => {
-    if (!editing) return;
-    try {
-      parseYaml(editorText);
-    } catch (e) {
-      setEditorError(`Invalid YAML syntax: ${(e as Error).message}`);
-      return;
-    }
-    setEditorError(null);
-    saveManifest.mutate();
-  };
-
   const openEditor = (obj: K8sResourceObject) => {
     const m = metaFor(obj);
     if (!m) return;
-    const clean = cleanK8sObject(obj.raw);
     setEditing({ meta: m, obj });
-    setEditorError(null);
-    setEditorText(`${stringifyYaml(clean)}\n`);
   };
 
   const deleteMutation = useMutation({
@@ -843,42 +787,13 @@ export function ResourcesTab({
     </div>
 
       {/* Manifest editor */}
-      <Dialog
-        open={editing !== null}
-        onOpenChange={(next) => {
-          if (!next) setEditing(null);
-        }}
-      >
-        <DialogContent className="flex h-[min(720px,90vh)] max-h-[90vh] w-full flex-col sm:max-w-4xl">
-          <DialogHeader className="shrink-0">
-            <DialogTitle>
-              {editing ? `Edit ${editing.obj.kind}: ${editing.obj.name} (YAML)` : ""}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            {editorError ? (
-              <p className="shrink-0 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {editorError}
-              </p>
-            ) : null}
-            <YamlEditor
-              readOnly={!canWriteResources}
-              className="min-h-0 flex-1"
-              value={editorText}
-              ariaLabel="YAML manifest"
-              onChange={setEditorText}
-            />
-          </div>
-          <DialogFooter className="shrink-0">
-            <Button variant="outline" onClick={() => setEditing(null)}>
-              {t("settings.cancel")}
-            </Button>
-            <Button disabled={!canWriteResources || saveManifest.isPending} onClick={onSaveManifest}>
-              {saveManifest.isPending ? "Saving..." : t("inspector.save.changes")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ResourceYamlDialog
+        refLabel={refLabel}
+        target={editing}
+        canWrite={canWriteResources}
+        onClose={() => setEditing(null)}
+        onSaved={() => void listQuery.refetch()}
+      />
 
       <ResourceLogsDialog
         refLabel={refLabel}

@@ -132,6 +132,24 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.MergeSecretFrom(existing)
+	// Sections edited outside this form keep their persisted values: TLS
+	// is managed by /api/settings/tls (empty/0 = keep) and rolesJSON is
+	// legacy RBAC data the form does not submit.
+	if req.Server.TLSCertFile == "" {
+		req.Server.TLSCertFile = existing.Server.TLSCertFile
+	}
+	if req.Server.TLSKeyFile == "" {
+		req.Server.TLSKeyFile = existing.Server.TLSKeyFile
+	}
+	if req.Server.TLSCertWarnDays == 0 {
+		req.Server.TLSCertWarnDays = existing.Server.TLSCertWarnDays
+	}
+	if req.Server.TLSCertCriticalDays == 0 {
+		req.Server.TLSCertCriticalDays = existing.Server.TLSCertCriticalDays
+	}
+	if strings.TrimSpace(req.Auth.RolesJSON) == "" {
+		req.Auth.RolesJSON = existing.Auth.RolesJSON
+	}
 	if req.Version == 0 {
 		req.Version = settings.CurrentVersion
 	}

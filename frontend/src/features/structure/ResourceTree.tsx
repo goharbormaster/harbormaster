@@ -1,16 +1,15 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import yaml from "yaml";
-import { ArrowLeft, ChevronDown, ChevronRight, Copy, Eye, ListTree, Network } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, FileCode2, ListTree, Network, ScrollText, Trash2 } from "lucide-react";
 import { KindIcon } from "@/components/kindIcons";
 import { toast } from "sonner";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
-import { cleanK8sObject, type K8sObjectMeta } from "@/lib/inspect";
+import { cleanK8sObject, LOGGABLE_RESOURCES, type K8sObjectMeta } from "@/lib/inspect";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import {
   buildResourceTree,
@@ -25,6 +24,32 @@ import {
 } from "@/lib/structure";
 import { StructureGraph } from "@/components/StructureGraph";
 import { ResourceDetailPanel } from "@/features/inspector/ResourceDetailPanel";
+import { ResourceLogsDialog, type LogsTarget } from "@/features/inspector/ResourceLogsDialog";
+import { ResourceYamlDialog, type YamlTarget } from "@/features/inspector/ResourceYamlDialog";
+
+/** One inspected object as the shared editor/log dialogs expect it. */
+function toTargets(item: ObjectItem): { yaml: YamlTarget; logs: LogsTarget } {
+  const obj = {
+    name: item.name,
+    namespace: item.namespace,
+    kind: item.kind,
+    group: item.group,
+    version: item.version,
+    resource: item.resource,
+    status: item.status,
+    age: item.age,
+    raw: item.raw,
+  };
+  const meta = {
+    group: item.group ?? "",
+    version: item.version ?? "",
+    kind: item.kind,
+    name: item.resource ?? "",
+    namespaced: Boolean(item.namespace),
+    isCustom: Boolean(item.group),
+  };
+  return { yaml: { meta, obj }, logs: { meta, obj } };
+}
 
 const HEALTH_COLOR: Record<string, string> = {
   healthy: "var(--success)",
@@ -50,9 +75,8 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<TreeNode | null>(null);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
-  const [logsTarget, setLogsTarget] = useState<ObjectItem | null>(null);
-  const [logsText, setLogsText] = useState("");
-  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsTarget, setLogsTarget] = useState<LogsTarget | null>(null);
+  const [yamlTarget, setYamlTarget] = useState<YamlTarget | null>(null);
 
   const roots = useMemo(() => buildResourceTree(objects), [objects]);
   const graph = useMemo(() => treeToGraph(roots, expandedGroups), [roots, expandedGroups]);
@@ -124,27 +148,9 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
     return yaml.stringify(cleanK8sObject(selected.item.raw));
   }, [selected]);
 
-  const copyYaml = async () => {
-    if (!selected) return;
-    await navigator.clipboard.writeText(selectedYaml);
-    toast.success(t("structure.copied"));
-  };
+  const openLogs = (item: ObjectItem) => setLogsTarget(toTargets(item).logs);
 
-  const openLogs = async (item: ObjectItem) => {
-    setLogsTarget(item);
-    setLogsLoading(true);
-    setLogsText("");
-    try {
-      const data = await api.get<{ logs: string }>(
-        `/api/clusters/${encodeURIComponent(refLabel)}/pods/${encodeURIComponent(item.namespace ?? "default")}/${encodeURIComponent(item.name)}/logs?tail=1000`,
-      );
-      setLogsText(data.logs ?? "");
-    } catch (err) {
-      setLogsText(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLogsLoading(false);
-    }
-  };
+  const openYaml = (item: ObjectItem) => setYamlTarget(toTargets(item).yaml);
 
   const askDelete = (item: ObjectItem) => {
     setConfirm({
@@ -180,7 +186,7 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
 
   return (
     <div className={selected ? "grid gap-3 lg:grid-cols-[minmax(0,1fr)_380px]" : "grid gap-3"}>
-      <div className="rounded-lg border bg-card">
+      <div className="flex flex-col rounded-lg border bg-card">
         <div className="flex flex-wrap items-center gap-2 border-b p-2.5">
           {onBack ? (
             <Button variant="outline" size="sm" onClick={onBack}>
@@ -231,12 +237,13 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
         </div>
 
         {mode === "graph" ? (
-          <div>
+          <div className="flex min-h-[440px] flex-1 flex-col">
             {graph.nodes.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">{t("structure.no.objects")}</p>
             ) : (
               <StructureGraph
                 frameless
+                heightClass="h-full"
                 iconFor={iconFor}
                 focusId={focusId}
                 nodes={graph.nodes}
@@ -332,18 +339,19 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
           onClose={() => setSelected(null)}
           actions={
             <>
-              <Button variant="outline" size="sm" onClick={() => void copyYaml()}>
-                <Copy className="mr-1 h-3.5 w-3.5" />
-                {t("structure.copy.yaml")}
-              </Button>
-              {selected.item.kind === "Pod" ? (
-                <Button variant="outline" size="sm" onClick={() => void openLogs(selected.item)}>
-                  <Eye className="mr-1 h-3.5 w-3.5" />
+              {LOGGABLE_RESOURCES.has(selected.item.resource ?? "") ? (
+                <Button variant="outline" size="sm" onClick={() => openLogs(selected.item)}>
+                  <ScrollText className="mr-1 h-3.5 w-3.5" />
                   Logs
                 </Button>
               ) : null}
+              <Button variant="outline" size="sm" onClick={() => openYaml(selected.item)}>
+                <FileCode2 className="mr-1 h-3.5 w-3.5" />
+                YAML
+              </Button>
               {canWrite ? (
                 <Button variant="destructive" size="sm" onClick={() => askDelete(selected.item)}>
+                  <Trash2 className="mr-1 h-3.5 w-3.5" />
                   Delete
                 </Button>
               ) : null}
@@ -354,18 +362,22 @@ export function ResourceTree({ objects, refLabel, onBack }: { objects: ObjectIte
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
 
-      <Dialog open={!!logsTarget} onOpenChange={(v) => (v ? null : setLogsTarget(null))}>
-        <DialogContent className="sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>
-              Logs: {logsTarget?.namespace}/{logsTarget?.name}
-            </DialogTitle>
-          </DialogHeader>
-          <pre className="max-h-[60vh] overflow-auto rounded-md bg-[var(--surface-code)] p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-            {logsLoading ? "Loading…" : logsText || "No logs."}
-          </pre>
-        </DialogContent>
-      </Dialog>
+      <ResourceLogsDialog
+        refLabel={refLabel}
+        target={logsTarget}
+        onClose={() => setLogsTarget(null)}
+      />
+
+      <ResourceYamlDialog
+        refLabel={refLabel}
+        target={yamlTarget}
+        canWrite={canWrite}
+        onClose={() => setYamlTarget(null)}
+        onSaved={() => {
+          void queryClient.invalidateQueries({ queryKey: ["app-tree"] });
+          setSelected(null);
+        }}
+      />
     </div>
   );
 }

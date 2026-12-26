@@ -58,6 +58,12 @@ export function AppsPanel({
     onRepositoriesChange(
       repositories.map((r, idx) => (idx === i ? { ...r, ...patch } : r)),
     );
+  // Unsaved rows would be ignored by the sync (it reads the persisted
+  // list), so block it until the form is saved.
+  const dirty =
+    statusQuery.isSuccess &&
+    JSON.stringify(statuses.map((s) => s.name).sort()) !==
+      JSON.stringify(repositories.map((r) => r.name ?? "").sort());
 
   return (
     <div className="grid gap-3">
@@ -72,7 +78,7 @@ export function AppsPanel({
           type="button"
           variant="outline"
           size="sm"
-          disabled={!canSync || syncMutation.isPending}
+          disabled={!canSync || syncMutation.isPending || dirty}
           onClick={() => syncMutation.mutate()}
         >
           {t("settings.app.repo.sync")}
@@ -81,7 +87,8 @@ export function AppsPanel({
 
       <div className="grid gap-2">
         {repositories.map((repo, i) => {
-          const st = statuses[i];
+          // Status comes from the persisted list: match by name, not index.
+          const st = repo.name ? statuses.find((s) => s.name === repo.name) : undefined;
           return (
             <div key={i} className="grid gap-2 rounded-md border p-2">
               <div className="grid gap-2 sm:grid-cols-2">

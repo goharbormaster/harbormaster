@@ -72,8 +72,14 @@ export function NumberInput({
         aria-label={ariaLabel}
         className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 text-center shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
         onChange={(e) => {
-          const n = Number(e.target.value);
-          onChange(Number.isFinite(n) ? n : 0);
+          const raw = e.target.value;
+          if (raw === "") {
+            onChange(0);
+            return;
+          }
+          const n = Number(raw);
+          if (!Number.isFinite(n)) return;
+          onChange(Number.isFinite(n) ? clamp(n) : 0);
         }}
       />
       <Button

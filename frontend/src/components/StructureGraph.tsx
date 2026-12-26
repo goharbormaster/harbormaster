@@ -318,11 +318,16 @@ export function StructureGraph({
 
 
   return (
-    <div className={frameless ? "relative overflow-hidden" : "relative overflow-hidden rounded-lg border bg-card"}>
+    // heightClass sizes the whole drawing box, so the legend and zoom
+    // controls (absolute, bottom) always sit on its bottom edge even when a
+    // caller stretches it (h-full inside a flex column).
+    <div
+      className={`relative overflow-hidden ${frameless ? "" : "rounded-lg border bg-card"} ${heightClass}`}
+    >
       <svg
         ref={svgRef}
         viewBox={viewBox}
-        className={`${heightClass} w-full touch-none select-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+        className={`h-full w-full touch-none select-none ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
         role="img"
         aria-label={t("structure.apps.scope")}
         onPointerDown={onPointerDown}

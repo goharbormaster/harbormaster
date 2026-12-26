@@ -4,14 +4,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import type { MetricSample } from "@/lib/monitoring";
-import { METRIC_RANGES } from "@/lib/monitoring";
+import { METRIC_RANGES, metricTimeLabel, useMetricRetentionDays } from "@/lib/monitoring";
 import { MetricRangeSelect } from "@/components/MetricRangeSelect";
 import { TrendChart } from "@/components/charts";
 import type { InspectData } from "@/lib/inspect";
 import { Tile } from "@/components/Tile";
 
 interface MetricPoint {
-  label: string;
   ts: number;
   cpuPct: number;
   memPct: number;
@@ -37,6 +36,7 @@ export function OverviewTab({
   const [points, setPoints] = useState<MetricPoint[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [trendRange, setTrendRange] = useState("15m");
+  const retentionDays = useMetricRetentionDays();
 
   const metrics = data?.metrics;
   const cpuPercent = metrics?.cpuPercent;
@@ -45,15 +45,10 @@ export function OverviewTab({
     if (cpuPercent === undefined && memPercent === undefined) return;
     const cpuPct = Math.min(100, Math.max(0, Number(cpuPercent || 0)));
     const memPct = Math.min(100, Math.max(0, Number(memPercent || 0)));
-    const label = new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
     const ts = Date.now();
     setNow(ts);
     setPoints((hist) => {
-      const next = [...hist, { label, ts, cpuPct, memPct }];
+      const next = [...hist, { ts, cpuPct, memPct }];
       return next.length > MAX_METRIC_POINTS ? next.slice(next.length - MAX_METRIC_POINTS) : next;
     });
   }, [cpuPercent, memPercent]);
@@ -72,7 +67,6 @@ export function OverviewTab({
     enabled: !!refLabel,
   });
   const serverPoints: MetricPoint[] = (historyQuery.data ?? []).map((sm) => ({
-    label: new Date(sm.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     ts: new Date(sm.timestamp).getTime(),
     cpuPct: Math.round(sm.cpuPercent * 10) / 10,
     memPct: Math.round(sm.memPercent * 10) / 10,
@@ -83,7 +77,7 @@ export function OverviewTab({
   const windowStart = now - activeRange.minutes * 60_000;
   const liveTail = points.filter((p) => p.ts > lastStored && p.ts >= windowStart);
   const visiblePoints: MetricPoint[] = [...serverPoints, ...liveTail];
-  const pointLabels = visiblePoints.map((p) => p.label);
+  const pointLabels = visiblePoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
   const cpuPct = Math.min(100, Math.max(0, Number(m?.cpuPercent || 0)));
   const memPct = Math.min(100, Math.max(0, Number(m?.memPercent || 0)));
 
@@ -152,7 +146,7 @@ export function OverviewTab({
       </div>
 
       <div className="mt-4 flex justify-end">
-        <MetricRangeSelect value={trendRange} onChange={setTrendRange} />
+        <MetricRangeSelect value={trendRange} onChange={setTrendRange} retentionDays={retentionDays} />
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">

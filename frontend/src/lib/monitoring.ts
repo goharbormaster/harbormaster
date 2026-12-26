@@ -1,6 +1,9 @@
 /** Types mirroring GET /api/monitoring/overview and the quick
  *  cluster summary's live metrics (internal/k8s ClusterMetrics). */
 
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
 export interface MonitoringCluster {
   id: string;
   name: string;
@@ -134,6 +137,37 @@ export function metricRanges(retentionDays?: number): MetricRange[] {
 
 /** Default range list (7-day retention). */
 export const METRIC_RANGES: MetricRange[] = metricRanges();
+
+/**
+ * Compact x-axis/tooltip timestamp: always the date, seconds only for
+ * sub-day ranges (a multi-day window has no use for them).
+ */
+export function metricTimeLabel(ts: number, rangeMinutes: number): string {
+  const d = new Date(ts);
+  const date = d.toLocaleDateString([], { month: "short", day: "numeric" });
+  const time = d.toLocaleTimeString(
+    [],
+    rangeMinutes >= 1440
+      ? { hour: "2-digit", minute: "2-digit" }
+      : { hour: "2-digit", minute: "2-digit", second: "2-digit" },
+  );
+  return `${date} ${time}`;
+}
+
+/**
+ * Stored metric-history retention (days), shared by every range selector so
+ * the Monitoring and cluster-info comboboxes offer the same ranges. Uses the
+ * same query key and shape as MonitoringView's overview query (one cache
+ * entry, no duplicate fetch when both are mounted).
+ */
+export function useMetricRetentionDays(): number | undefined {
+  const q = useQuery<MonitoringOverview>({
+    queryKey: ["monitoring-overview"],
+    queryFn: () => api.get<MonitoringOverview>("/api/monitoring/overview"),
+    staleTime: 60_000,
+  });
+  return q.data?.metricHistoryDays;
+}
 
 /** Aggregated capacity point (GET /api/monitoring/history). */
 export interface MonitoringHistoryPoint {

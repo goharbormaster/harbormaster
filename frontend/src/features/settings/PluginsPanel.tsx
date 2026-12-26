@@ -69,7 +69,12 @@ export function PluginsPanel({
                 <div className="flex flex-wrap items-baseline gap-2 border-b py-2">
                   <strong>{d.name}</strong>
                   <span className="text-xs text-muted-foreground">
-                    ({d.os}/{d.arch}) connection fields: {connKeys} · additional fields: {addKeys}
+                    {t("settings.drydocks.fields.summary", {
+                      os: d.os || "",
+                      arch: d.arch || "",
+                      conn: connKeys,
+                      add: addKeys,
+                    })}
                   </span>
                 </div>
                 {Array.isArray(schema) && schema.length > 0 ? (
