@@ -255,7 +255,8 @@ more via the CLI/UI like drydocks
 (`harbormaster barrelman install <file>`, file upload to
 `POST /api/barrelmen`, or the UI console — all gated by
 `barrelmen:manage`). A bare name (`harbormaster barrelman install
-telegram`) resolves through the plugin index and downloads the
+telegram`) resolves through the signed plugin index (see
+[Drydocks](drydocks.md), "By name (index)") and downloads the
 checksum-verified release binary instead; an existing local file
 path still uploads directly. Plugin binaries are validated at install by
 launching them and querying their schema. Each barrelman repository

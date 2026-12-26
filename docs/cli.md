@@ -270,9 +270,10 @@ runs on *your* machine: it downloads (or builds) the binary locally,
 verifies it, and uploads it through the server API — the server
 never downloads or builds code itself.
 
-- Spec forms: bare plugin `<name>` (resolved via the plugin index
-  at `goharbormaster.github.io/index/plugins.json`, override
-  `HARBORMASTER_PLUGIN_INDEX_URL`), `<author>/<repo>`,
+- Spec forms: bare plugin `<name>` (resolved via the signed plugin
+  index at `goharbormaster.github.io/index/plugins.json`, override
+  `HARBORMASTER_PLUGIN_INDEX_URL`; a re-signing mirror also sets
+  `HARBORMASTER_PLUGIN_INDEX_PUBKEY`), `<author>/<repo>`,
   `<author>/<repo>@<version>`, or a GitHub repo URL (version from
   `@…` or `--version`, default latest release; with `--from-source`,
   default `HEAD`).
