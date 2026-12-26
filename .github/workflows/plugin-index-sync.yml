@@ -122,19 +122,22 @@ jobs:
           APP_ID: ${{ steps.app_site.outputs.app-id }}
         run: |
           cd site
-          if git diff --quiet; then
-            echo "plugin index unchanged — nothing to commit"
+          # Stage first: plugins.json.sig may be new (untracked) while
+          # plugins.json itself is unchanged - `git diff` alone would
+          # miss it and skip the first signed publish.
+          git add index/plugins.json index/plugins.json.sig
+          if git diff --cached --quiet; then
+            echo "plugin index unchanged - nothing to commit"
             exit 0
           fi
-          git diff
+          git diff --cached
           if [ "${DRY_RUN:-false}" = "true" ]; then
-            echo "dry run — would commit this index update to goharbormaster.github.io"
+            echo "dry run - would commit this index update to goharbormaster.github.io"
             exit 0
           fi
           app_slug="${APP_SLUG:-github-actions}"
           app_id="${APP_ID:-41898282}"
           git config user.name "${app_slug}[bot]"
           git config user.email "${app_id}+${app_slug}[bot]@users.noreply.github.com"
-          git add index/plugins.json index/plugins.json.sig
           git commit -m "chore(site): update and sign plugin index from latest plugin releases [skip ci]"
           git push origin main
