@@ -291,10 +291,15 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       variant: "danger",
       onConfirm: async () => {
         setConfirm(null);
+        const failed: string[] = [];
         for (const name of names) {
-          await deleteGroup.mutateAsync(name).catch(() => undefined);
+          const ok = await deleteGroup.mutateAsync(name).then(
+            () => true,
+            () => false,
+          );
+          if (!ok) failed.push(name);
         }
-        setSelectedGroups([]);
+        setSelectedGroups(failed);
       },
     });
   };
@@ -308,10 +313,15 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
       variant: "danger",
       onConfirm: async () => {
         setConfirm(null);
+        const failed: string[] = [];
         for (const id of ids) {
-          await deleteUser.mutateAsync(id).catch(() => undefined);
+          const ok = await deleteUser.mutateAsync(id).then(
+            () => true,
+            () => false,
+          );
+          if (!ok) failed.push(id);
         }
-        setSelectedUsers([]);
+        setSelectedUsers(failed);
       },
     });
   };

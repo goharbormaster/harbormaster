@@ -65,6 +65,27 @@ export function cleanK8sObject(raw: unknown): K8sRawObject {
   return clean;
 }
 
+/** Resources whose pod logs can be streamed (see the logs dialog). */
+export const LOGGABLE_RESOURCES = new Set([
+  "pods",
+  "deployments",
+  "statefulsets",
+  "daemonsets",
+  "replicasets",
+  "jobs",
+]);
+
+/** Query params identifying a resource in the dynamic-resource API. */
+export function resourceParams(meta: InspectResource, namespace: string): URLSearchParams {
+  return new URLSearchParams({
+    group: meta.group || "",
+    version: meta.version || "",
+    resource: meta.name || "",
+    namespaced: String(!!meta.namespaced),
+    namespace: meta.namespaced ? namespace : "",
+  });
+}
+
 export interface InspectMetrics {
   cpuPercent?: number;
   memPercent?: number;

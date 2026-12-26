@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PERMS, usePermission } from "@/lib/perms";
 
+/** PEM cert/key files are a few KB; refuse anything huge before reading. */
+const MAX_PEM_BYTES = 1024 * 1024;
+
 /** Mirrors the backend tlsInfoResponse (internal/backend/tls.go). */
 interface TLSInfo {
   enabled: boolean;
@@ -84,9 +87,16 @@ export function TLSSettingsCard() {
 
   const readFile = async (file: File | undefined, setText: (v: string) => void, setName: (v: string) => void) => {
     if (!file) return;
+    if (file.size > MAX_PEM_BYTES) {
+      toast.error(t("settings.tls.file.too.large"));
+      return;
+    }
     setText(await file.text());
     setName(file.name);
   };
+  // Typed values are clamped to sane thresholds (critical <= warn).
+  const warnNum = Math.max(1, Number(warnDays) || 0);
+  const criticalNum = Math.min(warnNum, Math.max(1, Number(criticalDays) || 0));
 
   return (
     <div className="rounded-lg border p-3">
@@ -156,7 +166,7 @@ export function TLSSettingsCard() {
         variant="outline"
         disabled={!canWrite || save.isPending}
         onClick={() =>
-          save.mutate({ warnDays: Number(warnDays) || 0, criticalDays: Number(criticalDays) || 0 })
+          save.mutate({ warnDays: warnNum, criticalDays: criticalNum })
         }
       >
         {t("settings.tls.save.thresholds")}

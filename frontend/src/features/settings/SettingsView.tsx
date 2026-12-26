@@ -199,7 +199,9 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
       auth: {
         tokenGroup: (form.auth?.tokenGroup || "").trim(),
         defaultGroup: (form.auth?.defaultGroup || "").trim(),
-        groupMappings: form.auth?.groupMappings || [],
+        groupMappings: (form.auth?.groupMappings || []).filter(
+          (m) => (m.external || "").trim() && (m.local || "").trim(),
+        ),
       },
       oidc: {
         issuerURL: (form.oidc?.issuerURL || "").trim(),
@@ -297,7 +299,11 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         reminderIntervalMinutes:
           parseInt(String(form.barrelmen?.reminderIntervalMinutes ?? 0), 10) || 0,
       },
-      plugins: collectPluginValues(pluginValues, drydocksQuery.data ?? []),
+      // A failed/pending drydocks query must not wipe stored plugin
+      // settings: keep the values seeded from the server.
+      plugins: drydocksQuery.data
+        ? collectPluginValues(pluginValues, drydocksQuery.data)
+        : pluginValues,
       localUser,
     };
   };

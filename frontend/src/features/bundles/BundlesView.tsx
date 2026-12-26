@@ -12,11 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { usePermission, PERMS } from "@/lib/perms";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { BundleCard } from "./BundleCard";
+import { BundleFilterBar, EMPTY_BUNDLE_FILTERS, filterBundles } from "./BundleFilters";
 import { useT } from "@/i18n";
 import { AppDetailModal } from "@/features/inspector/AppsTab";
 import { appsById, type CatalogApp } from "@/lib/apps";
@@ -32,10 +32,9 @@ import { CARD_GRID } from "@/lib/styles";
  */
 export function BundlesView() {
   const { t } = useT();
-  const [search, setSearch] = useState("");
+  const [bundleFilters, setBundleFilters] = useState(EMPTY_BUNDLE_FILTERS);
   const [selected, setSelected] = useState<string | null>(null);
   const [detailAppId, setDetailAppId] = useState<string | null>(null);
-  const [source, setSource] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const canUpload = usePermission(PERMS.appsCatalog);
@@ -66,10 +65,7 @@ export function BundlesView() {
     const parts = id.split("|").map((x) => x.trim());
     return parts.find((x) => byId.has(x)) ?? parts[0];
   };
-  const q = search.trim().toLowerCase();
-  const filtered = bundles
-    .filter((b) => !source || b.source === source)
-    .filter((b) => !q || `${b.id} ${b.name} ${b.description ?? ""}`.toLowerCase().includes(q));
+  const filtered = filterBundles(bundles, bundleFilters);
   const active = bundles.find((b) => b.id === selected) ?? null;
 
   return (
@@ -98,43 +94,7 @@ export function BundlesView() {
         ) : null}
       </div>
       <p className="mb-4 text-sm text-muted-foreground">{t("bundles.subtitle")}</p>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          value={search}
-          placeholder={t("bundles.search")}
-          aria-label={t("bundles.search")}
-          className="max-w-md"
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label={t("bundles.title")}>
-        <Button size="sm" variant={source === null ? "default" : "outline"} onClick={() => setSource(null)}>
-          {t("common.all")} ({bundles.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={source === "builtin" ? "default" : "outline"}
-          onClick={() => setSource("builtin")}
-        >
-          {t("bundles.filter.builtin")} ({bundles.filter((b) => b.source === "builtin").length})
-        </Button>
-        <Button
-          size="sm"
-          variant={source === "uploaded" ? "default" : "outline"}
-          onClick={() => setSource("uploaded")}
-        >
-          {t("bundles.filter.uploaded")} ({bundles.filter((b) => b.source === "uploaded").length})
-        </Button>
-        <Button
-          size="sm"
-          variant={source === "repository" ? "default" : "outline"}
-          onClick={() => setSource("repository")}
-        >
-          {t("bundles.filter.repository")} (
-          {bundles.filter((b) => b.source === "repository").length})
-        </Button>
-      </div>
+      <BundleFilterBar bundles={bundles} filters={bundleFilters} onChange={setBundleFilters} />
 
       {query.isPending ? (
         <p className="text-sm text-muted-foreground">…</p>

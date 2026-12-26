@@ -21,6 +21,7 @@ import {
   appsById,
   type CatalogApp,
 } from "@/lib/apps";
+import { AppFilterBar, appMatchesFilters, useAppFilters } from "@/features/apps/AppFilters";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { AppDetailModal } from "@/features/inspector/AppsTab";
 import { RequirementsList } from "@/features/apps/InstallAppModal";
@@ -42,7 +43,6 @@ export function AppsCatalogView() {
   const canCatalog = usePermission(PERMS.appsCatalog);
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string | null>(null);
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -55,28 +55,10 @@ export function AppsCatalogView() {
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const byId = useMemo(() => appsById(catalog), [catalog]);
 
-  // Category filter (same pattern as the cluster Apps tab):
-  // counts over the full catalog, selection resets when the
-  // category disappears (e.g. after deleting its last app).
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of catalog) {
-      const cat = String(a.category || "").trim();
-      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
-    }
-    return counts;
-  }, [catalog]);
-
-  const [prevCategoryCounts, setPrevCategoryCounts] = useState(categoryCounts);
-  if (categoryCounts !== prevCategoryCounts) {
-    setPrevCategoryCounts(categoryCounts);
-    if (category && !categoryCounts.has(category)) setCategory(null);
-  }
-
+  // Category / type / upload-type filters (shared with the cluster Apps tab).
+  const { filters, setFilters, counts } = useAppFilters(catalog);
   const filtered = catalog.filter(
-    (a) =>
-      (!category || String(a.category || "").trim() === category) &&
-      appMatchesSearch(a, search),
+    (a) => appMatchesFilters(a, filters) && appMatchesSearch(a, search),
   );
 
   const invalidate = () => void queryClient.invalidateQueries({ queryKey: ["apps"] });
@@ -134,25 +116,7 @@ export function AppsCatalogView() {
           />
         </div>
 
-        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter applications by category">
-          <Button
-            size="sm"
-            variant={category === null ? "default" : "outline"}
-            onClick={() => setCategory(null)}
-          >
-            All ({catalog.length})
-          </Button>
-          {[...categoryCounts.keys()].sort().map((cat) => (
-            <Button
-              key={cat}
-              size="sm"
-              variant={category === cat ? "default" : "outline"}
-              onClick={() => setCategory(cat)}
-            >
-              {cat} ({categoryCounts.get(cat)})
-            </Button>
-          ))}
-        </div>
+        <AppFilterBar total={catalog.length} counts={counts} filters={filters} onChange={setFilters} />
 
         {catalogQuery.isPending ? (
           <p className="text-sm text-muted-foreground">{t("apps.loading.applications")}</p>
@@ -163,11 +127,7 @@ export function AppsCatalogView() {
             })}
           </p>
         ) : filtered.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {search.trim() || !category
-              ? t("apps.no.applications.found")
-              : "No applications found in this category."}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("apps.no.applications.found")}</p>
         ) : (
           <div className={CARD_GRID}>
             {filtered.map((app) => (

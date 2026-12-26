@@ -75,10 +75,11 @@ export function ResourceLogsDialog({
       );
       setPods(data.pods || []);
       if (data.selectedPod) setPod(data.selectedPod);
-      setContainers(data.containers || []);
-      if (nextContainer && (data.containers || []).includes(nextContainer)) {
-        setContainer(nextContainer);
-      }
+      const nextContainers = data.containers || [];
+      setContainers(nextContainers);
+      // Keep the picker showing what the backend actually streamed: the
+      // requested container if it exists on this pod, else the first one.
+      setContainer(nextContainer && nextContainers.includes(nextContainer) ? nextContainer : (nextContainers[0] ?? ""));
       setBody(data.logs || "(No logs output yet)");
     } catch (err) {
       if ((err as Error).name === "AbortError") return;
@@ -122,7 +123,10 @@ export function ResourceLogsDialog({
                 onValueChange={(next) => {
                   if (next) {
                     setPod(next);
-                    void fetchLogs(next, container);
+                    // Another pod may not have the selected container; let
+                    // the backend pick that pod's first one.
+                    setContainer("");
+                    void fetchLogs(next, "");
                   }
                 }}
               >

@@ -252,21 +252,21 @@ export function UserSettingsDialog({
                 </Select>
               </div>
               <div className="grid gap-1.5">
-                <Label>Mode</Label>
+                <Label>{t("ui.mode")}</Label>
                 <Select
                   value={theme.mode}
-                  items={modeOptions.map((m) => ({ value: m, label: m === "dark" ? "Dark" : "Light" }))}
+                  items={modeOptions.map((m) => ({ value: m, label: m === "dark" ? t("ui.mode.dark") : t("ui.mode.light") }))}
                   onValueChange={(v) => {
                     if (v) theme.setTheme(`${theme.family}-${v}`);
                   }}
                 >
-                  <SelectTrigger className="w-full" aria-label="Mode">
+                  <SelectTrigger className="w-full" aria-label={t("ui.mode")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {modeOptions.map((m) => (
                       <SelectItem key={m} value={m}>
-                        {m === "dark" ? "Dark" : "Light"}
+                        {m === "dark" ? t("ui.mode.dark") : t("ui.mode.light")}
                       </SelectItem>
                     ))}
                   </SelectContent>

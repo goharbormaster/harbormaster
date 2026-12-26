@@ -44,14 +44,14 @@ export function ServerTab({
     <>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
-          label="Listen address"
+          label={t("settings.server.listen.address")}
           badge
           hint={t("settings.non.loopback.binds.need.authentication.configured")}
         >
           <Input
             value={server?.addr || ""}
             placeholder="127.0.0.1:8080 or :8080"
-            aria-label="Listen address"
+            aria-label={t("settings.server.listen.address")}
             onChange={(e) => onServerChange({ ...server, addr: e.target.value })}
           />
         </Field>
@@ -73,11 +73,11 @@ export function ServerTab({
             </SelectContent>
           </Select>
         </Field>
-        <Field label="Cluster store DSN" badge hint={t("settings.file.path.or.database.url")}>
+        <Field label={t("settings.server.store.dsn")} badge hint={t("settings.file.path.or.database.url")}>
           <Input
             value={storage?.storeDSN || ""}
             placeholder="harbormaster.db, postgres://…, mysql://…"
-            aria-label="Cluster store DSN"
+            aria-label={t("settings.server.store.dsn")}
             onChange={(e) => onStorageChange({ ...storage, storeDSN: e.target.value })}
           />
         </Field>

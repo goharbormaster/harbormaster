@@ -52,6 +52,15 @@ export function isProvisioningManagedApp(app: CatalogApp): boolean {
   return String(app?.category || "").trim().toLowerCase() === "cni";
 }
 
+/** Where a catalog app comes from (matches the bundles view source filter). */
+export type AppSourceKind = "builtin" | "repository" | "uploaded";
+
+export function appSourceKind(app: CatalogApp): AppSourceKind {
+  if (app.builtIn) return "builtin";
+  if (String(app.source || "").startsWith("repo:")) return "repository";
+  return "uploaded";
+}
+
 export interface InstalledRelease {
   name: string;
   namespace: string;

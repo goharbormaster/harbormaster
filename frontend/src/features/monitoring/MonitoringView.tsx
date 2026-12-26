@@ -40,7 +40,7 @@ import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { PERMS, usePermission } from "@/lib/perms";
 import type { MetricSample, MonitoringCluster, MonitoringHistoryPoint, MonitoringOverview, QuickClusterSummary } from "@/lib/monitoring";
-import { METRIC_RANGES, fmtGB } from "@/lib/monitoring";
+import { METRIC_RANGES, fmtGB, metricTimeLabel } from "@/lib/monitoring";
 import { useCapacityHistory, useLiveHistory } from "@/features/monitoring/useMetricHistory";
 import { ClustersScopeTable } from "@/features/monitoring/ClustersScopeTable";
 import { statusLabelKey } from "@/lib/cluster";
@@ -293,12 +293,7 @@ export function MonitoringView() {
       (p) => p.ts > lastCapacityStored && p.ts >= capacityNow - capacityWindowMs,
     ),
   ];
-  const capacityLabels = capacityTrend.map((p) => {
-    const d = new Date(p.ts);
-    return activeCapacityRange.minutes >= 1440
-      ? `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-      : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  });
+  const capacityLabels = capacityTrend.map((p) => metricTimeLabel(p.ts, activeCapacityRange.minutes));
   // Live per-cluster metrics (cluster scope).
   const quickQuery = useQuery<QuickClusterSummary>({
     queryKey: QUERY_KEYS.monitoringQuick(clusterId),
@@ -343,12 +338,7 @@ export function MonitoringView() {
   const trendNow = Math.max(mountedAt, quickQuery.dataUpdatedAt);
   const liveTail = liveHistory.filter((p) => p.ts > lastStored && p.ts >= trendNow - trendMs);
   const trendHistory = [...serverTrend, ...liveTail];
-  const trendLabels = trendHistory.map((p) => {
-    const d = new Date(p.ts);
-    return activeRange.minutes >= 1440
-      ? `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-      : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  });
+  const trendLabels = trendHistory.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
   const byStatus = countByStatus(scopedClusters);
   const byRole = sumByRole(scopedClusters);
 

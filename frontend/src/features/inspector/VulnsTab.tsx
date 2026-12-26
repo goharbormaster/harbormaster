@@ -371,36 +371,43 @@ export function VulnsTab({
       {statusText ? <p className="mt-2 text-sm text-muted-foreground">{statusText}</p> : null}
 
       {result?.scanned ? (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {chips.map(([label, value, sev]) => {
             const active = sev !== undefined && sevFilter === sev;
             if (!sev) {
               return (
                 <span
                   key={label}
-                  className="rounded-full px-2 py-0.5 text-xs font-semibold"
-                  style={{ background: "var(--muted)", color: "var(--text)" }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2.5 py-1 text-xs font-medium text-muted-foreground"
                 >
-                  {label}: {value}
+                  {label}
+                  <span className="font-mono text-[13px] font-semibold tabular-nums text-foreground">
+                    {value}
+                  </span>
                 </span>
               );
             }
+            const color = SEVERITY_STYLE[sev];
             return (
               <button
                 key={label}
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSevFilter(active ? null : sev)}
-                className={`cursor-pointer rounded-full px-2 py-0.5 text-xs font-semibold transition-opacity ${
-                  active ? "ring-2 ring-[var(--text)] ring-offset-1 ring-offset-[var(--background)]" : ""
-                }`}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-[filter,opacity,box-shadow] hover:brightness-110"
                 style={{
-                  background: SEVERITY_STYLE[sev],
-                  color: "var(--primary-foreground)",
+                  background: `color-mix(in oklch, ${color} 14%, transparent)`,
+                  borderColor: `color-mix(in oklch, ${color} 45%, transparent)`,
+                  color,
                   opacity: sevFilter && !active ? 0.55 : 1,
+                  boxShadow: active
+                    ? `0 0 0 2px var(--background), 0 0 0 4px ${color}`
+                    : undefined,
                 }}
               >
-                {label}: {value}
+                <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+                {label}
+                <span className="font-mono text-[13px] font-semibold tabular-nums">{value}</span>
               </button>
             );
           })}

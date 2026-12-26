@@ -33,8 +33,10 @@ import { InstalledAppsTables } from "@/features/inspector/InstalledAppsTables";
 import { ConfirmDialog, type ConfirmOptions } from "@/components/ConfirmDialog";
 import { usePermission, PERMS } from "@/lib/perms";
 import { InstallAppModal, RequirementsList, type InstallForm } from "@/features/apps/InstallAppModal";
+import { AppFilterBar, appMatchesFilters, useAppFilters } from "@/features/apps/AppFilters";
 import type { AppBundle } from "@/lib/bundles";
 import { BundleCard } from "@/features/bundles/BundleCard";
+import { BundleFilterBar, EMPTY_BUNDLE_FILTERS, filterBundles } from "@/features/bundles/BundleFilters";
 import { errText } from "@/lib/errors";
 import { ACCENT_BADGE, MUTED_BADGE } from "@/lib/styles";
 
@@ -151,7 +153,6 @@ function AppsTabInner({
   const canCancelJobs = usePermission(PERMS.jobsCancel);
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string | null>(null);
   const [installApp, setInstallApp] = useState<CatalogApp | null>(null);
   const [valuesTarget, setValuesTarget] = useState<AppValuesTarget | null>(null);
   const [detailAppId, setDetailAppId] = useState<string | null>(null);
@@ -230,25 +231,11 @@ function AppsTabInner({
   };
 
 
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of available) {
-      const cat = String(a.category || "").trim();
-      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
-    }
-    return counts;
-  }, [available]);
-
-  const [prevCategoryCounts, setPrevCategoryCounts] = useState(categoryCounts);
-  if (categoryCounts !== prevCategoryCounts) {
-    setPrevCategoryCounts(categoryCounts);
-    if (category && !categoryCounts.has(category)) setCategory(null);
-  }
+  // Category / type / upload-type filters (shared with the Apps view).
+  const { filters, setFilters, counts: filterCounts } = useAppFilters(available);
 
   const filteredApps = available.filter(
-    (a) =>
-      (!category || String(a.category || "").trim() === category) &&
-      appMatchesSearch(a, search),
+    (a) => appMatchesFilters(a, filters) && appMatchesSearch(a, search),
   );
 
   // --- app job polling (live logs into the Logs pane sink) ---
@@ -386,6 +373,8 @@ function AppsTabInner({
     queryFn: () => api.get<{ bundles?: AppBundle[] }>("/api/bundles"),
   });
   const bundles = bundlesQuery.data?.bundles ?? [];
+  const [bundleFilters, setBundleFilters] = useState(EMPTY_BUNDLE_FILTERS);
+  const filteredBundles = filterBundles(bundles, bundleFilters);
   const [wizard, setWizard] = useState<{
     bundle: AppBundle;
     steps: { appId: string; alternatives: string[]; chosen?: string; form?: InstallForm }[];
@@ -644,8 +633,12 @@ function AppsTabInner({
             <h3 className="text-base font-semibold">{t("bundles.title")}</h3>
             <span className="text-sm text-muted-foreground">{t("bundles.install.hint")}</span>
           </div>
+          <BundleFilterBar bundles={bundles} filters={bundleFilters} onChange={setBundleFilters} />
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {bundles.map((bundle) => (
+            {filteredBundles.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("bundles.noResults")}</p>
+            ) : null}
+            {filteredBundles.map((bundle) => (
               <BundleCard
                 key={bundle.id}
                 bundle={bundle}
@@ -684,25 +677,12 @@ function AppsTabInner({
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter applications by category">
-          <Button
-            size="sm"
-            variant={category === null ? "default" : "outline"}
-            onClick={() => setCategory(null)}
-          >
-            All ({available.length})
-          </Button>
-          {[...categoryCounts.keys()].sort().map((cat) => (
-            <Button
-              key={cat}
-              size="sm"
-              variant={category === cat ? "default" : "outline"}
-              onClick={() => setCategory(cat)}
-            >
-              {cat} ({categoryCounts.get(cat)})
-            </Button>
-          ))}
-        </div>
+        <AppFilterBar
+          total={available.length}
+          counts={filterCounts}
+          filters={filters}
+          onChange={setFilters}
+        />
 
         {catalogQuery.isPending ? (
           <p className="text-sm text-muted-foreground">{t("apps.loading.catalog")}</p>
@@ -717,11 +697,7 @@ function AppsTabInner({
             All catalog applications are already installed in this cluster.
           </p>
         ) : filteredApps.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {search.trim()
-              ? t("apps.no.applications.found")
-              : "No applications found in this category."}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("apps.no.applications.found")}</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {filteredApps.map((app) => {

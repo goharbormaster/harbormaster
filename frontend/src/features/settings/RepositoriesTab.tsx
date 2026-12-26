@@ -39,14 +39,14 @@ export function RepositoriesTab({
               <Input
                 value={repo.name}
                 placeholder="argo"
-                aria-label="Repository name"
+                aria-label={t("settings.helm.repo.name")}
                 className="max-w-44"
                 onChange={(e) => setRepo(i, { name: e.target.value })}
               />
               <Input
                 value={repo.url}
                 placeholder="https://example.com/charts"
-                aria-label="Repository URL"
+                aria-label={t("settings.helm.repo.url")}
                 className="flex-1"
                 onChange={(e) => setRepo(i, { url: e.target.value })}
               />
@@ -55,8 +55,8 @@ export function RepositoriesTab({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 shrink-0"
-                title="Remove repository"
-                aria-label="Remove repository"
+                title={t("settings.helm.repo.remove")}
+                aria-label={t("settings.helm.repo.remove")}
                 onClick={() => onHelmReposChange(helmRepos.filter((_, idx) => idx !== i))}
               >
                 <X className="h-4 w-4" />
@@ -78,7 +78,7 @@ export function RepositoriesTab({
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field
           label={t("settings.container.image.registry.mirror")}
-          hint={`Injected as global.imageRegistry on Helm installs.`}
+          hint={t("settings.helm.repo.mirror.hint")}
         >
           <Input
             value={v.imageRegistryMirror || ""}
