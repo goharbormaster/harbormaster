@@ -25,6 +25,10 @@ See [docs/settings.md](docs/settings.md).
 | Helm chart | Inside Kubernetes, incl. managing its own cluster | [`deploy/helm/harbormaster/`](deploy/helm/harbormaster/) |
 | macOS / Windows binary | Local workstation / development instance | Release binaries (below); or Docker Desktop with the image above |
 
+Distribution packages (`.deb`/`.rpm`/`.apk`, Homebrew formula, winget
+manifests) are built for every release — see
+[`deploy/packages/`](deploy/packages/) for the install commands.
+
 ## macOS and Windows (workstation setups)
 
 Release binaries are published for `darwin`/`windows` × `amd64`/`arm64`,
