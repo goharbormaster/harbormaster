@@ -83,7 +83,7 @@ jobs:
       - name: Checksums
         shell: bash
         run: |
-          cd dist && sha256sum * > checksums.txt && cat checksums.txt
+          cd dist && sha256sum -- * > checksums.txt && cat checksums.txt
 
       - name: Prepare release notes from changelog
         id: prepare
