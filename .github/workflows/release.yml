@@ -10,9 +10,16 @@ env:
 # the tag decides pre-release marking, the RC banner and the changelog
 # fallback. Called by publish.yml after the image and chart are published.
 on:
-  # Manual re-run against a tag ref (tag push events have not fired
-  # reliably): gh workflow run release.yml --ref <tag>
+  # Manual re-run: dispatch from a ref that has the current workflow and
+  # pass the tag to build, e.g.
+  #   gh workflow run release.yml --ref release/1.2.0 -f tag=v1.2.0
+  # (a dispatch on the tag itself would use the tag's old workflow file).
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v1.2.0). Defaults to the dispatched ref."
+        required: false
+        default: ""
   workflow_call:
 
 permissions:
@@ -23,6 +30,10 @@ jobs:
     name: Binaries + checksums
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The tag decides the version, pre-release marking and release name,
+      # also when the workflow is dispatched from a branch to re-publish.
+      RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Init git for SHA-256
         run: |
@@ -33,7 +44,10 @@ jobs:
           git config --global init.defaultHash sha256
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
           fetch-depth: 0
+          # scripts/apps + scripts/bundles (the catalog sources).
+          submodules: recursive
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -57,9 +71,18 @@ jobs:
             ext=""
             if [ "$os" = "windows" ]; then ext=".exe"; fi
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-X github.com/goharbormaster/harbormaster/internal/cmd.Version=${GITHUB_REF_NAME#v}" \
+              -ldflags "-X github.com/goharbormaster/harbormaster/internal/cmd.Version=${RELEASE_TAG#v}" \
               -o "dist/harbormaster-$os-$arch$ext" ./cmd/harbormaster
           done
+
+      # The catalog dirs are gitignored build outputs: the packages ship
+      # them next to the binary, so generate them first (same as the
+      # Dockerfile does).
+      - name: Generate builtin catalog (apps + bundles)
+        if: ${{ !contains(env.RELEASE_TAG, '-') }}
+        run: |
+          go run ./cmd/tools/makebuiltinapps
+          go run ./cmd/tools/makebuiltinbundles
 
       # Plugin binaries are NOT built here: drydock/barrelman sources
       # live in their own repositories, whose release workflows publish
@@ -70,15 +93,15 @@ jobs:
       # the Homebrew formula and the winget manifests. Pre-releases keep
       # shipping plain binaries only (package versions cannot carry "-").
       - name: Install nfpm
-        if: ${{ !contains(github.ref_name, '-') }}
+        if: ${{ !contains(env.RELEASE_TAG, '-') }}
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
 
       - name: Build packages
-        if: ${{ !contains(github.ref_name, '-') }}
+        if: ${{ !contains(env.RELEASE_TAG, '-') }}
         shell: bash
         run: |
           PATH="$(go env GOPATH)/bin:$PATH" \
-            bash .github/scripts/build-packages.sh "${GITHUB_REF_NAME#v}"
+            bash .github/scripts/build-packages.sh "${RELEASE_TAG#v}"
 
       - name: Checksums
         shell: bash
@@ -89,17 +112,18 @@ jobs:
         id: prepare
         shell: bash
         run: |
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --prerelease --allow-base
+          if [[ "${RELEASE_TAG}" == *-* ]]; then
+            bash .github/scripts/release-notes.sh "${RELEASE_TAG}" --prerelease --allow-base
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
           else
-            bash .github/scripts/release-notes.sh "${GITHUB_REF_NAME}" --codename
+            bash .github/scripts/release-notes.sh "${RELEASE_TAG}" --codename
             echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           name: ${{ steps.prepare.outputs.name }}
           prerelease: ${{ steps.prepare.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
