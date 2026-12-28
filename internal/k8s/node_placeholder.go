@@ -238,6 +238,7 @@ func (c *Client) EnsureNodePlaceholder(ctx context.Context, rec model.ClusterRec
 	pod.Spec.Tolerations = []corev1.Toleration{
 		{Key: "node-role.kubernetes.io/control-plane", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
 		{Key: "node-role.kubernetes.io/master", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
+		{Key: "harbormaster.io/gpu", Operator: corev1.TolerationOpExists, Effect: corev1.TaintEffectNoSchedule},
 	}
 	_, err := c.ClusterClient.CoreV1().Pods(pod.Namespace).Create(ctx, pod, metav1.CreateOptions{})
 	if err != nil && !apierrors.IsAlreadyExists(err) {
@@ -288,6 +289,13 @@ type ScaleSignals struct {
 	// PressureNodes counts nodes reporting MemoryPressure or
 	// DiskPressure.
 	PressureNodes int
+	// GPUInsufficient counts Pending workload Pods the scheduler
+	// rejected for lack of a GPU resource ("Insufficient nvidia.com/gpu"
+	// and vendor equivalents).
+	GPUInsufficient int
+	// GPUAllocated is the number of GPU units requested by running
+	// workload Pods across the cluster (0 when none).
+	GPUAllocated  int64
 	MetricsSource string
 }
 
@@ -350,9 +358,13 @@ func (c *Client) CollectScaleSignals(ctx context.Context, rec model.ClusterRecor
 		switch p.Status.Phase {
 		case corev1.PodRunning:
 			running++
+			sig.GPUAllocated += podGPURequests(p)
 		case corev1.PodPending:
 			if podSchedulingInsufficient(p) || now.Sub(p.CreationTimestamp.Time) >= pendingThreshold {
 				sig.PendingDemand++
+			}
+			if podSchedulingInsufficientGPU(p) {
+				sig.GPUInsufficient++
 			}
 		}
 	}
@@ -373,4 +385,43 @@ func podSchedulingInsufficient(p *corev1.Pod) bool {
 		}
 	}
 	return false
+}
+
+// podSchedulingInsufficientGPU reports the scheduler rejected this
+// Pod specifically for a GPU resource (vendor resource names all
+// contain "gpu": nvidia.com/gpu, amd.com/gpu, gpu.intel.com/i915).
+func podSchedulingInsufficientGPU(p *corev1.Pod) bool {
+	for _, cond := range p.Status.Conditions {
+		if cond.Type == corev1.PodScheduled && cond.Status == corev1.ConditionFalse {
+			msg := strings.ToLower(cond.Message + cond.Reason)
+			return strings.Contains(msg, "insufficient") && strings.Contains(msg, "gpu")
+		}
+	}
+	return false
+}
+
+// podGPURequests sums a Pod's GPU requests (any vendor resource name
+// containing "gpu"), counting a limit-only request as well.
+func podGPURequests(p *corev1.Pod) int64 {
+	var total int64
+	for _, c := range p.Spec.Containers {
+		for name, qty := range c.Resources.Requests {
+			if isGPUResourceName(string(name)) {
+				total += qty.Value()
+			}
+		}
+		for name, qty := range c.Resources.Limits {
+			if !isGPUResourceName(string(name)) {
+				continue
+			}
+			if _, requested := c.Resources.Requests[name]; !requested {
+				total += qty.Value()
+			}
+		}
+	}
+	return total
+}
+
+func isGPUResourceName(name string) bool {
+	return strings.Contains(strings.ToLower(name), "gpu")
 }

@@ -170,6 +170,13 @@ func (s *Server) resolveClusterConfigSecrets(ctx context.Context, cfg *model.Clu
 		if err := s.resolveNodeConfigSecrets(ctx, pool.Networks, pool.Disks); err != nil {
 			return err
 		}
+		if pool.GPU != nil && s.quartermaster != nil {
+			resolved, err := s.quartermaster.ResolveMap(ctx, pool.GPU.Device)
+			if err != nil {
+				return err
+			}
+			pool.GPU.Device = resolved
+		}
 	}
 	return nil
 }

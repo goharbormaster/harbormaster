@@ -20,6 +20,7 @@ type (
 	InitArgs              = pkgplugins.InitArgs
 	VMArgs                = pkgplugins.VMArgs
 	CreateVMArgs          = pkgplugins.CreateVMArgs
+	GPUConfig             = pkgplugins.GPUConfig
 	Disk                  = pkgplugins.Disk
 	Network               = pkgplugins.Network
 	DeleteVMArgs          = pkgplugins.DeleteVMArgs
@@ -40,9 +41,16 @@ const (
 	PowerStateOff     = pkgplugins.PowerStateOff
 	PowerStateUnknown = pkgplugins.PowerStateUnknown
 
+	// GPU vendors recorded on GPUConfig.Vendor.
+	GPUVendorNvidia = pkgplugins.GPUVendorNvidia
+	GPUVendorAMD    = pkgplugins.GPUVendorAMD
+	GPUVendorIntel  = pkgplugins.GPUVendorIntel
+	GPUVendorOther  = pkgplugins.GPUVendorOther
+
 	// Per-node schema targets (see pkg/plugins.PerNodeFieldSchema).
 	PerNodeTargetNetwork = pkgplugins.PerNodeTargetNetwork
 	PerNodeTargetDisk    = pkgplugins.PerNodeTargetDisk
+	PerNodeTargetGPU     = pkgplugins.PerNodeTargetGPU
 
 	// Disk layout/manager constants (see pkg/plugins.Disk).
 	DiskLayoutDefault = pkgplugins.DiskLayoutDefault

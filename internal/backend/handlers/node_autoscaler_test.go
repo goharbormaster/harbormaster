@@ -128,6 +128,69 @@ func TestDecideNodeScale(t *testing.T) {
 			},
 			action: "up", reason: "sustained-utilization",
 		},
+		{
+			name: "tainted gpu pool ignores cpu pending demand",
+			mutate: func(in *scaleInputs) {
+				in.gpu, in.gpuTainted = true, true
+				in.sig.PendingDemand = 2
+			},
+			action: "", reason: "no-demand",
+		},
+		{
+			name: "tainted gpu pool scales on gpu demand",
+			mutate: func(in *scaleInputs) {
+				in.gpu, in.gpuTainted = true, true
+				in.sig.PendingDemand, in.sig.GPUInsufficient = 1, 1
+			},
+			action: "up", reason: "gpu-demand",
+		},
+		{
+			name: "tainted gpu pool ignores sustained utilization",
+			mutate: func(in *scaleInputs) {
+				in.gpu, in.gpuTainted = true, true
+				in.avgCPU, in.avgMem, in.utilSamples = 95, 40, 5
+			},
+			action: "", reason: "no-demand",
+		},
+		{
+			name:   "non-gpu pool ignores gpu-only demand",
+			mutate: func(in *scaleInputs) { in.sig.PendingDemand, in.sig.GPUInsufficient = 1, 1 },
+			action: "", reason: "gpu-demand-without-gpu-pool",
+		},
+		{
+			name:   "non-gpu pool still scales for non-gpu pending pods",
+			mutate: func(in *scaleInputs) { in.sig.PendingDemand, in.sig.GPUInsufficient = 2, 1 },
+			action: "up", reason: "unschedulable-pods",
+		},
+		{
+			name: "untainted gpu pool keeps normal behavior",
+			mutate: func(in *scaleInputs) {
+				in.gpu = true
+				in.sig.PendingDemand = 1
+			},
+			action: "up", reason: "unschedulable-pods",
+		},
+		{
+			name: "gpu pool is not scaled down while gpus are allocated",
+			mutate: func(in *scaleInputs) {
+				in.cfg.ScaleDownEnabled = true
+				in.gpu = true
+				in.workers = 3
+				in.avgCPU, in.avgMem, in.utilSamples = 5, 5, 6
+				in.sig.GPUAllocated = 1
+			},
+			action: "", reason: "gpu-allocated",
+		},
+		{
+			name: "gpu pool scales down when gpus are free",
+			mutate: func(in *scaleInputs) {
+				in.cfg.ScaleDownEnabled = true
+				in.gpu = true
+				in.workers = 3
+				in.avgCPU, in.avgMem, in.utilSamples = 5, 5, 6
+			},
+			action: "down", reason: "idle",
+		},
 	}
 
 	for _, tc := range cases {

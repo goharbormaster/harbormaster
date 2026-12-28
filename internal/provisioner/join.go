@@ -48,6 +48,9 @@ func JoinNodeToCluster(ctx context.Context, existing []model.Node, newNode model
 	baseJoinCmd := strings.TrimSpace(baseJoinOut)
 
 	joinCmd := "sudo " + baseJoinCmd + criSocketFlag(cfg, appsDir)
+	if !isControlPlane {
+		joinCmd = "sudo " + baseJoinCmd + workerGPUJoinFlags(newNode, clusterCfg) + criSocketFlag(cfg, appsDir)
+	}
 	if isControlPlane {
 		certKeyOut, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, *firstCP), "sudo kubeadm init phase upload-certs --upload-certs | tail -n 1")
 		if err != nil {
