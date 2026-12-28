@@ -12,6 +12,9 @@ export interface InspectNode {
   internalIP: string;
   cpuCapacity?: string;
   memoryCapacity?: string;
+  /** Accelerator units available to / requested from the node (0 = no GPU). */
+  gpuAllocatable?: number;
+  gpuAllocated?: number;
   kubeletVersion?: string;
   unschedulable?: boolean;
 }

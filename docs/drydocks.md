@@ -44,7 +44,8 @@ type PluginProvider interface {
     GetAdditionalSchema() ([]AdditionalFieldSchema, error)
     // Schema for operator-editable plugin settings (Settings -> Drydocks).
     GetSettingsSchema() ([]SettingsFieldSchema, error)
-    // Schema for per-disk / per-network fields (Target "disk"/"network").
+    // Schema for per-disk / per-network / per-GPU fields
+    // (Target "disk"/"network"/"gpu").
     GetPerNodeSchema() ([]PerNodeFieldSchema, error)
     // Init validates and stores connection credentials for this instance.
     Init(config PluginConfig) error
@@ -88,6 +89,15 @@ type CreateVMArgs struct {
     Networks []Network
     Template string // Base VM template name or ID
     Force    bool   // If true, destroy any existing VM with the same name before creating
+    GPU      *GPUConfig // nil = no GPU; Count is per node
+}
+
+type GPUConfig struct {
+    Count  int               // GPUs per node (a node may have several)
+    Vendor string            // "nvidia", "amd", "intel", "other"
+    Type   string            // free-form model name for display
+    Taint  *bool             // nil/true: NoSchedule taint harbormaster.io/gpu
+    Device map[string]string // values of the drydock's Target "gpu" per-node fields
 }
 
 // Per-object values from per-node schema fields arrive in DiskConfig /

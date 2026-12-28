@@ -548,6 +548,11 @@ export function NodesTab({
                     </TableCell>
                     <TableCell>
                       {n.cpuCapacity} CPU / {formatK8sMemory(n.memoryCapacity)}
+                      {(n.gpuAllocatable ?? 0) > 0 ? (
+                        <div className="text-xs text-muted-foreground">
+                          {n.gpuAllocated ?? 0} / {n.gpuAllocatable} GPU
+                        </div>
+                      ) : null}
                     </TableCell>
                     <TableCell>{n.kubeletVersion}</TableCell>
                     <TableCell>

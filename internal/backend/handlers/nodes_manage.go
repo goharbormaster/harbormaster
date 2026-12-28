@@ -211,9 +211,26 @@ func (s *Server) runAddNodeJob(ctx context.Context, cancel context.CancelFunc, j
 		Template: req.Template,
 		Force:    req.Force,
 	}
+	// A worker added to a GPU pool gets the pool's GPU request, so the VM
+	// actually has the accelerators its join labels/taints advertise.
+	// Clone: secret resolution below must not rewrite the stored config.
+	if role == model.NodeRoleWorker {
+		if g := poolForRole(rec, role).VMConfig.GPU; g != nil {
+			gpu := *g
+			args.GPU = &gpu
+		}
+	}
 	if err := s.resolveNodeConfigSecrets(ctx, args.Networks, args.Disks); err != nil {
 		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
 		return
+	}
+	if args.GPU != nil && s.quartermaster != nil {
+		resolved, err := s.quartermaster.ResolveMap(ctx, args.GPU.Device)
+		if err != nil {
+			s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("Failed to resolve plugin credentials: %v", err))
+			return
+		}
+		args.GPU.Device = resolved
 	}
 	if err := d.CreateVM(args); err != nil {
 		s.markClusterFailed(ctx, job, rec, rec.Nodes, fmt.Sprintf("VM creation failed for %s: %v", nodeName, err))

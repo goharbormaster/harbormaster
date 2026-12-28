@@ -40,7 +40,12 @@ type NodeDetail struct {
 	ContainerRuntime string `json:"containerRuntime"`
 	CPUCapacity      string `json:"cpuCapacity"`
 	MemoryCapacity   string `json:"memoryCapacity"`
-	Age              string `json:"age"`
+	// GPUAllocatable/GPUAllocated count accelerator units (any vendor
+	// resource name containing "gpu") available to and requested from
+	// this node. Zero on nodes without GPUs.
+	GPUAllocatable int64  `json:"gpuAllocatable"`
+	GPUAllocated   int64  `json:"gpuAllocated"`
+	Age            string `json:"age"`
 }
 
 type ClusterOverview struct {

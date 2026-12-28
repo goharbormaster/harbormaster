@@ -23,7 +23,8 @@
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
 - [Updates](updates.md) — cluster Update tab: app updates (Helm/manifest/Kustomize tagging), in-place kubeadm upgrades, Pluto scans
 - [Vulnerabilities](vulnerabilities.md) — cluster Vulnerabilities tab: Trivy scans, per-severity counts, CVE detail
-- [Node Autoscaling (Experimental)](node-autoscaling.md) — placeholder-Pod nodes, demand/load-driven scaling, global vs per-cluster settings, bare-metal inventory (manual, not autoscaled)
+- [Node Autoscaling (Experimental)](node-autoscaling.md) - placeholder-Pod nodes, demand/load-driven scaling, global vs per-cluster settings, bare-metal inventory (manual, not autoscaled)
+- [GPU node pools](gpu.md) - worker-pool GPU requests (count per node, vendor, taint), join labels, GPU-aware autoscaling, drydock support
 - [Barrelmen](barrelmen.md) — alerting plugins (built-in log sink, Telegram, email, webhook): routing rules, message templates, writing a barrelman
 - [Cluster blueprints](blueprints.md) — saved reusable cluster specs: list, editor, builtin starters, import/export, create-cluster prefill
 - [Domains](domains.md) — clusters grouped by domain; per-domain clusters, apps, operating users; managed domain records

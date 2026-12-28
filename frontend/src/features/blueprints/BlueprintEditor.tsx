@@ -90,12 +90,28 @@ function formPool(spec: Spec, wireKey: string): PoolSpec {
       params: Object.fromEntries(Object.entries(asDict(n.NetworkConfig ?? n.networkConfig)).map(([k, v]) => [k, str(v)])),
     };
   });
+  const rawGPU = asDict(pick(vm, "GPU", "gpu"));
+  const gpuCount = num(pick(rawGPU, "Count", "count"), 0);
+  const taint = pick(rawGPU, "Taint", "taint");
   return {
     count: num(pick(pool, "Count", "count"), 0),
     cpu: num(pick(vm, "CPU", "cpu"), 2),
     ram: num(pick(vm, "RAM", "ram"), 2048),
     disks,
     networks,
+    ...(gpuCount > 0
+      ? {
+          gpu: {
+            count: gpuCount,
+            vendor: str(pick(rawGPU, "Vendor", "vendor")) || "nvidia",
+            type: str(pick(rawGPU, "Type", "type")),
+            taint: taint === undefined ? true : !!taint,
+            params: Object.fromEntries(
+              Object.entries(asDict(rawGPU.Device ?? rawGPU.device)).map(([k, v]) => [k, str(v)]),
+            ),
+          },
+        }
+      : {}),
   };
 }
 
@@ -125,6 +141,19 @@ function withPool(spec: Spec, wireKey: string, role: string, pool: PoolSpec): Sp
   nextVM = setField(nextVM, "RAM", "ram", Math.max(0, pool.ram));
   nextVM = setField(nextVM, "Disks", "disks", disks);
   nextVM = setField(nextVM, "Networks", "networks", networks);
+  if (pool.gpu && pool.gpu.count > 0) {
+    nextVM = setField(nextVM, "GPU", "gpu", {
+      count: Math.max(1, pool.gpu.count),
+      vendor: pool.gpu.vendor || "nvidia",
+      ...(pool.gpu.type.trim() ? { type: pool.gpu.type.trim() } : {}),
+      taint: pool.gpu.taint,
+      ...(Object.keys(pool.gpu.params ?? {}).length ? { device: { ...pool.gpu.params } } : {}),
+    });
+  } else if ("GPU" in nextVM || "gpu" in nextVM) {
+    nextVM = { ...nextVM };
+    delete nextVM.GPU;
+    delete nextVM.gpu;
+  }
   let nextPool = setField(current, "Role", "role", role);
   nextPool = setField(nextPool, "Count", "count", Math.max(0, pool.count));
   nextPool = setField(nextPool, "VMConfig", "vmConfig", nextVM);
@@ -303,6 +332,7 @@ export function BlueprintEditor({
   const perNodeSchema = activeDrydock?.perNodeSchema ?? [];
   const networkSchema = perNodeSchema.filter((f) => f.target === "network");
   const diskSchema = perNodeSchema.filter((f) => f.target === "disk");
+  const gpuSchema = perNodeSchema.filter((f) => f.target === "gpu");
   const runtimeApps = useMemo(() => appsQuery.data, [appsQuery.data]);
 
   // Selected apps whose required fields are still empty: saving would only
@@ -438,6 +468,7 @@ export function BlueprintEditor({
                   onPoolChange={(p) => !readOnly && apply(withPool(spec, def.wireKey, def.role, p))}
                   networkSchema={networkSchema}
                   diskSchema={diskSchema}
+                  gpuSchema={gpuSchema}
                   disabled={readOnly}
                 />
               ))}

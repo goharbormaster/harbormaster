@@ -1,5 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
@@ -12,8 +13,10 @@ import {
 } from "@/components/ui/select";
 import { useT } from "@/i18n";
 import {
+  GPU_VENDORS,
   type CreateClusterForm,
   type DiskSpec,
+  type GPUSpec,
   type PoolKey,
   type SchemaField as SchemaFieldDef,
 } from "@/lib/deploy";
@@ -186,14 +189,16 @@ function DiskField({
 }
 
 /** One node-pool editor (control plane / worker / LB): counts, CPU/RAM,
- *  disks with per-disk drydock params, and network interfaces. Shared by
- *  the create-cluster dialog and the blueprint editor. */
+ *  disks with per-disk drydock params, network interfaces and (workers
+ *  only) the GPU request. Shared by the create-cluster dialog and the
+ *  blueprint editor. */
 export function PoolBox({
   poolKey,
   pool,
   onPoolChange,
   networkSchema,
   diskSchema,
+  gpuSchema,
   disabled,
 }: {
   poolKey: PoolKey;
@@ -203,11 +208,24 @@ export function PoolBox({
   networkSchema?: SchemaFieldDef[];
   /** Drydock per-node schema fields targeting disks. */
   diskSchema?: SchemaFieldDef[];
+  /** Drydock per-node schema fields targeting GPUs. */
+  gpuSchema?: SchemaFieldDef[];
   /** Read-only rendering (blueprint view mode). */
   disabled?: boolean;
 }) {
   const { t } = useT();
   const meta = POOL_TITLES[poolKey];
+  const gpu = pool.gpu;
+  const setGpu = (patch: Partial<GPUSpec>) =>
+    onPoolChange({
+      ...pool,
+      gpu: { count: 1, vendor: "nvidia", type: "", taint: true, params: {}, ...gpu, ...patch },
+    });
+  const toggleGpu = (on: boolean) =>
+    onPoolChange({
+      ...pool,
+      gpu: on ? { count: 1, vendor: "nvidia", type: "", taint: true, params: {}, ...gpu } : undefined,
+    });
 
   const setDisk = (i: number, d: DiskSpec) =>
     onPoolChange({ ...pool, disks: pool.disks.map((x, idx) => (idx === i ? d : x)) });
@@ -338,6 +356,82 @@ export function PoolBox({
           disabled={disabled}
         />
       </div>
+
+      {poolKey === "worker" ? (
+        <div className="mt-3 border-t pt-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              <Checkbox
+                checked={!!gpu}
+                disabled={disabled}
+                onCheckedChange={(checked) => toggleGpu(checked === true)}
+              />
+              {t("cluster.gpu.title")}
+            </label>
+            {gpu ? (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+                {gpu.vendor} × {gpu.count}
+              </span>
+            ) : null}
+          </div>
+          {gpu ? (
+            <div className="mt-2 grid gap-2">
+              <div className="grid grid-cols-3 gap-2">
+                <NumberInput
+                  value={gpu.count}
+                  min={1}
+                  aria-label={t("cluster.gpu.count")}
+                  disabled={disabled}
+                  onChange={(v) => setGpu({ count: Math.max(1, v) })}
+                />
+                <Select
+                  value={gpu.vendor}
+                  disabled={disabled}
+                  onValueChange={(v) => setGpu({ vendor: v ?? "nvidia" })}
+                >
+                  <SelectTrigger aria-label={t("cluster.gpu.vendor")}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {GPU_VENDORS.map((v) => (
+                      <SelectItem key={v} value={v}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  value={gpu.type}
+                  placeholder={t("cluster.gpu.type.placeholder")}
+                  aria-label={t("cluster.gpu.type")}
+                  disabled={disabled}
+                  onChange={(e) => setGpu({ type: e.target.value })}
+                />
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox
+                  checked={gpu.taint}
+                  disabled={disabled}
+                  onCheckedChange={(checked) => setGpu({ taint: checked === true })}
+                />
+                {t("cluster.gpu.taint")}
+              </label>
+              {(gpuSchema ?? []).map((field) => (
+                <SchemaField
+                  key={field.key}
+                  field={field}
+                  kind="pernode"
+                  value={gpu.params?.[field.key] ?? ""}
+                  disabled={disabled}
+                  onChange={(v) =>
+                    setGpu({ params: { ...(gpu.params ?? {}), [field.key]: v } })
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

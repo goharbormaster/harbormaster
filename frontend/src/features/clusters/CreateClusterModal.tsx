@@ -120,6 +120,7 @@ function CreateClusterModalInner({
   const perNodeSchema = activeDrydock?.perNodeSchema ?? [];
   const networkSchema = perNodeSchema.filter((f) => f.target === "network");
   const diskSchema = perNodeSchema.filter((f) => f.target === "disk");
+  const gpuSchema = perNodeSchema.filter((f) => f.target === "gpu");
 
   // Preset the node source from the pre-create path chooser when the
   // dialog opens (the in-form toggle can still flip it afterwards).
@@ -489,6 +490,7 @@ function CreateClusterModalInner({
             set={set}
             networkSchema={networkSchema}
             diskSchema={diskSchema}
+            gpuSchema={gpuSchema}
             totals={totals}
           />
         </div>

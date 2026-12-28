@@ -63,13 +63,27 @@ export interface InstallAppSpec {
   valuesYaml?: string;
 }
 
+/** Per-pool GPU request (mirrors model.GPUConfig). Count is per node. */
+export interface GPUSpec {
+  count: number;
+  vendor: string; // nvidia | amd | intel | other
+  type: string;
+  /** NoSchedule taint harbormaster.io/gpu on the nodes (default on). */
+  taint: boolean;
+  /** Drydock "gpu"-target per-node fields by key (GPUConfig.Device). */
+  params: Record<string, string>;
+}
+
 export interface PoolSpec {
   count: number;
   cpu: number;
   ram: number;
   disks: DiskSpec[];
   networks: NetworkSpec[];
+  gpu?: GPUSpec;
 }
+
+export const GPU_VENDORS = ["nvidia", "amd", "intel", "other"] as const;
 
 /** Per-cluster node autoscaler config (mirrors model.NodeAutoscalerConfig). */
 export interface NodeAutoscalerSpec {
@@ -225,6 +239,21 @@ export interface DefaultsVM {
   Template?: string;
   networks?: DefaultsNetwork[];
   Networks?: DefaultsNetwork[];
+  gpu?: DefaultsGPU;
+  GPU?: DefaultsGPU;
+}
+
+export interface DefaultsGPU {
+  count?: number;
+  Count?: number;
+  vendor?: string;
+  Vendor?: string;
+  type?: string;
+  Type?: string;
+  taint?: boolean;
+  Taint?: boolean;
+  device?: Record<string, string>;
+  Device?: Record<string, string>;
 }
 
 export interface DefaultsNetwork {
@@ -486,6 +515,18 @@ export function buildCreateClusterPayload(
       Networks: networks,
       Template: template,
     };
+    const gpu = poolSpec.gpu;
+    if (gpu && Number(gpu.count) > 0) {
+      pool.VMConfig.GPU = {
+        Count: Math.max(1, Number(gpu.count) || 1),
+        Vendor: gpu.vendor || "nvidia",
+        Type: gpu.type?.trim() || "",
+        Taint: gpu.taint,
+        Device: { ...(gpu.params ?? {}) },
+      };
+    } else {
+      delete pool.VMConfig.GPU;
+    }
     cluster[def.wireKey] = pool;
   }
 
@@ -584,6 +625,21 @@ export function buildCreateClusterPayload(
 }
 
 /** Apply /api/defaults to a fresh form (port of applyDefaultsToForm). */
+function gpuSpec(g: DefaultsGPU | undefined): Pick<PoolSpec, "gpu"> {
+  const count = g?.count ?? g?.Count ?? 0;
+  if (!g || count <= 0) return {};
+  const taint = g.taint ?? g.Taint;
+  return {
+    gpu: {
+      count: Math.max(1, count),
+      vendor: g.vendor ?? g.Vendor ?? "nvidia",
+      type: g.type ?? g.Type ?? "",
+      taint: taint === undefined ? true : !!taint,
+      params: { ...(g.device ?? g.Device ?? {}) },
+    },
+  };
+}
+
 export function formFromDefaults(data: DefaultsResponse | undefined): Partial<CreateClusterForm> {
   const c = data?.cluster;
   if (!c) return {};
@@ -611,6 +667,7 @@ export function formFromDefaults(data: DefaultsResponse | undefined): Partial<Cr
       cpu: vm.cpu ?? vm.CPU ?? 2,
       ram: vm.ram ?? vm.RAM ?? 2048,
       networks,
+      ...gpuSpec(vm.gpu ?? vm.GPU),
     };
   };
 

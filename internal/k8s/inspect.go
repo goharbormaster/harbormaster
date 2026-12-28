@@ -199,14 +199,27 @@ func (c *Client) collectNodeDetails(ctx context.Context) ([]corev1.Node, []NodeD
 		return nil, nil, fmt.Errorf("list nodes: %w", err)
 	}
 
+	// GPU allocation per node from one pod list (best effort: a pod list
+	// failure must not break the whole inspect).
+	gpuAllocated := map[string]int64{}
+	if pods, err := c.ClusterClient.CoreV1().Pods(metav1.NamespaceAll).List(ctx, metav1.ListOptions{}); err == nil {
+		for i := range pods.Items {
+			p := &pods.Items[i]
+			if p.Spec.NodeName == "" || p.Status.Phase == corev1.PodFailed || p.Status.Phase == corev1.PodSucceeded {
+				continue
+			}
+			gpuAllocated[p.Spec.NodeName] += podGPURequests(p)
+		}
+	}
+
 	details := make([]NodeDetail, 0, len(nodeList.Items))
 	for _, n := range nodeList.Items {
-		details = append(details, mapNodeDetail(&n))
+		details = append(details, mapNodeDetail(&n, gpuAllocated[n.Name]))
 	}
 	return nodeList.Items, details, nil
 }
 
-func mapNodeDetail(n *corev1.Node) NodeDetail {
+func mapNodeDetail(n *corev1.Node, gpuAllocated int64) NodeDetail {
 	status := "NotReady"
 	for _, cond := range n.Status.Conditions {
 		if cond.Type == corev1.NodeReady && cond.Status == corev1.ConditionTrue {
@@ -248,8 +261,22 @@ func mapNodeDetail(n *corev1.Node) NodeDetail {
 		ContainerRuntime: n.Status.NodeInfo.ContainerRuntimeVersion,
 		CPUCapacity:      n.Status.Capacity.Cpu().String(),
 		MemoryCapacity:   n.Status.Capacity.Memory().String(),
+		GPUAllocatable:   nodeGPUAllocatable(n),
+		GPUAllocated:     gpuAllocated,
 		Age:              formatAge(n.CreationTimestamp.Time),
 	}
+}
+
+// nodeGPUAllocatable sums a node's allocatable accelerator units (any
+// vendor resource name containing "gpu"; advertised by device plugins).
+func nodeGPUAllocatable(n *corev1.Node) int64 {
+	var total int64
+	for name, qty := range n.Status.Allocatable {
+		if isGPUResourceName(string(name)) {
+			total += qty.Value()
+		}
+	}
+	return total
 }
 
 func (c *Client) collectNamespaces(ctx context.Context) ([]string, error) {
