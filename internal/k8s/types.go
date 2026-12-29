@@ -100,6 +100,24 @@ type ClusterMetrics struct {
 	GPUTotal   int     `json:"gpuTotal"`
 	GPUUsed    int     `json:"gpuUsed"`
 	GPUPercent float64 `json:"gpuPercent"`
+	// GPUDevice carries per-device telemetry aggregated across vendors
+	// (NVIDIA DCGM, AMD device-metrics-exporter, Intel XPUM) when a GPU
+	// metrics exporter is running in the cluster (nil otherwise).
+	GPUDevice *GPUDeviceMetrics `json:"gpuDevice,omitempty"`
+}
+
+// GPUDeviceMetrics is one cluster-wide accelerator snapshot: averaged
+// utilization and SM/Tensor activity, summed framebuffer and power, peak
+// temperature. Fields an exporter does not report stay 0.
+type GPUDeviceMetrics struct {
+	Devices             int     `json:"devices"`
+	UtilPercent         float64 `json:"utilPercent"`
+	MemUsedMB           float64 `json:"memUsedMB"`
+	MemTotalMB          float64 `json:"memTotalMB"`
+	TempC               float64 `json:"tempC"`
+	PowerW              float64 `json:"powerW"`
+	SMActivePercent     float64 `json:"smActivePercent"`
+	TensorActivePercent float64 `json:"tensorActivePercent"`
 }
 
 type kubeletNodeStats struct {

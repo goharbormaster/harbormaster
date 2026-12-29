@@ -56,6 +56,9 @@ func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node)
 	}
 	if totalGPUs > 0 {
 		metrics.GPUPercent = (float64(metrics.GPUUsed) / float64(totalGPUs)) * 100.0
+		// GPU device telemetry is only meaningful when the cluster has
+		// GPUs; skip the exporter pod lookup everywhere else.
+		metrics.GPUDevice = c.collectGPUTelemetry(ctx)
 	}
 
 	return metrics

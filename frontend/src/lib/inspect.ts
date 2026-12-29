@@ -102,7 +102,21 @@ export interface InspectMetrics {
   gpuTotal?: number;
   gpuUsed?: number;
   gpuPercent?: number;
+  /** DCGM telemetry when an nvidia-dcgm-exporter runs in the cluster. */
+  gpuDevice?: GpuDeviceMetrics;
   source?: string;
+}
+
+/** Aggregate DCGM snapshot (internal/k8s GPUDeviceMetrics). */
+export interface GpuDeviceMetrics {
+  devices: number;
+  utilPercent: number;
+  memUsedMB: number;
+  memTotalMB: number;
+  tempC: number;
+  powerW: number;
+  smActivePercent: number;
+  tensorActivePercent: number;
 }
 
 export interface InspectData {

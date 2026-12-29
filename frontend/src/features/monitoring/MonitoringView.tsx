@@ -509,7 +509,9 @@ export function MonitoringView() {
                 format={(n) => `${Math.round(n)} GPU`}
                 sub={
                   scope === "cluster" && liveAvailable
-                    ? `${liveMetrics?.gpuUsed ?? 0} used (${(liveMetrics?.gpuPercent ?? 0).toFixed(0)}%)`
+                    ? `${liveMetrics?.gpuUsed ?? 0} used (${(liveMetrics?.gpuPercent ?? 0).toFixed(0)}%)${
+                        liveMetrics?.gpuDevice ? ` · ${liveMetrics.gpuDevice.utilPercent.toFixed(0)}% util` : ""
+                      }`
                     : undefined
                 }
                 spark={scope === "cluster" ? liveHistory.map((p) => p.gpu ?? 0) : undefined}

@@ -91,19 +91,39 @@ The cluster **Nodes** tab shows `allocated / allocatable` GPUs per node
 next to CPU/memory. Allocatable comes from the device plugin's node
 status; allocated from running Pod requests.
 
-The cluster **Overview** tab adds a *Cluster GPU Usage* card and trend
-graph (`used / total GPUs`, percent), hidden when the cluster advertises
-no accelerators. Minute samples are stored with the rest of the metric
-history, so the graph survives page reloads and is shared by HA
-replicas. The **Monitoring** view shows a GPU capacity KPI (VM pool GPU
-config, or apiserver allocatable for clusters without VM pools) and adds
-a GPU utilization line to the cluster trend when GPUs are present. The
-Prometheus exporter exposes `harbormaster_cluster_gpu_total` per
-cluster.
+The cluster **Overview** tab shows a *GPU telemetry* card when a vendor
+metrics exporter runs in the cluster, with live graphs for utilization
+(plus SM/Tensor activity when reported), VRAM, temperature and power.
+Minute samples of GPU capacity/requested counts are stored with the rest
+of the metric history, so the Monitoring GPU trend survives page reloads
+and is shared by HA replicas. The **Monitoring** view shows a GPU
+capacity KPI (VM pool GPU config, or apiserver allocatable for clusters
+without VM pools) and adds a GPU utilization line to the cluster trend
+when GPUs are present. The Prometheus exporter exposes
+`harbormaster_cluster_gpu_total` per cluster.
 
-GPU percentages are requested accelerators over advertised capacity -
-not hardware utilization; use DCGM (NVIDIA), AMD SMI or similar for
-per-device utilization.
+GPU percentages in the trend are requested accelerators over advertised
+capacity - not hardware utilization.
+
+### Device telemetry
+
+When a GPU metrics exporter runs in the cluster, the Overview GPU card
+also shows live utilization, VRAM used/total, temperature, power and
+(SM/Tensor-capable accelerators) SM and Tensor activity. HarborMaster
+scrapes the exporter through the apiserver pod proxy, so it needs no
+Prometheus and works from any machine that can reach the cluster. One
+vendor-neutral parser reads NVIDIA DCGM (`DCGM_FI_DEV_*`,
+`DCGM_FI_PROF_*`), AMD device-metrics-exporter (`gpu_gfx_activity`,
+`gpu_used_vram`, ...) and Intel XPUM (`hw_gpu_utilization_ratio`,
+`hw_memory_usage_bytes`, ...); unknown exporter metric names are ignored.
+Devices are keyed per exporter pod, so multi-node clusters aggregate
+correctly.
+
+Install the exporter that matches your hardware: DCGM exporter (NVIDIA
+GPU operator or the `nvidia-dcgm-exporter` Helm chart), AMD
+device-metrics-exporter (AMD GPU operator) or the Intel XPUM daemon Helm
+chart. Without an exporter the card falls back to the allocatable and
+requested counts only.
 
 ## Drydock support
 

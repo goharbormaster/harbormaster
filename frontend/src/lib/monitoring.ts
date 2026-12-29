@@ -66,6 +66,8 @@ export interface ClusterLiveMetrics {
   gpuTotal?: number;
   gpuUsed?: number;
   gpuPercent?: number;
+  /** DCGM telemetry when an nvidia-dcgm-exporter runs in the cluster. */
+  gpuDevice?: import("./inspect").GpuDeviceMetrics;
 }
 
 export interface LiveNodeStat {

@@ -14,8 +14,17 @@ interface MetricPoint {
   ts: number;
   cpuPct: number;
   memPct: number;
-  gpuPct: number;
-  gpuTotal: number;
+  /** Live accelerator telemetry from a vendor metrics exporter, if any. */
+  gpu?: GpuPoint;
+}
+
+interface GpuPoint {
+  util: number;
+  sm: number;
+  tensor: number;
+  memUsedMB: number;
+  tempC: number;
+  powerW: number;
 }
 
 const MAX_METRIC_POINTS = 360;
@@ -43,20 +52,28 @@ export function OverviewTab({
   const metrics = data?.metrics;
   const cpuPercent = metrics?.cpuPercent;
   const memPercent = metrics?.memPercent;
-  const gpuPercent = metrics?.gpuPercent;
-  const gpuTotal = metrics?.gpuTotal;
+  const gpuDevice = metrics?.gpuDevice;
   useEffect(() => {
-    if (cpuPercent === undefined && memPercent === undefined && gpuPercent === undefined) return;
+    if (cpuPercent === undefined && memPercent === undefined && gpuDevice === undefined) return;
     const cpuPct = Math.min(100, Math.max(0, Number(cpuPercent || 0)));
     const memPct = Math.min(100, Math.max(0, Number(memPercent || 0)));
-    const gpuPct = Math.min(100, Math.max(0, Number(gpuPercent || 0)));
+    const gpu = gpuDevice
+      ? {
+          util: gpuDevice.utilPercent,
+          sm: gpuDevice.smActivePercent,
+          tensor: gpuDevice.tensorActivePercent,
+          memUsedMB: gpuDevice.memUsedMB,
+          tempC: gpuDevice.tempC,
+          powerW: gpuDevice.powerW,
+        }
+      : undefined;
     const ts = Date.now();
     setNow(ts);
     setPoints((hist) => {
-      const next = [...hist, { ts, cpuPct, memPct, gpuPct, gpuTotal: Number(gpuTotal || 0) }];
+      const next = [...hist, { ts, cpuPct, memPct, gpu }];
       return next.length > MAX_METRIC_POINTS ? next.slice(next.length - MAX_METRIC_POINTS) : next;
     });
-  }, [cpuPercent, memPercent, gpuPercent, gpuTotal]);
+  }, [cpuPercent, memPercent, gpuDevice]);
 
   const crds = (data?.resources || []).filter((r) => r.isCustom);
   const m = data?.metrics;
@@ -75,11 +92,6 @@ export function OverviewTab({
     ts: new Date(sm.timestamp).getTime(),
     cpuPct: Math.round(sm.cpuPercent * 10) / 10,
     memPct: Math.round(sm.memPercent * 10) / 10,
-    gpuPct:
-      sm.gpuTotal && sm.gpuTotal > 0
-        ? Math.round(((sm.gpuUsed ?? 0) / sm.gpuTotal) * 1000) / 10
-        : 0,
-    gpuTotal: sm.gpuTotal ?? 0,
   }));
   // The stored history is the base for every range (survives reloads);
   // local samples newer than the last stored one are appended.
@@ -90,10 +102,19 @@ export function OverviewTab({
   const pointLabels = visiblePoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
   const cpuPct = Math.min(100, Math.max(0, Number(m?.cpuPercent || 0)));
   const memPct = Math.min(100, Math.max(0, Number(m?.memPercent || 0)));
-  const gpuPct = Math.min(100, Math.max(0, Number(m?.gpuPercent || 0)));
   // The GPU card only makes sense when the cluster advertises accelerators
-  // (live) or the stored history has some.
-  const hasGPU = Number(m?.gpuTotal || 0) > 0 || visiblePoints.some((p) => p.gpuTotal > 0);
+  // (live) or a vendor metrics exporter reported some.
+  const hasGPU = Number(m?.gpuTotal || 0) > 0;
+  // Vendor-neutral telemetry from whatever GPU metrics exporter is running
+  // (NVIDIA DCGM, AMD device-metrics-exporter, Intel XPUM).
+  const gd = m?.gpuDevice;
+  const fmtMB = (mb: number) =>
+    mb >= 1024 ? `${(mb / 1024).toFixed(1)} GiB` : `${Math.round(mb)} MiB`;
+  // Device telemetry is live-only (not part of the stored metric history).
+  const gpuPoints = points.filter((p) => p.gpu && p.ts >= windowStart);
+  const gpuLabels = gpuPoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
+  const gpuSeries = (pick: (g: GpuPoint) => number) =>
+    gpuPoints.map((p) => (p.gpu ? pick(p.gpu) : 0));
 
   return (
     <div>
@@ -225,28 +246,103 @@ export function OverviewTab({
             <CardContent className="pt-4">
               <div className="mb-2 flex items-baseline justify-between">
                 <div>
-                  <strong>{t("inspector.cluster.gpu.usage")}</strong>{" "}
+                  <strong>{t("inspector.cluster.gpu.telemetry")}</strong>{" "}
                   <span className="text-xs text-muted-foreground">
-                    {m
-                      ? `${Number(m.gpuUsed || 0)} / ${Number(m.gpuTotal || 0)} GPUs (${m.source || "live"})`
-                      : "-"}
+                    {gd
+                      ? t("inspector.cluster.gpu.devices", { count: gd.devices })
+                      : t("inspector.cluster.gpu.noExporter")}
                   </span>
                 </div>
-                <strong className="text-[var(--warning,#d97706)]">{gpuPct.toFixed(1)}%</strong>
               </div>
-              <TrendChart
-                height={220}
-                yMax={100}
-                labels={pointLabels}
-                series={[
-                  {
-                    label: t("inspector.cluster.gpu.usage"),
-                    color: "var(--warning, #d97706)",
-                    values: visiblePoints.map((pt) => pt.gpuPct),
-                  },
-                ]}
-                emptyText="-"
-              />
+              {gd ? (
+                <>
+                  <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                    <Tile label={t("inspector.cluster.gpu.util")}>{gd.utilPercent.toFixed(1)}%</Tile>
+                    <Tile label={t("inspector.cluster.gpu.memory")}>
+                      {fmtMB(gd.memUsedMB)} / {fmtMB(gd.memTotalMB)}
+                    </Tile>
+                    <Tile label={t("inspector.cluster.gpu.temp")}>{Math.round(gd.tempC)} °C</Tile>
+                    <Tile label={t("inspector.cluster.gpu.power")}>{Math.round(gd.powerW)} W</Tile>
+                    {gd.smActivePercent > 0 ? (
+                      <Tile label={t("inspector.cluster.gpu.sm")}>{gd.smActivePercent.toFixed(1)}%</Tile>
+                    ) : null}
+                    {gd.tensorActivePercent > 0 ? (
+                      <Tile label={t("inspector.cluster.gpu.tensor")}>
+                        {gd.tensorActivePercent.toFixed(1)}%
+                      </Tile>
+                    ) : null}
+                  </div>
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <TrendChart
+                      height={160}
+                      yMax={100}
+                      labels={gpuLabels}
+                      series={[
+                        {
+                          label: t("inspector.cluster.gpu.util"),
+                          color: "var(--primary)",
+                          values: gpuSeries((g) => g.util),
+                        },
+                        ...(gd.smActivePercent > 0
+                          ? [
+                              {
+                                label: t("inspector.cluster.gpu.sm"),
+                                color: "var(--accent-blue)",
+                                values: gpuSeries((g) => g.sm),
+                              },
+                            ]
+                          : []),
+                        ...(gd.tensorActivePercent > 0
+                          ? [
+                              {
+                                label: t("inspector.cluster.gpu.tensor"),
+                                color: "var(--success)",
+                                values: gpuSeries((g) => g.tensor),
+                              },
+                            ]
+                          : []),
+                      ]}
+                      emptyText="-"
+                    />
+                    <TrendChart
+                      height={160}
+                      labels={gpuLabels}
+                      series={[
+                        {
+                          label: t("inspector.cluster.gpu.memory"),
+                          color: "var(--accent-blue)",
+                          values: gpuSeries((g) => g.memUsedMB),
+                        },
+                      ]}
+                      emptyText="-"
+                    />
+                    <TrendChart
+                      height={160}
+                      labels={gpuLabels}
+                      series={[
+                        {
+                          label: t("inspector.cluster.gpu.temp"),
+                          color: "var(--warn)",
+                          values: gpuSeries((g) => g.tempC),
+                        },
+                      ]}
+                      emptyText="-"
+                    />
+                    <TrendChart
+                      height={160}
+                      labels={gpuLabels}
+                      series={[
+                        {
+                          label: t("inspector.cluster.gpu.power"),
+                          color: "var(--danger)",
+                          values: gpuSeries((g) => g.powerW),
+                        },
+                      ]}
+                      emptyText="-"
+                    />
+                  </div>
+                </>
+              ) : null}
             </CardContent>
           </Card>
         ) : null}
