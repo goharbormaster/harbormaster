@@ -206,6 +206,12 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 		// for the real node capacity, cached per cluster.
 		if cpu == 0 && memMB == 0 {
 			info.LiveCPU, info.LiveMemoryMB, info.LiveGPU = s.liveClusterCapacity(ctx, *rec)
+		} else if gpu == 0 {
+			// GPU attached outside the node pools (device plugin on a
+			// node the pools did not provision): the pool sum cannot
+			// see it, so fill the GPU count only - CPU/memory keep the
+			// pool values they already show.
+			_, _, info.LiveGPU = s.liveClusterCapacity(ctx, *rec)
 		}
 		snap.ByStatus[status]++
 		snap.ByPlatform[platform]++

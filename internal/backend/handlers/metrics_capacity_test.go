@@ -69,3 +69,36 @@ func TestMetricsSnapshotIncludesLiveCapacity(t *testing.T) {
 		t.Fatalf("live capacity = %d/%d/%d, want 8/4096/2", got.LiveCPU, got.LiveMemoryMB, got.LiveGPU)
 	}
 }
+
+func TestMetricsSnapshotProbesGPUWhenPoolsHaveNone(t *testing.T) {
+	store := newFakeClusterStore()
+	store.records["c1"] = model.ClusterRecord{
+		ID:         "c1",
+		Name:       "gpu-wsl",
+		Kubeconfig: "c1.yaml",
+		Status:     model.ClusterStatusReady,
+		Config: model.ClusterConfig{
+			ControlPlane: model.NodePoolConfig{Count: 1, VMConfig: model.CreateVMArgs{CPU: 4, RAM: 8192}},
+		},
+	}
+	s := newTestServer(store)
+	s.capacityProbe = func(context.Context, model.ClusterRecord) (int, int, int) {
+		return 8, 4096, 2
+	}
+
+	snap, err := s.collectMetricsSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snap.Clusters[0]
+	// The pool still provides CPU/memory, so only the GPU count is live.
+	if got.CPU != 4 || got.MemoryMB != 8192 {
+		t.Fatalf("pool capacity = %d/%d, want 4/8192", got.CPU, got.MemoryMB)
+	}
+	if got.LiveCPU != 0 || got.LiveMemoryMB != 0 {
+		t.Fatalf("live cpu/mem = %d/%d, want 0/0 (pool values win)", got.LiveCPU, got.LiveMemoryMB)
+	}
+	if got.LiveGPU != 2 {
+		t.Fatalf("live gpu = %d, want 2", got.LiveGPU)
+	}
+}
