@@ -99,6 +99,9 @@ export interface InspectMetrics {
   runningPods?: number;
   totalPods?: number;
   podCapacity?: number;
+  gpuTotal?: number;
+  gpuUsed?: number;
+  gpuPercent?: number;
   source?: string;
 }
 

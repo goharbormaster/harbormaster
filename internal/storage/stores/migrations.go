@@ -52,6 +52,23 @@ var migrations = []migration{
 	{version: 2, name: "blueprints", apply: applyBlueprints},
 	{version: 3, name: "network-management", apply: applyNetworkManagement},
 	{version: 4, name: "metric-history", apply: applyMetricHistory},
+	{version: 5, name: "metric-gpu", apply: applyMetricGPU},
+}
+
+// applyMetricGPU adds the accelerator columns to the metric history
+// table (0 for clusters without GPUs).
+func applyMetricGPU(ctx context.Context, ex execer, driver string) error {
+	typ := "INTEGER"
+	if isMySQLDriver(driver) {
+		typ = "INT"
+	}
+	for _, col := range []string{"gpu_total", "gpu_used"} {
+		stmt := fmt.Sprintf(`ALTER TABLE metric_samples ADD COLUMN %s %s NOT NULL DEFAULT 0`, col, typ)
+		if _, err := ex.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply metric gpu DDL (%s): %w", col, err)
+		}
+	}
+	return nil
 }
 
 // applyMetricHistory adds the downsampled cluster metric samples table

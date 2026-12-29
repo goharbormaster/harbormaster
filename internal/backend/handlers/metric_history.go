@@ -79,6 +79,8 @@ func (s *Server) runMetricHistoryTick() {
 			Pods:          m.RunningPods,
 			CPUTotalCores: m.CPUTotalCores,
 			MemTotalBytes: m.MemTotalBytes,
+			GPUTotal:      m.GPUTotal,
+			GPUUsed:       m.GPUUsed,
 		})
 	}
 	if len(samples) > 0 {

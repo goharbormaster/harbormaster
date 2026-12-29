@@ -59,6 +59,10 @@ export interface ClusterLiveMetrics {
   runningPods?: number;
   totalPods?: number;
   podCapacity?: number;
+  /** Accelerator count advertised by the nodes and requested by Pods. */
+  gpuTotal?: number;
+  gpuUsed?: number;
+  gpuPercent?: number;
 }
 
 export interface LiveNodeStat {
@@ -94,6 +98,9 @@ export interface MetricSample {
   cpuPercent: number;
   memPercent: number;
   pods?: number;
+  /** Accelerator count and requested count at sample time (absent = none). */
+  gpuTotal?: number;
+  gpuUsed?: number;
 }
 
 /** Trend range: short ones read the in-browser live buffer, long ones the server history. */

@@ -47,3 +47,40 @@ func TestPodGPURequests(t *testing.T) {
 		t.Errorf("empty pod = %d, want 0", got)
 	}
 }
+
+func TestIsGPUCountResourceName(t *testing.T) {
+	cases := map[string]bool{
+		"nvidia.com/gpu":               true,
+		"amd.com/gpu":                  true,
+		"gpu.intel.com/i915":           true,
+		"nvidia.com/gpumem":            false,
+		"nvidia.com/gpucores":          false,
+		"nvidia.com/gpumem-percentage": false,
+		"nvidia.com/priority":          false,
+		"cpu":                          false,
+	}
+	for name, want := range cases {
+		if got := isGPUCountResourceName(name); got != want {
+			t.Errorf("isGPUCountResourceName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestPodGPUCount(t *testing.T) {
+	pod := &corev1.Pod{Spec: corev1.PodSpec{Containers: []corev1.Container{
+		{Resources: corev1.ResourceRequirements{Limits: corev1.ResourceList{
+			"nvidia.com/gpu":    resource.MustParse("2"),
+			"nvidia.com/gpumem": resource.MustParse("4096"),
+		}}},
+		{Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{
+			"amd.com/gpu": resource.MustParse("1"),
+		}}},
+	}}}
+	// GPU memory is not a GPU; limit-only and request-only both count.
+	if got := podGPUCount(pod); got != 3 {
+		t.Errorf("podGPUCount = %d, want 3", got)
+	}
+	if got := podGPUCount(&corev1.Pod{}); got != 0 {
+		t.Errorf("empty pod = %d, want 0", got)
+	}
+}

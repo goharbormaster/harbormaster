@@ -16,4 +16,8 @@ type MetricSample struct {
 	// capacity trend of the whole/domain scopes.
 	CPUTotalCores float64 `json:"cpuTotalCores,omitempty"`
 	MemTotalBytes int64   `json:"memTotalBytes,omitempty"`
+	// Accelerator count at sample time and how many running Pods had
+	// requested them (0 on clusters without GPUs).
+	GPUTotal int `json:"gpuTotal,omitempty"`
+	GPUUsed  int `json:"gpuUsed,omitempty"`
 }

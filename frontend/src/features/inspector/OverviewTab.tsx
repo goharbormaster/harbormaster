@@ -14,6 +14,8 @@ interface MetricPoint {
   ts: number;
   cpuPct: number;
   memPct: number;
+  gpuPct: number;
+  gpuTotal: number;
 }
 
 const MAX_METRIC_POINTS = 360;
@@ -41,17 +43,20 @@ export function OverviewTab({
   const metrics = data?.metrics;
   const cpuPercent = metrics?.cpuPercent;
   const memPercent = metrics?.memPercent;
+  const gpuPercent = metrics?.gpuPercent;
+  const gpuTotal = metrics?.gpuTotal;
   useEffect(() => {
-    if (cpuPercent === undefined && memPercent === undefined) return;
+    if (cpuPercent === undefined && memPercent === undefined && gpuPercent === undefined) return;
     const cpuPct = Math.min(100, Math.max(0, Number(cpuPercent || 0)));
     const memPct = Math.min(100, Math.max(0, Number(memPercent || 0)));
+    const gpuPct = Math.min(100, Math.max(0, Number(gpuPercent || 0)));
     const ts = Date.now();
     setNow(ts);
     setPoints((hist) => {
-      const next = [...hist, { ts, cpuPct, memPct }];
+      const next = [...hist, { ts, cpuPct, memPct, gpuPct, gpuTotal: Number(gpuTotal || 0) }];
       return next.length > MAX_METRIC_POINTS ? next.slice(next.length - MAX_METRIC_POINTS) : next;
     });
-  }, [cpuPercent, memPercent]);
+  }, [cpuPercent, memPercent, gpuPercent, gpuTotal]);
 
   const crds = (data?.resources || []).filter((r) => r.isCustom);
   const m = data?.metrics;
@@ -70,6 +75,11 @@ export function OverviewTab({
     ts: new Date(sm.timestamp).getTime(),
     cpuPct: Math.round(sm.cpuPercent * 10) / 10,
     memPct: Math.round(sm.memPercent * 10) / 10,
+    gpuPct:
+      sm.gpuTotal && sm.gpuTotal > 0
+        ? Math.round(((sm.gpuUsed ?? 0) / sm.gpuTotal) * 1000) / 10
+        : 0,
+    gpuTotal: sm.gpuTotal ?? 0,
   }));
   // The stored history is the base for every range (survives reloads);
   // local samples newer than the last stored one are appended.
@@ -80,6 +90,10 @@ export function OverviewTab({
   const pointLabels = visiblePoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
   const cpuPct = Math.min(100, Math.max(0, Number(m?.cpuPercent || 0)));
   const memPct = Math.min(100, Math.max(0, Number(m?.memPercent || 0)));
+  const gpuPct = Math.min(100, Math.max(0, Number(m?.gpuPercent || 0)));
+  // The GPU card only makes sense when the cluster advertises accelerators
+  // (live) or the stored history has some.
+  const hasGPU = Number(m?.gpuTotal || 0) > 0 || visiblePoints.some((p) => p.gpuTotal > 0);
 
   return (
     <div>
@@ -202,10 +216,40 @@ export function OverviewTab({
                   values: visiblePoints.map((pt) => pt.memPct),
                 },
               ]}
-              emptyText="—"
+              emptyText="-"
             />
           </CardContent>
         </Card>
+        {hasGPU ? (
+          <Card className="lg:col-span-2">
+            <CardContent className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between">
+                <div>
+                  <strong>{t("inspector.cluster.gpu.usage")}</strong>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    {m
+                      ? `${Number(m.gpuUsed || 0)} / ${Number(m.gpuTotal || 0)} GPUs (${m.source || "live"})`
+                      : "-"}
+                  </span>
+                </div>
+                <strong className="text-[var(--warning,#d97706)]">{gpuPct.toFixed(1)}%</strong>
+              </div>
+              <TrendChart
+                height={220}
+                yMax={100}
+                labels={pointLabels}
+                series={[
+                  {
+                    label: t("inspector.cluster.gpu.usage"),
+                    color: "var(--warning, #d97706)",
+                    values: visiblePoints.map((pt) => pt.gpuPct),
+                  },
+                ]}
+                emptyText="-"
+              />
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
     </div>
   );

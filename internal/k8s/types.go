@@ -94,6 +94,12 @@ type ClusterMetrics struct {
 	// PodCapacity is the summed kubelet maxPods of every node (the
 	// schedulable pod capacity).
 	PodCapacity int `json:"podCapacity"`
+	// GPUTotal is the summed accelerator count advertised by the nodes
+	// (device-plugin resources such as nvidia.com/gpu); GPUUsed is what
+	// running Pods requested. Both are 0 on clusters without GPUs.
+	GPUTotal   int     `json:"gpuTotal"`
+	GPUUsed    int     `json:"gpuUsed"`
+	GPUPercent float64 `json:"gpuPercent"`
 }
 
 type kubeletNodeStats struct {
