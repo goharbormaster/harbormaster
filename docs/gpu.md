@@ -94,13 +94,15 @@ status; allocated from running Pod requests.
 The cluster **Overview** tab shows a *GPU telemetry* card when a vendor
 metrics exporter runs in the cluster, with live graphs for utilization
 (plus SM/Tensor activity when reported), VRAM, temperature and power.
-Minute samples of GPU capacity/requested counts are stored with the rest
-of the metric history, so the Monitoring GPU trend survives page reloads
-and is shared by HA replicas. The **Monitoring** view shows a GPU
-capacity KPI (VM pool GPU config, or apiserver allocatable for clusters
-without VM pools) and adds a GPU utilization line to the cluster trend
-when GPUs are present. The Prometheus exporter exposes
-`harbormaster_cluster_gpu_total` per cluster.
+Minute samples of GPU capacity/requested counts and the device telemetry
+(utilization, VRAM, temperature, power, SM/Tensor activity) are stored with
+the rest of the metric history, so the Monitoring GPU trend and graphs
+survive page reloads and are shared by HA replicas. The **Monitoring**
+view shows a GPU capacity KPI - the VM pool GPU config, or the apiserver's
+allocatable GPUs when the pools report none (external clusters, or a GPU
+attached outside the pools on a WSL/bare-metal node) - and adds a GPU
+utilization line to the cluster trend when GPUs are present. The
+Prometheus exporter exposes `harbormaster_cluster_gpu_total` per cluster.
 
 GPU percentages in the trend are requested accelerators over advertised
 capacity - not hardware utilization.
@@ -118,6 +120,12 @@ vendor-neutral parser reads NVIDIA DCGM (`DCGM_FI_DEV_*`,
 `hw_memory_usage_bytes`, ...); unknown exporter metric names are ignored.
 Devices are keyed per exporter pod, so multi-node clusters aggregate
 correctly.
+
+NVIDIA XID errors (`DCGM_FI_DEV_XID_ERRORS`) raise the
+`gpu.health-degraded` barrelman event (critical) with the highest reported
+code, and `gpu.health-recovered` when it clears - transition only, once per
+change. AMD and Intel exporters expose no standard health metric yet, and
+temperature/VRAM thresholds are not alerted on.
 
 The exporter comes with the GPU operator selected when the cluster is
 created: the NVIDIA GPU Operator deploys DCGM exporter, the AMD GPU

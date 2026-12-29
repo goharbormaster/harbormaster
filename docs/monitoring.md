@@ -5,8 +5,8 @@ HarborMaster's resource footprint at three scopes — the whole fleet, one
 domain, or one cluster — with animated KPI cards, donut/bar charts, and
 live utilization trends. It is a read-only dashboard: it never provisions,
 changes, or probes anything beyond the same data the rest of the UI uses
-(capacity for clusters without VM pools comes from a cached nodes probe,
-see below).
+(capacity for clusters without VM pools, or GPUs the pools do not report,
+comes from a cached nodes probe, see below).
 
 ## Scopes
 
@@ -20,16 +20,20 @@ see below).
   capacity, platform, domain, autoscaler state) plus *live* utilization
   when the cluster's apiserver is reachable and reporting kubelet stats:
   CPU/memory/pods gauges (pods against the summed kubelet `maxPods`, 110 per
-  node by default), a CPU+memory trend, and the live node table (status,
+  node by default), a CPU+memory trend, the GPU capacity/trend line when the
+  cluster has accelerators, and the live node table (status,
   capacity, kubelet version). Without live data the view shows configured
   capacity only and says so.
 
 Capacity per cluster is the summed VM pool allocation. Clusters with no VM
 pools (external/imported or bare-metal) are probed once per minute for the
-nodes' allocatable CPU/memory (one cheap nodes list, cached per cluster), so
-the table shows real hardware capacity and only reads `n/a` when the
-apiserver is unreachable. Quick Inspect shows the same live capacity,
-labelled as such, when the probe succeeds.
+nodes' allocatable CPU/memory/GPUs (one cheap nodes list, cached per
+cluster), so the table shows real hardware capacity and only reads `n/a`
+when the apiserver is unreachable. When the pools report CPU/memory but no
+GPU (a GPU attached by a device plugin on a node the pools did not
+provision, e.g. WSL), only the GPU count comes from that probe - the pool
+values still win for CPU/memory. Quick Inspect shows the same live
+capacity, labelled as such, when the probe succeeds.
 
 ## Data sources and refresh
 
@@ -47,8 +51,9 @@ Trends are backed by two layers:
 - A **live buffer** in the browser: every poll appends one sample (CPU/memory
   percent), kept for up to two hours and reset when the scope changes.
 - A **server-side history** in the entity store: once a minute the server
-  samples every reachable cluster (CPU/memory percent, pod count and the
-  cluster's capacity) into `metric_samples` (SQL) or `metric-samples.json`.
+  samples every reachable cluster (CPU/memory percent, pod count, the
+  cluster's capacity and, when a GPU metrics exporter runs, the GPU device
+  telemetry) into `metric_samples` (SQL) or `metric-samples.json`.
   It survives page reloads and is shared by every replica, so the long
   ranges (`6h`, `24h`, `7d`) work from any browser.
 
