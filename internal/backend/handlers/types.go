@@ -180,7 +180,7 @@ type Server struct {
 	// capacityGroup singleflights concurrent probes per cluster.
 	capacityGroup singleflight.Group
 	// capacityProbe overrides the live probe in tests (nil = k8s).
-	capacityProbe func(ctx context.Context, rec model.ClusterRecord) (cpu int, memMB int)
+	capacityProbe func(ctx context.Context, rec model.ClusterRecord) (cpu int, memMB int, gpu int)
 }
 
 // readinessEntry is one cached effective-status probe result.

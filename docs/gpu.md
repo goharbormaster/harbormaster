@@ -91,6 +91,20 @@ The cluster **Nodes** tab shows `allocated / allocatable` GPUs per node
 next to CPU/memory. Allocatable comes from the device plugin's node
 status; allocated from running Pod requests.
 
+The cluster **Overview** tab adds a *Cluster GPU Usage* card and trend
+graph (`used / total GPUs`, percent), hidden when the cluster advertises
+no accelerators. Minute samples are stored with the rest of the metric
+history, so the graph survives page reloads and is shared by HA
+replicas. The **Monitoring** view shows a GPU capacity KPI (VM pool GPU
+config, or apiserver allocatable for clusters without VM pools) and adds
+a GPU utilization line to the cluster trend when GPUs are present. The
+Prometheus exporter exposes `harbormaster_cluster_gpu_total` per
+cluster.
+
+GPU percentages are requested accelerators over advertised capacity -
+not hardware utilization; use DCGM (NVIDIA), AMD SMI or similar for
+per-device utilization.
+
 ## Drydock support
 
 Drydocks that attach specific devices expose `Target "gpu"` fields:

@@ -48,11 +48,14 @@ type ClusterMetricInfo struct {
 	// bare-metal/external nodes without VM pools).
 	CPU      int `json:"cpu"`
 	MemoryMB int `json:"memoryMB"`
-	// LiveCPU/LiveMemoryMB are the apiserver's summed allocatable
-	// capacity when the cluster was reachable (0 = unknown); the UI
-	// prefers them over the static pool allocation.
+	// GPU is the summed accelerator count of the VM pools.
+	GPU int `json:"gpu"`
+	// LiveCPU/LiveMemoryMB/LiveGPU are the apiserver's summed
+	// allocatable capacity when the cluster was reachable (0 =
+	// unknown); the UI prefers them over the static pool allocation.
 	LiveCPU           int       `json:"liveCpu,omitempty"`
 	LiveMemoryMB      int       `json:"liveMemoryMB,omitempty"`
+	LiveGPU           int       `json:"liveGpu,omitempty"`
 	AutoscalerEnabled bool      `json:"autoscalerEnabled"`
 	CreatedAt         time.Time `json:"createdAt"`
 }
@@ -183,7 +186,7 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 		domain := domainOf(*rec)
 		nodes := countRecordNodes(rec)
 		byRole, byOrigin := countNodesByRoleOrigin(rec)
-		cpu, memMB := clusterCapacity(rec)
+		cpu, memMB, gpu := clusterCapacity(rec)
 		info := ClusterMetricInfo{
 			ID:                rec.ID,
 			Name:              rec.Name,
@@ -195,13 +198,14 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 			NodesByOrigin:     byOrigin,
 			CPU:               cpu,
 			MemoryMB:          memMB,
+			GPU:               gpu,
 			AutoscalerEnabled: rec.Config.NodeAutoscaler.Enabled,
 			CreatedAt:         rec.CreatedAt,
 		}
 		// No pool allocation (external/bare-metal): ask the apiserver
 		// for the real node capacity, cached per cluster.
 		if cpu == 0 && memMB == 0 {
-			info.LiveCPU, info.LiveMemoryMB = s.liveClusterCapacity(ctx, *rec)
+			info.LiveCPU, info.LiveMemoryMB, info.LiveGPU = s.liveClusterCapacity(ctx, *rec)
 		}
 		snap.ByStatus[status]++
 		snap.ByPlatform[platform]++
@@ -274,11 +278,12 @@ func (s *Server) collectMetricsSnapshot(ctx context.Context) (MetricsSnapshot, e
 // be re-probed on every poll.
 const capacityCacheTTL = 60 * time.Second
 
-// capacityEntry is one cached live-capacity probe result (0/0 = the
+// capacityEntry is one cached live-capacity probe result (0/0/0 = the
 // cluster was unreachable or had no nodes).
 type capacityEntry struct {
 	cpu      int
 	memMB    int
+	gpu      int
 	probedAt time.Time
 }
 
@@ -305,12 +310,12 @@ func (s *Server) storeCapacity(id string, e capacityEntry) {
 // (one cheap nodes list), cached per cluster and singleflighted.
 // Unreachable clusters cache a zero result so they are not retried on
 // every poll.
-func (s *Server) liveClusterCapacity(ctx context.Context, rec model.ClusterRecord) (int, int) {
+func (s *Server) liveClusterCapacity(ctx context.Context, rec model.ClusterRecord) (int, int, int) {
 	if strings.TrimSpace(rec.Kubeconfig) == "" {
-		return 0, 0
+		return 0, 0, 0
 	}
 	if e, ok := s.cachedCapacity(rec.ID); ok {
-		return e.cpu, e.memMB
+		return e.cpu, e.memMB, e.gpu
 	}
 	v, _, _ := s.capacityGroup.Do(rec.ID, func() (any, error) {
 		if e, ok := s.cachedCapacity(rec.ID); ok {
@@ -322,26 +327,26 @@ func (s *Server) liveClusterCapacity(ctx context.Context, rec model.ClusterRecor
 		}
 		pctx, cancel := context.WithTimeout(context.Background(), quickInspectConnectTimeout+quickInspectQueryTimeout)
 		defer cancel()
-		cpu, memMB := probe(pctx, rec)
-		return capacityEntry{cpu: cpu, memMB: memMB, probedAt: time.Now()}, nil
+		cpu, memMB, gpu := probe(pctx, rec)
+		return capacityEntry{cpu: cpu, memMB: memMB, gpu: gpu, probedAt: time.Now()}, nil
 	})
 	e, _ := v.(capacityEntry)
 	s.storeCapacity(rec.ID, e)
-	return e.cpu, e.memMB
+	return e.cpu, e.memMB, e.gpu
 }
 
 // probeNodeCapacity is the default live probe: connect to the cluster
-// and sum the nodes' allocatable CPU/memory.
-func probeNodeCapacity(ctx context.Context, rec model.ClusterRecord) (int, int) {
+// and sum the nodes' allocatable CPU/memory/GPU capacity.
+func probeNodeCapacity(ctx context.Context, rec model.ClusterRecord) (int, int, int) {
 	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, quickInspectConnectTimeout)
 	if err != nil {
-		return 0, 0
+		return 0, 0, 0
 	}
-	cpu, mem, err := client.NodeCapacityTotals(ctx)
+	cpu, mem, gpu, err := client.NodeCapacityTotals(ctx)
 	if err != nil {
-		return 0, 0
+		return 0, 0, 0
 	}
-	return int(cpu + 0.5), int(mem / (1024 * 1024))
+	return int(cpu + 0.5), int(mem / (1024 * 1024)), gpu
 }
 
 // monitoringJobActionCount is one (action,state) job-history count
@@ -494,13 +499,16 @@ func countNodesByRoleOrigin(rec *model.ClusterRecord) (byRole, byOrigin map[stri
 }
 
 // clusterCapacity sums VM pool CPU/RAM capacities.
-func clusterCapacity(rec *model.ClusterRecord) (cpu, memMB int) {
+func clusterCapacity(rec *model.ClusterRecord) (cpu, memMB, gpu int) {
 	pools := []model.NodePoolConfig{rec.Config.ControlPlane, rec.Config.Worker, rec.Config.LB}
 	for _, p := range pools {
 		cpu += p.Count * p.VMConfig.CPU
 		memMB += p.Count * p.VMConfig.RAM
+		if p.VMConfig.GPU != nil {
+			gpu += p.Count * p.VMConfig.GPU.Count
+		}
 	}
-	return cpu, memMB
+	return cpu, memMB, gpu
 }
 
 // countRecordNodes returns the configured node count for a cluster:

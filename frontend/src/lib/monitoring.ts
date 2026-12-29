@@ -15,9 +15,12 @@ export interface MonitoringCluster {
   nodesByOrigin: Record<string, number>;
   cpu: number;
   memoryMB: number;
+  /** Summed VM pool accelerator count. */
+  gpu?: number;
   /** Apiserver node capacity when the cluster was reachable. */
   liveCpu?: number;
   liveMemoryMB?: number;
+  liveGpu?: number;
   autoscalerEnabled: boolean;
   createdAt?: string;
 }

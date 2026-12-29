@@ -156,19 +156,24 @@ func shouldSkipPod(pod *corev1.Pod) bool {
 	return false
 }
 
-// NodeCapacityTotals sums the allocatable CPU cores and memory bytes
-// over every node - one cheap nodes list for capacity displays (the
-// monitoring overview), without a full Inspect.
-func (c *Client) NodeCapacityTotals(ctx context.Context) (cpuCores float64, memoryBytes int64, err error) {
+// NodeCapacityTotals sums the allocatable CPU cores, memory bytes and
+// accelerator count over every node - one cheap nodes list for capacity
+// displays (the monitoring overview), without a full Inspect.
+func (c *Client) NodeCapacityTotals(ctx context.Context) (cpuCores float64, memoryBytes int64, gpus int, err error) {
 	ctx = c.resolveContext(ctx)
 	nodes, err := c.ClusterClient.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return 0, 0, fmt.Errorf("list nodes: %w", err)
+		return 0, 0, 0, fmt.Errorf("list nodes: %w", err)
 	}
 	for i := range nodes.Items {
 		n := &nodes.Items[i]
 		cpuCores += n.Status.Allocatable.Cpu().AsApproximateFloat64()
 		memoryBytes += n.Status.Allocatable.Memory().Value()
+		for name, qty := range n.Status.Allocatable {
+			if isGPUCountResourceName(string(name)) {
+				gpus += int(qty.Value())
+			}
+		}
 	}
-	return cpuCores, memoryBytes, nil
+	return cpuCores, memoryBytes, gpus, nil
 }

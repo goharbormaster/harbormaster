@@ -141,6 +141,7 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	e.family("harbormaster_cluster_nodes_by_origin", "Configured nodes per cluster by origin (vm drydock or bare-metal host).", "gauge")
 	e.family("harbormaster_cluster_cpu_total", "Summed VM pool CPU capacity per cluster.", "gauge")
 	e.family("harbormaster_cluster_memory_mb_total", "Summed VM pool memory capacity per cluster, in MiB as configured.", "gauge")
+	e.family("harbormaster_cluster_gpu_total", "Accelerator count per cluster (VM pool GPU config, or apiserver allocatable when the cluster has no VM pools).", "gauge")
 	e.family("harbormaster_cluster_created_timestamp_seconds", "Cluster creation time (Unix epoch seconds).", "gauge")
 	for _, status := range sortedKeys(snap.ByStatus) {
 		e.series("harbormaster_clusters_total", "Registered clusters by effective status (stored status with running jobs mirrored).", "gauge",
@@ -177,6 +178,12 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"cluster_id": c.ID, "name": c.Name}, float64(c.CPU))
 		e.series("harbormaster_cluster_memory_mb_total", "Summed VM pool memory capacity per cluster, in MiB as configured.", "gauge",
 			map[string]string{"cluster_id": c.ID, "name": c.Name}, float64(c.MemoryMB))
+		gpu := c.GPU
+		if gpu == 0 {
+			gpu = c.LiveGPU
+		}
+		e.series("harbormaster_cluster_gpu_total", "Accelerator count per cluster (VM pool GPU config, or apiserver allocatable when the cluster has no VM pools).", "gauge",
+			map[string]string{"cluster_id": c.ID, "name": c.Name}, float64(gpu))
 		if !c.CreatedAt.IsZero() {
 			e.series("harbormaster_cluster_created_timestamp_seconds", "Cluster creation time (Unix epoch seconds).", "gauge",
 				map[string]string{"cluster_id": c.ID, "name": c.Name}, float64(c.CreatedAt.Unix()))

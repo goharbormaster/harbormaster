@@ -11,32 +11,32 @@ import (
 func TestLiveClusterCapacityCachesProbe(t *testing.T) {
 	s := &Server{}
 	calls := 0
-	s.capacityProbe = func(context.Context, model.ClusterRecord) (int, int) {
+	s.capacityProbe = func(context.Context, model.ClusterRecord) (int, int, int) {
 		calls++
-		return 16, 15900
+		return 16, 15900, 4
 	}
 	rec := model.ClusterRecord{ID: "c1", Kubeconfig: "c1.yaml"}
 
-	cpu, mem := s.liveClusterCapacity(context.Background(), rec)
-	if cpu != 16 || mem != 15900 {
-		t.Fatalf("capacity = %d/%d, want 16/15900", cpu, mem)
+	cpu, mem, gpu := s.liveClusterCapacity(context.Background(), rec)
+	if cpu != 16 || mem != 15900 || gpu != 4 {
+		t.Fatalf("capacity = %d/%d/%d, want 16/15900/4", cpu, mem, gpu)
 	}
 	// The second call is served from the cache.
-	_, _ = s.liveClusterCapacity(context.Background(), rec)
+	_, _, _ = s.liveClusterCapacity(context.Background(), rec)
 	if calls != 1 {
 		t.Fatalf("probe calls = %d, want 1 (cached)", calls)
 	}
 
 	// No kubeconfig: nothing to probe.
-	if cpu, mem := s.liveClusterCapacity(context.Background(), model.ClusterRecord{ID: "c2"}); cpu != 0 || mem != 0 {
-		t.Fatalf("no-kubeconfig capacity = %d/%d, want 0/0", cpu, mem)
+	if cpu, mem, gpu := s.liveClusterCapacity(context.Background(), model.ClusterRecord{ID: "c2"}); cpu != 0 || mem != 0 || gpu != 0 {
+		t.Fatalf("no-kubeconfig capacity = %d/%d/%d, want 0/0/0", cpu, mem, gpu)
 	}
 
 	// A stale cache entry triggers a fresh probe.
 	s.capacityMu.Lock()
-	s.capacity["c1"] = capacityEntry{cpu: 1, memMB: 1, probedAt: time.Now().Add(-2 * capacityCacheTTL)}
+	s.capacity["c1"] = capacityEntry{cpu: 1, memMB: 1, gpu: 1, probedAt: time.Now().Add(-2 * capacityCacheTTL)}
 	s.capacityMu.Unlock()
-	if cpu, _ := s.liveClusterCapacity(context.Background(), rec); cpu != 16 {
+	if cpu, _, _ := s.liveClusterCapacity(context.Background(), rec); cpu != 16 {
 		t.Fatalf("stale cache cpu = %d, want fresh 16", cpu)
 	}
 	if calls != 2 {
@@ -53,8 +53,8 @@ func TestMetricsSnapshotIncludesLiveCapacity(t *testing.T) {
 		Status:     model.ClusterStatusReady,
 	}
 	s := newTestServer(store)
-	s.capacityProbe = func(context.Context, model.ClusterRecord) (int, int) {
-		return 8, 4096
+	s.capacityProbe = func(context.Context, model.ClusterRecord) (int, int, int) {
+		return 8, 4096, 2
 	}
 
 	snap, err := s.collectMetricsSnapshot(context.Background())
@@ -65,7 +65,7 @@ func TestMetricsSnapshotIncludesLiveCapacity(t *testing.T) {
 		t.Fatalf("clusters = %d, want 1", len(snap.Clusters))
 	}
 	got := snap.Clusters[0]
-	if got.LiveCPU != 8 || got.LiveMemoryMB != 4096 {
-		t.Fatalf("live capacity = %d/%d, want 8/4096", got.LiveCPU, got.LiveMemoryMB)
+	if got.LiveCPU != 8 || got.LiveMemoryMB != 4096 || got.LiveGPU != 2 {
+		t.Fatalf("live capacity = %d/%d/%d, want 8/4096/2", got.LiveCPU, got.LiveMemoryMB, got.LiveGPU)
 	}
 }

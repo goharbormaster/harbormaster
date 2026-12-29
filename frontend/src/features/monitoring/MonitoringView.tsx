@@ -8,6 +8,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  Boxes,
   Cloud,
   Cpu,
   Globe2,
@@ -249,7 +250,8 @@ export function MonitoringView() {
     // (external clusters have no pools).
     const cpu = scopedClusters.reduce((s, c) => s + (c.liveCpu || c.cpu), 0);
     const memMB = scopedClusters.reduce((s, c) => s + (c.liveMemoryMB || c.memoryMB), 0);
-    return { nodes, cpu, memMB };
+    const gpu = scopedClusters.reduce((s, c) => s + (c.liveGpu || c.gpu || 0), 0);
+    return { nodes, cpu, memMB, gpu };
   }, [scopedClusters]);
 
   // Capacity trend history (whole/domain scopes), keyed by scope selection.
@@ -311,6 +313,7 @@ export function MonitoringView() {
     liveAvailable,
     cpuPercent: liveMetrics?.cpuPercent,
     memPercent: liveMetrics?.memPercent,
+    gpuPercent: liveMetrics?.gpuPercent,
   });
   const selectedCluster = allClusters.find((c) => c.id === clusterId);
   // Trend range: short windows read the live buffer, long ones the stored
@@ -329,6 +332,7 @@ export function MonitoringView() {
   const serverTrend = (historyQuery.data ?? []).map((sm) => ({
     cpu: Math.round(sm.cpuPercent * 10) / 10,
     mem: Math.round(sm.memPercent * 10) / 10,
+    gpu: sm.gpuTotal ? Math.round(((sm.gpuUsed ?? 0) / sm.gpuTotal) * 1000) / 10 : 0,
     ts: new Date(sm.timestamp).getTime(),
   }));
   // The stored history is the base for every range (survives reloads, same
@@ -339,8 +343,16 @@ export function MonitoringView() {
   const liveTail = liveHistory.filter((p) => p.ts > lastStored && p.ts >= trendNow - trendMs);
   const trendHistory = [...serverTrend, ...liveTail];
   const trendLabels = trendHistory.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
+  // GPU series only when the cluster actually advertises accelerators.
+  const hasGpuTrend =
+    (scope === "cluster" && liveAvailable && (liveMetrics?.gpuTotal ?? 0) > 0) ||
+    (historyQuery.data ?? []).some((sm) => (sm.gpuTotal ?? 0) > 0);
   const byStatus = countByStatus(scopedClusters);
   const byRole = sumByRole(scopedClusters);
+  // The GPU KPI only makes sense when the scope has accelerators.
+  const hasGpu =
+    scoped.gpu > 0 ||
+    (scope === "cluster" && liveAvailable && (liveMetrics?.gpuTotal ?? 0) > 0);
 
   const scopeOptions: { value: Scope; label: string }[] = [
     { value: "whole", label: t("monitoring.scope.whole") },
@@ -438,7 +450,7 @@ export function MonitoringView() {
         </p>
       ) : (
         <div key={scopeKey} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
             <KpiCard
               icon={Server}
               accent={CHART_COLORS[2]}
@@ -483,10 +495,30 @@ export function MonitoringView() {
                   : capacityHistory.map((p) => p.mem)
               }
             />
+            {hasGpu ? (
+              <KpiCard
+                icon={Boxes}
+                accent={CHART_COLORS[3]}
+                delay={240}
+                label={t("monitoring.kpi.gpu")}
+                value={
+                  scope === "cluster" && liveAvailable
+                    ? (liveMetrics?.gpuTotal ?? 0)
+                    : scoped.gpu
+                }
+                format={(n) => `${Math.round(n)} GPU`}
+                sub={
+                  scope === "cluster" && liveAvailable
+                    ? `${liveMetrics?.gpuUsed ?? 0} used (${(liveMetrics?.gpuPercent ?? 0).toFixed(0)}%)`
+                    : undefined
+                }
+                spark={scope === "cluster" ? liveHistory.map((p) => p.gpu ?? 0) : undefined}
+              />
+            ) : null}
             <KpiCard
               icon={Activity}
               accent={CHART_COLORS[3]}
-              delay={240}
+              delay={300}
               label={t("monitoring.kpi.runningJobs")}
               value={scope === "whole" ? (overview?.runningJobs ?? 0) : 0}
               sub={
@@ -551,6 +583,9 @@ export function MonitoringView() {
                   series={[
                     { label: t("monitoring.liveCpu"), color: CHART_COLORS[0], values: trendHistory.map((p) => p.cpu) },
                     { label: t("monitoring.liveMemory"), color: CHART_COLORS[1], values: trendHistory.map((p) => p.mem) },
+                    ...(hasGpuTrend
+                      ? [{ label: t("monitoring.liveGpu"), color: CHART_COLORS[2], values: trendHistory.map((p) => p.gpu ?? 0) }]
+                      : []),
                   ]}
                   emptyText={t("monitoring.noLiveData")}
                 />
