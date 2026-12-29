@@ -180,7 +180,7 @@ func BuildExport(live LiveData) *FleetSpec {
 }
 
 func poolOf(p model.NodePoolConfig) PoolSpec {
-	return PoolSpec{Count: p.Count, CPU: p.VMConfig.CPU, RAM: p.VMConfig.RAM}
+	return PoolSpec{Count: p.Count, CPU: p.VMConfig.CPU, RAM: p.VMConfig.RAM, GPU: p.VMConfig.GPU}
 }
 
 func copyMap(m map[string]string) map[string]string {

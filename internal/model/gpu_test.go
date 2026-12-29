@@ -18,7 +18,7 @@ func TestValidatePoolGPU(t *testing.T) {
 		{name: "empty vendor", role: NodeRoleWorker, gpu: &GPUConfig{Count: 1}, wantErr: true},
 	}
 	for _, tc := range cases {
-		err := validatePoolGPU("worker", tc.role, tc.gpu)
+		err := ValidatePoolGPU("worker", tc.role, tc.gpu)
 		if (err != nil) != tc.wantErr {
 			t.Errorf("%s: err = %v, wantErr %v", tc.name, err, tc.wantErr)
 		}

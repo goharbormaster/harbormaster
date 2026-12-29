@@ -375,7 +375,7 @@ func poolConfig(role model.NodeRole, p ascode.PoolSpec) model.NodePoolConfig {
 	return model.NodePoolConfig{
 		Role:     role,
 		Count:    p.Count,
-		VMConfig: model.CreateVMArgs{CPU: p.CPU, RAM: p.RAM},
+		VMConfig: model.CreateVMArgs{CPU: p.CPU, RAM: p.RAM, GPU: p.GPU},
 	}
 }
 

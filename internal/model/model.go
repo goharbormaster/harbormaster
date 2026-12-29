@@ -861,7 +861,7 @@ func (c ClusterConfig) Validate() error {
 		if err := validateDiskMounts(p.label, p.pool.VMConfig.Disks); err != nil {
 			return err
 		}
-		if err := validatePoolGPU(p.label, p.pool.Role, p.pool.VMConfig.GPU); err != nil {
+		if err := ValidatePoolGPU(p.label, p.pool.Role, p.pool.VMConfig.GPU); err != nil {
 			return err
 		}
 	}
@@ -942,9 +942,9 @@ func validateDiskLayout(poolLabel string, idx int, d Disk) error {
 // validateDiskMounts rejects duplicate mount points within one pool
 // (all nodes in the pool receive the same disks); duplicates within
 // a single disk's mount list count too.
-// validatePoolGPU checks one pool's GPU request: only worker nodes may
+// ValidatePoolGPU checks one pool's GPU request: only worker nodes may
 // carry GPUs, a set GPU needs a positive count and a known vendor.
-func validatePoolGPU(poolLabel string, role NodeRole, g *GPUConfig) error {
+func ValidatePoolGPU(poolLabel string, role NodeRole, g *GPUConfig) error {
 	if g == nil || g.Count <= 0 {
 		return nil
 	}

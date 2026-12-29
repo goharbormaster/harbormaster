@@ -40,7 +40,7 @@ clusters:
     conn:                         # secrets by reference, never values
       baseURL: "http://127.0.0.1:8697"
       password: "${VMWARE_PASSWORD}"
-    pools: { controlPlane: { count: 1, cpu: 2, ram: 2048 }, worker: { count: 3 } }
+    pools: { controlPlane: { count: 1, cpu: 2, ram: 2048 }, worker: { count: 3, gpu: { count: 1, vendor: nvidia } } }  # gpu (worker only): count per node, vendor, optional type/taint/device
     provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, csi: longhorn, gpu: nvidia-gpu-operator, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster; csiFields/csiValues/gpuFields/gpuValues tune the driver/device plugin
     nodeAutoscaler: { enabled: true, minWorkers: 1, maxWorkers: 6 }
 
@@ -56,7 +56,7 @@ apps:
   `blocked` in plan.
 - **Matching:** objects are classified `create` / `update` / `noop` /
   `blocked` / `removed-from-file`. Structural cluster changes
-  (platform, pool counts/sizes, node source) are always `blocked`;
+  (platform, pool counts/sizes/GPU, node source) are always `blocked`;
   settings-like fields (domain, provision scalars,
   autoscaler, OIDC/webhook toggles, connection settings) classify as
   `update`. Objects present live but absent from the file are
