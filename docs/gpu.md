@@ -119,11 +119,12 @@ vendor-neutral parser reads NVIDIA DCGM (`DCGM_FI_DEV_*`,
 Devices are keyed per exporter pod, so multi-node clusters aggregate
 correctly.
 
-Install the exporter that matches your hardware: DCGM exporter (NVIDIA
-GPU operator or the `nvidia-dcgm-exporter` Helm chart), AMD
-device-metrics-exporter (AMD GPU operator) or the Intel XPUM daemon Helm
-chart. Without an exporter the card falls back to the allocatable and
-requested counts only.
+The exporter comes with the GPU operator selected when the cluster is
+created: the NVIDIA GPU Operator deploys DCGM exporter, the AMD GPU
+Operator deploys device-metrics-exporter and the Intel Device Plugins
+Operator pulls in the Intel XPUM Daemon entry (`intel-xpumd`, installed
+as a required dependency with `gpuAccess: plugin`). Without an exporter
+the card falls back to the allocatable and requested counts only.
 
 ## Drydock support
 

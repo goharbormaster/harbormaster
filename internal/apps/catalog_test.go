@@ -133,6 +133,17 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 	if got := byID["kibana"].Requires; len(got) != 2 || got[0] != "elasticsearch" || got[1] != "ingress-nginx|traefik" {
 		t.Errorf("kibana requires = %v, want elasticsearch + ingress-nginx|traefik", got)
 	}
+	// The Intel GPU operator must bring its telemetry exporter along;
+	// NVIDIA and AMD operators ship theirs inside the operator chart.
+	intelXPUMD := false
+	for _, dep := range byID["intel-device-plugins-operator"].Requires {
+		if dep == "intel-xpumd" {
+			intelXPUMD = true
+		}
+	}
+	if !intelXPUMD {
+		t.Errorf("intel-device-plugins-operator requires = %v, want intel-xpumd", byID["intel-device-plugins-operator"].Requires)
+	}
 	for _, id := range []string{"metrics-server", "traefik", "sealed-secrets", "descheduler"} {
 		if !seen[id] {
 			t.Errorf("wave-1 app %q missing from catalog", id)
