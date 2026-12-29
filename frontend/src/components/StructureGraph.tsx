@@ -3,6 +3,7 @@ import { Maximize2, Minus, Package, Plus } from "lucide-react";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
 import {
+  fitText,
   GRAPH_NODE_H,
   layoutGraph,
   wheelZoomFactor,
@@ -496,7 +497,7 @@ export function StructureGraph({
                 );
               })()}
               <text x={n.x + 46} y={n.y + 22} fontSize={13} fontWeight={600} fill="var(--foreground)">
-                {n.label}
+                {fitText(n.label, W - 46 - 14, 13)}
               </text>
               <text
                 x={n.x + 46}
@@ -505,7 +506,7 @@ export function StructureGraph({
                 fill="var(--muted-foreground)"
                 fontFamily="monospace"
               >
-                {n.sub ?? ""}
+                {fitText(n.sub ?? "", W - 46 - 14, 10, true)}
               </text>
             </g>
           );

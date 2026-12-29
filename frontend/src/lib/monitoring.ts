@@ -108,6 +108,14 @@ export interface MetricSample {
   /** Accelerator count and requested count at sample time (absent = none). */
   gpuTotal?: number;
   gpuUsed?: number;
+  /** Accelerator device telemetry at sample time (absent = no exporter). */
+  gpuUtilPercent?: number;
+  gpuMemUsedMB?: number;
+  gpuMemTotalMB?: number;
+  gpuTempC?: number;
+  gpuPowerW?: number;
+  gpuSMActivePercent?: number;
+  gpuTensorActivePercent?: number;
 }
 
 /** Trend range: short ones read the in-browser live buffer, long ones the server history. */

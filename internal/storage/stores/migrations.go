@@ -53,6 +53,26 @@ var migrations = []migration{
 	{version: 3, name: "network-management", apply: applyNetworkManagement},
 	{version: 4, name: "metric-history", apply: applyMetricHistory},
 	{version: 5, name: "metric-gpu", apply: applyMetricGPU},
+	{version: 6, name: "metric-gpu-device", apply: applyMetricGPUDevice},
+}
+
+// applyMetricGPUDevice adds the accelerator device telemetry columns
+// (utilization, memory, temperature, power, SM/tensor activity) so the GPU
+// graphs can be rebuilt from stored history after a page refresh.
+func applyMetricGPUDevice(ctx context.Context, ex execer, driver string) error {
+	typ := "DOUBLE PRECISION"
+	if isMySQLDriver(driver) {
+		typ = "DOUBLE"
+	}
+	for _, col := range []string{
+		"gpu_util", "gpu_mem_used", "gpu_mem_total", "gpu_temp", "gpu_power", "gpu_sm", "gpu_tensor",
+	} {
+		stmt := fmt.Sprintf(`ALTER TABLE metric_samples ADD COLUMN %s %s NOT NULL DEFAULT 0`, col, typ)
+		if _, err := ex.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("apply metric gpu device DDL (%s): %w", col, err)
+		}
+	}
+	return nil
 }
 
 // applyMetricGPU adds the accelerator columns to the metric history

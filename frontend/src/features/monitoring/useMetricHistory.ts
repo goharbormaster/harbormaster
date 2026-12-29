@@ -6,7 +6,7 @@ const HISTORY_MAX = 720;
 export interface HistoryPoint {
   cpu: number;
   mem: number;
-  /** GPU utilization percent (live history only). */
+  /** GPU utilization percent (kept in the browser; server history has its own). */
   gpu?: number;
   ts: number;
 }

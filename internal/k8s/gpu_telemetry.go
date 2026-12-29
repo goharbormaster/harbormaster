@@ -110,6 +110,15 @@ var gpuMetricAliases = map[string]gpuMetricAlias{
 	"dcgm_fi_dev_power_usage":    {gpuMetricPower, 1},
 	"dcgm_fi_prof_sm_active":     {gpuMetricSM, 100},
 	"dcgm_fi_prof_tensor_active": {gpuMetricTensor, 100},
+	// NVIDIA DCGM exporter 4.x: OTel-style unit-suffixed names.
+	"dcgm_fi_dev_gpu_util_ratio":       {gpuMetricUtil, 100},
+	"dcgm_fi_dev_fb_used_bytes":        {gpuMetricMemUsed, 1.0 / (1024 * 1024)},
+	"dcgm_fi_dev_fb_free_bytes":        {gpuMetricMemFree, 1.0 / (1024 * 1024)},
+	"dcgm_fi_dev_fb_capacity_bytes":    {gpuMetricMemTotal, 1.0 / (1024 * 1024)},
+	"dcgm_fi_dev_gpu_temp_celsius":     {gpuMetricTemp, 1},
+	"dcgm_fi_dev_board_power_watts":    {gpuMetricPower, 1},
+	"dcgm_fi_prof_sm_active_ratio":     {gpuMetricSM, 100},
+	"dcgm_fi_prof_tensor_active_ratio": {gpuMetricTensor, 100},
 	// NVIDIA nvidia-smi style exporters.
 	"nvidia_gpu_utilization":            {gpuMetricUtil, 1},
 	"nvidia_gpu_memory_used_bytes":      {gpuMetricMemUsed, 1.0 / (1024 * 1024)},

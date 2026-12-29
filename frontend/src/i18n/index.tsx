@@ -67,7 +67,10 @@ function translateWith(
   params?: Record<string, string | number>,
 ): string {
   const base = packs[lang] ?? packs[FALLBACK_LANG];
-  let text = base?.[key] ?? packs[FALLBACK_LANG]?.[key] ?? key;
+  // Static English is the last resort: a runtime English pack loaded from
+  // /js/i18n can lag behind keys added in the React UI.
+  let text =
+    base?.[key] ?? packs[FALLBACK_LANG]?.[key] ?? (EN_STATIC as Pack)[key] ?? key;
   if (params) {
     for (const [name, value] of Object.entries(params)) {
       text = text.split(`{${name}}`).join(String(value));

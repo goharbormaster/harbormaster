@@ -139,7 +139,7 @@ export function ClusterDetail() {
   const {
     cluster, clustersQuery, isExternal, isExisting, jobStatus, power, inspectable, refreshMsNum,
     inspectQuery, running, jobIsAppJob, isReady, displayStatus, badgeLabel,
-    badgeStatus, criValue, cniValue, csiValue, gpuValue,
+    badgeStatus, criValue, cniValue, csiValue, gpuValue, installedCsiIds, installedGpuIds,
   } = useClusterDetailData(ref, refreshMs);
   // Display name for dialogs/toasts: the URL ref may be the cluster ID, but
   // operators should always see the cluster name.
@@ -509,6 +509,8 @@ export function ClusterDetail() {
             refLabel={ref}
             clusterName={clusterName}
             cluster={cluster}
+            installedCsiIds={installedCsiIds}
+            installedGpuIds={installedGpuIds}
             onApplied={invalidate}
           />
         ) : tab === "barrelmen" ? (

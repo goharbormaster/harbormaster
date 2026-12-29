@@ -71,7 +71,7 @@ func (s *Server) runMetricHistoryTick() {
 		if m.Source == "" {
 			continue // no live data - nothing to record
 		}
-		samples = append(samples, model.MetricSample{
+		sample := model.MetricSample{
 			ClusterID:     rec.ID,
 			Timestamp:     bucket,
 			CPUPercent:    m.CPUPercent,
@@ -81,7 +81,19 @@ func (s *Server) runMetricHistoryTick() {
 			MemTotalBytes: m.MemTotalBytes,
 			GPUTotal:      m.GPUTotal,
 			GPUUsed:       m.GPUUsed,
-		})
+		}
+		// Device telemetry from the vendor metrics exporter, so the GPU
+		// graphs survive a refresh like CPU/memory do.
+		if g := m.GPUDevice; g != nil {
+			sample.GPUUtilPercent = g.UtilPercent
+			sample.GPUMemUsedMB = g.MemUsedMB
+			sample.GPUMemTotalMB = g.MemTotalMB
+			sample.GPUTempC = g.TempC
+			sample.GPUPowerW = g.PowerW
+			sample.GPUSMActivePercent = g.SMActivePercent
+			sample.GPUTensorActivePercent = g.TensorActivePercent
+		}
+		samples = append(samples, sample)
 	}
 	if len(samples) > 0 {
 		if err := s.metricSamples.Append(ctx, samples); err != nil {

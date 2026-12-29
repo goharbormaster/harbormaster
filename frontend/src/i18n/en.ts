@@ -960,6 +960,7 @@ export const STRINGS = {
   "nodes.cordoned": "Cordoned",
   "nodes.cpu.must.be.at.least.1": "CPU must be at least 1",
   "nodes.cpu.ram": "CPU / RAM",
+  "nodes.gpu": "GPU",
   "nodes.cpu.vcpus": "CPU (vCPUs) *",
   "nodes.delete.node.vm": "Delete Node VM",
   "nodes.delete.node.vm.s.permanently.each.count.targets": "Delete {count} node VM(s) permanently (each will be drained first): {targets}?",

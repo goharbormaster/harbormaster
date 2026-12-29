@@ -49,6 +49,17 @@ func DeployCluster(ctx context.Context, nodes []model.Node, clusterCfg model.Clu
 		return err
 	}
 
+	// A one-node cluster has no schedulable node besides the control
+	// plane, but kubeadm taints it NoSchedule: every workload without a
+	// control-plane toleration (NFD's GC pod, most app charts) stays
+	// Pending. Drop the taint when the control plane is the only node.
+	if len(nodes) == 1 {
+		slog.Info("removing the control-plane NoSchedule taint (single-node cluster)", "node", firstCP.Name)
+		if _, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), "sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf taint nodes --all node-role.kubernetes.io/control-plane- 2>/dev/null || true"); err != nil {
+			return fmt.Errorf("removing the control-plane taint: %w", err)
+		}
+	}
+
 	// 4. Join secondary control planes & worker nodes
 	if len(cps) > 1 || len(workers) > 0 {
 		if err := joinRemainingNodes(ctx, firstCP, cps[1:], workers, cfg, clusterCfg, appsDir); err != nil {

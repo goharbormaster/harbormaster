@@ -33,11 +33,12 @@ dpkg_lock_free() {
 		fi
 		return 0
 	fi
-	for pid in $(pgrep -f 'unattended-upgrad[e]' 2>/dev/null); do
-		if [ "$pid" != "$$" ]; then
-			return 1
-		fi
-	done
+	# No fuser: the only expected holder is the first-boot
+	# unattended-upgrades service, so ask systemd instead of matching
+	# process names (pgrep -f also matches this script's own shell).
+	if systemctl is-active --quiet unattended-upgrades 2>/dev/null; then
+		return 1
+	fi
 	return 0
 }
 

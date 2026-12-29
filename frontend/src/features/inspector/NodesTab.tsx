@@ -134,7 +134,7 @@ export function NodesTab({
     });
   }
 
-  const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "kubelet">("name");
+  const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "gpu" | "kubelet">("name");
   const sortedNodes = sortRows(nodes, nodeSort.sortDir, (n) => {
     switch (nodeSort.sortKey) {
       case "status":
@@ -145,6 +145,8 @@ export function NodesTab({
         return n.internalIP ?? "";
       case "capacity":
         return parseInt(n.cpuCapacity || "", 10) || 0;
+      case "gpu":
+        return n.gpuAllocatable ?? 0;
       case "kubelet":
         return n.kubeletVersion ?? "";
       default:
@@ -502,6 +504,9 @@ export function NodesTab({
                 <SortHeader label={t("nodes.cpu.ram")} sortKey="capacity" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
               </TableHead>
               <TableHead>
+                <SortHeader label={t("nodes.gpu")} sortKey="gpu" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
                 <SortHeader label={t("nodes.kubelet")} sortKey="kubelet" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
               </TableHead>
               <TableHead className="text-right">{t("update.actions")}</TableHead>
@@ -510,7 +515,7 @@ export function NodesTab({
           <TableBody>
             {nodes.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-muted-foreground">
+                <TableCell colSpan={9} className="text-muted-foreground">
                   {t("nodes.loading.nodes")}
                 </TableCell>
               </TableRow>
@@ -548,11 +553,16 @@ export function NodesTab({
                     </TableCell>
                     <TableCell>
                       {n.cpuCapacity} CPU / {formatK8sMemory(n.memoryCapacity)}
+                    </TableCell>
+                    <TableCell className="tabular-nums">
                       {(n.gpuAllocatable ?? 0) > 0 ? (
-                        <div className="text-xs text-muted-foreground">
-                          {n.gpuAllocated ?? 0} / {n.gpuAllocatable} GPU
-                        </div>
-                      ) : null}
+                        <>
+                          {n.gpuAllocated ?? 0} / {n.gpuAllocatable}{" "}
+                          <span className="text-xs text-muted-foreground">GPU</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                     <TableCell>{n.kubeletVersion}</TableCell>
                     <TableCell>

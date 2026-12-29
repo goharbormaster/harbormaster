@@ -240,24 +240,29 @@ export interface TrendSeries {
   label: string;
   color: string;
   values: number[];
+  /** Unit suffix for hover values (overrides the chart-level unit). */
+  unit?: string;
 }
 
 /**
  * Multi-series line/area trend with draw-in animation, gridlines,
  * hover inspection (crosshair + per-series values) and optional x-axis
- * time labels. `yMax` pins the scale (e.g. 100 for percentages).
+ * time labels. `yMax` pins the scale (e.g. 100 for percentages) and
+ * `unit` is appended to the axis and hover values.
  */
 export function TrendChart({
   series,
   height = 130,
   labels,
   yMax,
+  unit,
   emptyText,
 }: {
   series: TrendSeries[];
   height?: number;
   labels?: string[];
   yMax?: number;
+  unit?: string;
   emptyText?: string;
 }) {
   const uid = useId().replace(/:/g, "");
@@ -342,9 +347,11 @@ export function TrendChart({
         ))}
         <text x={padX} y={padTop + 2} className="fill-muted-foreground text-[10px] tabular-nums">
           {Math.round(hi)}
+          {unit ?? ""}
         </text>
         <text x={padX} y={height - padBottom} className="fill-muted-foreground text-[10px] tabular-nums">
           {Math.round(lo)}
+          {unit ?? ""}
         </text>
         {series.map((s, si) => {
           const pts = s.values.map((v, i) => `${x(i, s.values.length).toFixed(1)},${y(v).toFixed(1)}`);
@@ -438,7 +445,10 @@ export function TrendChart({
             <div key={s.label} className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} />
               <span className="text-muted-foreground">{s.label}</span>
-              <span className="ml-auto font-mono tabular-nums">{fmt(s.values[hover])}</span>
+              <span className="ml-auto font-mono tabular-nums">
+                {fmt(s.values[hover])}
+                {s.unit ?? unit ?? ""}
+              </span>
             </div>
           ))}
         </div>
@@ -449,7 +459,10 @@ export function TrendChart({
             <span className="size-2 rounded-full" style={{ background: s.color }} />
             {s.label}
             {s.values.length > 0 ? (
-              <span className="font-mono tabular-nums">{fmt(s.values[s.values.length - 1])}</span>
+              <span className="font-mono tabular-nums">
+                {fmt(s.values[s.values.length - 1])}
+                {s.unit ?? unit ?? ""}
+              </span>
             ) : null}
           </span>
         ))}

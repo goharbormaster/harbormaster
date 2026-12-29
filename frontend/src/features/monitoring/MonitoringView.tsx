@@ -313,7 +313,7 @@ export function MonitoringView() {
     liveAvailable,
     cpuPercent: liveMetrics?.cpuPercent,
     memPercent: liveMetrics?.memPercent,
-    gpuPercent: liveMetrics?.gpuPercent,
+    gpuPercent: liveMetrics?.gpuDevice?.utilPercent ?? liveMetrics?.gpuPercent,
   });
   const selectedCluster = allClusters.find((c) => c.id === clusterId);
   // Trend range: short windows read the live buffer, long ones the stored
@@ -332,7 +332,13 @@ export function MonitoringView() {
   const serverTrend = (historyQuery.data ?? []).map((sm) => ({
     cpu: Math.round(sm.cpuPercent * 10) / 10,
     mem: Math.round(sm.memPercent * 10) / 10,
-    gpu: sm.gpuTotal ? Math.round(((sm.gpuUsed ?? 0) / sm.gpuTotal) * 1000) / 10 : 0,
+    // Prefer the exporter's device utilization (persisted now); fall back
+    // to the requested-GPU ratio for samples stored before it existed.
+    gpu: sm.gpuUtilPercent
+      ? Math.round(sm.gpuUtilPercent * 10) / 10
+      : sm.gpuTotal
+        ? Math.round(((sm.gpuUsed ?? 0) / sm.gpuTotal) * 1000) / 10
+        : 0,
     ts: new Date(sm.timestamp).getTime(),
   }));
   // The stored history is the base for every range (survives reloads, same
@@ -450,7 +456,12 @@ export function MonitoringView() {
         </p>
       ) : (
         <div key={scopeKey} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
+          <div
+            className={cn(
+              "grid grid-cols-2 gap-2.5 md:grid-cols-3",
+              hasGpu ? "xl:grid-cols-6" : "xl:grid-cols-5",
+            )}
+          >
             <KpiCard
               icon={Server}
               accent={CHART_COLORS[2]}
@@ -581,6 +592,7 @@ export function MonitoringView() {
                 </div>
                 <TrendChart
                   height={240}
+                  unit="%"
                   labels={trendLabels}
                   series={[
                     { label: t("monitoring.liveCpu"), color: CHART_COLORS[0], values: trendHistory.map((p) => p.cpu) },
@@ -676,8 +688,8 @@ export function MonitoringView() {
                     height={200}
                     labels={capacityLabels}
                     series={[
-                      { label: t("monitoring.kpi.cpu"), color: CHART_COLORS[0], values: capacityTrend.map((p) => p.cpu) },
-                      { label: t("monitoring.kpi.memory"), color: CHART_COLORS[1], values: capacityTrend.map((p) => p.mem) },
+                      { label: t("monitoring.kpi.cpu"), color: CHART_COLORS[0], unit: " vCPU", values: capacityTrend.map((p) => p.cpu) },
+                      { label: t("monitoring.kpi.memory"), color: CHART_COLORS[1], unit: " GB", values: capacityTrend.map((p) => p.mem) },
                     ]}
                     emptyText={t("monitoring.trend.collecting")}
                   />

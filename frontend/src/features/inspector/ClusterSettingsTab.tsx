@@ -46,11 +46,16 @@ export function ClusterSettingsTab({
   refLabel,
   clusterName,
   cluster,
+  installedCsiIds = [],
+  installedGpuIds = [],
   onApplied,
 }: {
   refLabel: string;
   clusterName?: string;
   cluster?: ClusterRecord;
+  /** Catalog ids of CSI/GPU apps installed on the cluster (may postdate creation). */
+  installedCsiIds?: string[];
+  installedGpuIds?: string[];
   onApplied?: () => void;
 }) {
   const { t } = useT();
@@ -62,6 +67,7 @@ export function ClusterSettingsTab({
   const canSettings = usePermission(PERMS.clustersSettings);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
   const seededRef = useRef<string | null>(null);
+  const liveSeededRef = useRef(false);
   const sshFileRef = useRef<HTMLInputElement>(null);
 
   const appsQuery = useQuery<CatalogApp[]>({
@@ -91,8 +97,24 @@ export function ClusterSettingsTab({
     const id = cluster?.id || refLabel;
     if (!cluster || seededRef.current === id) return;
     seededRef.current = id;
+    liveSeededRef.current = false;
     setForm((prev) => settingsFormFromCluster(prev, cluster));
   }, [cluster, refLabel]);
+  // The stored provision config only knows what was selected at creation.
+  // Fill still-empty runtime pickers with what is actually installed now
+  // (same live sources as the header tiles), once, so user edits win.
+  const installedGpu = installedGpuIds[0] ?? "";
+  const installedCsi = installedCsiIds[0] ?? "";
+  useEffect(() => {
+    if (!cluster || !seededRef.current || liveSeededRef.current) return;
+    if (!installedGpu && !installedCsi) return;
+    liveSeededRef.current = true;
+    setForm((prev) => ({
+      ...prev,
+      gpu: prev.gpu || installedGpu,
+      csi: prev.csi || installedCsi,
+    }));
+  }, [cluster, installedGpu, installedCsi]);
 
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));

@@ -37,6 +37,36 @@ hw_temperature_celsius{hw.id="gpu0",pci.bdf="0000:03:00.0"} 50
 hw_power_watts{hw.id="gpu0",pci.bdf="0000:03:00.0"} 75
 `
 
+const dcgm4Sample = `# TYPE DCGM_FI_DEV_GPU_UTIL_RATIO gauge
+DCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0",UUID="GPU-a",device="nvidia0"} 0.4
+DCGM_FI_DEV_FB_USED_BYTES{gpu="0",UUID="GPU-a"} 2684354560
+DCGM_FI_DEV_FB_FREE_BYTES{gpu="0",UUID="GPU-a"} 15032385536
+DCGM_FI_DEV_FB_CAPACITY_BYTES{gpu="0",UUID="GPU-a"} 17716740096
+DCGM_FI_DEV_GPU_TEMP_CELSIUS{gpu="0",UUID="GPU-a"} 49
+DCGM_FI_DEV_BOARD_POWER_WATTS{gpu="0",UUID="GPU-a"} 22.5
+`
+
+func TestParseGPUTelemetryDCGM4(t *testing.T) {
+	var acc gpuTelemetryAccumulator
+	acc.addText("ns/dcgm", dcgm4Sample)
+	m := acc.result()
+	if m == nil {
+		t.Fatal("expected metrics")
+	}
+	if m.Devices != 1 {
+		t.Errorf("devices = %d, want 1", m.Devices)
+	}
+	if m.UtilPercent != 40 {
+		t.Errorf("util = %v, want 40", m.UtilPercent)
+	}
+	if m.MemUsedMB != 2560 || m.MemTotalMB != 16896 {
+		t.Errorf("mem used/total = %v/%v, want 2560/16896", m.MemUsedMB, m.MemTotalMB)
+	}
+	if m.TempC != 49 || m.PowerW != 22.5 {
+		t.Errorf("temp/power = %v/%v, want 49/22.5", m.TempC, m.PowerW)
+	}
+}
+
 func TestParseGPUTelemetryAllVendors(t *testing.T) {
 	var acc gpuTelemetryAccumulator
 	acc.addText("ns/dcgm", dcgmSample)
