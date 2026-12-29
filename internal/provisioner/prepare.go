@@ -273,5 +273,8 @@ func buildOSAwareInstallScript(k8sVersion, criScript, runtimeService string) (st
 	if err := nodeInstallScriptTmpl.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("render node install script: %w", err)
 	}
-	return buf.String(), nil
+	// A Windows checkout gives the template and catalog scripts CRLF
+	// endings; the trailing CR then sticks to the last word of a line
+	// ("containerd.service\r") and breaks systemctl and friends.
+	return strings.ReplaceAll(buf.String(), "\r\n", "\n"), nil
 }
