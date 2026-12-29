@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField, ClusterGpuField } from "@/features/clusters/ClusterRuntimeFields";
 import { PoolBox, nearestPoolCount } from "@/features/clusters/PoolBox";
 import { AppSetPicker } from "@/features/apps/AppSetPicker";
 import type { CatalogApp } from "@/lib/apps";
@@ -58,6 +58,7 @@ const STARTER_SPEC: Spec = {
       CNI: "flannel",
       CRI: "containerd",
       CSI: "",
+      GPU: "",
     },
     ControlPlane: { Count: 1, VMConfig: { CPU: 2, RAM: 2048 } },
     Worker: { Count: 0, VMConfig: { CPU: 2, RAM: 2048 } },
@@ -497,6 +498,16 @@ export function BlueprintEditor({
                 onChange={(csi, csiFields) => patchProvisionMany({ CSI: csi, csiFields })}
                 onFieldsChange={(fields) => patchProvision("csiFields", fields)}
                 onValuesChange={(v) => patchProvision("csiValues", v)}
+                disabled={readOnly}
+              />
+              <ClusterGpuField
+                apps={runtimeApps}
+                value={str(provision.GPU)}
+                fields={asDict(provision.gpuFields) as Record<string, string>}
+                values={str(provision.gpuValues)}
+                onChange={(gpu, gpuFields) => patchProvisionMany({ GPU: gpu, gpuFields })}
+                onFieldsChange={(fields) => patchProvision("gpuFields", fields)}
+                onValuesChange={(v) => patchProvision("gpuValues", v)}
                 disabled={readOnly}
               />
             </div>

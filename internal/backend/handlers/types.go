@@ -232,7 +232,17 @@ type UpdateClusterSettingsRequest struct {
 	CSIFields *map[string]string `json:"csiFields"`
 	// CSIValues is a pointer for the same omitted-vs-explicit
 	// distinction (raw YAML values override).
-	CSIValues    *string `json:"csiValues"`
+	CSIValues *string `json:"csiValues"`
+	// GPU selects the GPU device-plugin catalog app (type "gpu"); a
+	// pointer so "field omitted" (keep existing) is distinguishable
+	// from an explicit empty value (None).
+	GPU *string `json:"gpu"`
+	// GPUFields is a pointer so "field omitted" (keep existing) is
+	// distinguishable from "field set to empty" (clear it).
+	GPUFields *map[string]string `json:"gpuFields"`
+	// GPUValues is a pointer for the same omitted-vs-explicit
+	// distinction (raw YAML values override).
+	GPUValues    *string `json:"gpuValues"`
 	ControlVIP   string  `json:"controlVIP"`
 	PodCIDR      string  `json:"podCIDR"`
 	NetInterface string  `json:"netInterface"`

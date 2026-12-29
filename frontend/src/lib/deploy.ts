@@ -276,6 +276,12 @@ export interface DefaultsProvision {
   CSIFields?: Record<string, string>;
   CSIValues?: string;
   csiValues?: string;
+  GPU?: string;
+  gpu?: string;
+  gpuFields?: Record<string, string>;
+  GPUFields?: Record<string, string>;
+  GPUValues?: string;
+  gpuValues?: string;
   KubernetesVersion?: string;
   ControlVIP?: string;
   PodCIDR?: string;
@@ -369,6 +375,9 @@ export interface CreateClusterForm {
   csi: string;
   csiFields: Record<string, string>;
   csiValues: string;
+  gpu: string;
+  gpuFields: Record<string, string>;
+  gpuValues: string;
   sshUser: string;
   sshPassword: string;
   sshKey: string;
@@ -610,6 +619,11 @@ export function buildCreateClusterPayload(
       ? { csiFields: { ...form.csiFields } }
       : {}),
     CSIValues: form.csiValues,
+    GPU: form.gpu || "",
+    ...(form.gpuFields && Object.keys(form.gpuFields).length
+      ? { gpuFields: { ...form.gpuFields } }
+      : {}),
+    GPUValues: form.gpuValues,
     KubernetesVersion: form.k8sVersion || "v1.35",
     SSHConfig: {
       ...(prevProvision.SSHConfig || {}),
@@ -691,6 +705,9 @@ export function formFromDefaults(data: DefaultsResponse | undefined): Partial<Cr
     csi: prov.CSI || prov.csi || "",
     csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
     csiValues: prov.CSIValues || prov.csiValues || "",
+    gpu: prov.GPU || prov.gpu || "",
+    gpuFields: { ...(prov.gpuFields ?? prov.GPUFields ?? {}) },
+    gpuValues: prov.GPUValues || prov.gpuValues || "",
     controlVIP: prov.ControlVIP || "",
     podCIDR: prov.PodCIDR || "10.244.0.0/16",
     sshUser: prov.SSHConfig?.SSHUser || "",
@@ -728,6 +745,9 @@ export function emptyForm(): CreateClusterForm {
     csi: "",
     csiFields: {},
     csiValues: "",
+    gpu: "",
+    gpuFields: {},
+    gpuValues: "",
     sshUser: "",
     sshPassword: "",
     sshKey: "",

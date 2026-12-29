@@ -9,13 +9,14 @@ import {
   ClusterCniField,
   ClusterCriField,
   ClusterCsiField,
+  ClusterGpuField,
 } from "@/features/clusters/ClusterRuntimeFields";
 import { useT } from "@/i18n";
 import type { CatalogApp } from "@/lib/apps";
 import type { CreateClusterForm } from "@/lib/deploy";
 
 /**
- * Network & SSH block of the create form: control VIP, pod CIDR, CNI/CRI/CSI
+ * Network & SSH block of the create form: control VIP, pod CIDR, CNI/CRI/CSI/GPU
  * selection (with the custom-CNI manifest), SSH user/password and private key
  * (manual or Quartermaster references).
  */
@@ -81,6 +82,15 @@ export function ClusterNetworkSection({
           onChange={(csi, csiFields) => update((prev) => ({ ...prev, csi, csiFields }))}
           onFieldsChange={(csiFields) => set("csiFields", csiFields)}
           onValuesChange={(csiValues) => set("csiValues", csiValues)}
+        />
+        <ClusterGpuField
+          apps={apps}
+          value={form.gpu}
+          fields={form.gpuFields}
+          values={form.gpuValues}
+          onChange={(gpu, gpuFields) => update((prev) => ({ ...prev, gpu, gpuFields }))}
+          onFieldsChange={(gpuFields) => set("gpuFields", gpuFields)}
+          onValuesChange={(gpuValues) => set("gpuValues", gpuValues)}
         />
       </div>
       {form.cni === "custom" ? (

@@ -13,12 +13,12 @@ import { AppFieldInput } from "@/features/clusters/AppFieldInputs";
 import { YamlEditor } from "@/components/YamlEditor";
 
 /**
- * Shared CNI/CRI/CSI provisioning pickers used by the create-cluster
+ * Shared CNI/CRI/CSI/GPU provisioning pickers used by the create-cluster
  * form and the cluster Settings tab. The network plugin, container
- * runtime and storage driver are catalog apps (type "cni" / "cri" /
- * "csi") selected at provisioning time; CRI/CSI apps may declare
- * fields (rendered below the picker) whose values persist as
- * criFields / csiFields on the cluster provision config.
+ * runtime, storage driver and GPU device plugin are catalog apps (type
+ * "cni" / "cri" / "csi" / "gpu") selected at provisioning time; CRI/CSI/GPU
+ * apps may declare fields (rendered below the picker) whose values persist
+ * as criFields / csiFields / gpuFields on the cluster provision config.
  */
 
 export function appsOfType(
@@ -152,12 +152,27 @@ export function ClusterCriField({
   );
 }
 
-// Sentinel for the "no storage driver" choice (Base UI selects cannot
-// carry an empty-string item value).
-const CSI_NONE = "none";
+// Sentinel for the "no app" choice (Base UI selects cannot carry an
+// empty-string item value).
+const APP_NONE = "none";
 
-export function ClusterCsiField({
+interface ProvisionAppFieldProps {
+  apps?: CatalogApp[];
+  value: string;
+  fields: Record<string, string>;
+  /** Raw YAML values override for the selected app. */
+  values: string;
+  /** onChange receives the picked app id ("" = None) plus its declared-field defaults. */
+  onChange: (value: string, defaults: Record<string, string>) => void;
+  onFieldsChange: (fields: Record<string, string>) => void;
+  onValuesChange: (values: string) => void;
+  disabled?: boolean;
+}
+
+function ClusterProvisionAppField({
   apps,
+  appType,
+  labels,
   value,
   fields,
   values,
@@ -165,48 +180,39 @@ export function ClusterCsiField({
   onFieldsChange,
   onValuesChange,
   disabled,
-}: {
-  apps?: CatalogApp[];
-  value: string;
-  fields: Record<string, string>;
-  /** Raw YAML values override for the selected driver. */
-  values: string;
-  /** onChange receives the picked CSI id ("" = None) plus its declared-field defaults. */
-  onChange: (value: string, defaults: Record<string, string>) => void;
-  onFieldsChange: (fields: Record<string, string>) => void;
-  onValuesChange: (values: string) => void;
-  disabled?: boolean;
+}: ProvisionAppFieldProps & {
+  appType: string;
+  labels: { title: string; none: string; values: string };
 }) {
-  const { t } = useT();
-  const csiApps = useMemo(() => appsOfType(apps, "csi"), [apps]);
+  const appList = useMemo(() => appsOfType(apps, appType), [apps, appType]);
   const options = useMemo(
     () => [
-      { value: CSI_NONE, label: t("common.csi.none") },
-      ...csiApps.map((a) => ({ value: a.id, label: a.name })),
+      { value: APP_NONE, label: labels.none },
+      ...appList.map((a) => ({ value: a.id, label: a.name })),
     ],
-    [csiApps, t],
+    [appList, labels.none],
   );
-  const selected = csiApps.find((a) => a.id === value);
+  const selected = appList.find((a) => a.id === value);
   const pick = (v: string) => {
-    const id = v === CSI_NONE ? "" : v;
-    const app = csiApps.find((a) => a.id === id);
+    const id = v === APP_NONE ? "" : v;
+    const app = appList.find((a) => a.id === id);
     onChange(id, criFieldDefaults(app));
-    // Seed the values editor with the driver's default values.
+    // Seed the values editor with the app's default values.
     onValuesChange(app?.defaultValues ?? "");
   };
   return (
     <div className="grid content-start gap-3 col-span-full sm:grid-cols-2">
       <div className="grid content-start gap-1.5">
         <div className="flex min-h-5 items-center gap-1.5">
-          <Label>{t("common.csi.storage.driver")}</Label>
+          <Label>{labels.title}</Label>
         </div>
         <Select
-          value={value || CSI_NONE}
+          value={value || APP_NONE}
           items={options}
           disabled={disabled}
           onValueChange={(v) => v && pick(v)}
         >
-          <SelectTrigger className="w-full" aria-label={t("common.csi.storage.driver")}>
+          <SelectTrigger className="w-full" aria-label={labels.title}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -229,16 +235,46 @@ export function ClusterCsiField({
       ))}
       {selected?.defaultValues ? (
         <div className="grid gap-1.5 col-span-full">
-          <Label>{t("common.csi.values.yaml")}</Label>
+          <Label>{labels.values}</Label>
           <YamlEditor
             value={values}
             onChange={onValuesChange}
             disabled={disabled}
-            ariaLabel={t("common.csi.values.yaml")}
+            ariaLabel={labels.values}
             className="min-h-[200px]"
           />
         </div>
       ) : null}
     </div>
+  );
+}
+
+export function ClusterCsiField(props: ProvisionAppFieldProps) {
+  const { t } = useT();
+  return (
+    <ClusterProvisionAppField
+      {...props}
+      appType="csi"
+      labels={{
+        title: t("common.csi.storage.driver"),
+        none: t("common.csi.none"),
+        values: t("common.csi.values.yaml"),
+      }}
+    />
+  );
+}
+
+export function ClusterGpuField(props: ProvisionAppFieldProps) {
+  const { t } = useT();
+  return (
+    <ClusterProvisionAppField
+      {...props}
+      appType="gpu"
+      labels={{
+        title: t("common.gpu.device.plugin"),
+        none: t("common.gpu.none"),
+        values: t("common.gpu.values.yaml"),
+      }}
+    />
   );
 }

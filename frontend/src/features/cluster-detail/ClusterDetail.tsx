@@ -139,7 +139,7 @@ export function ClusterDetail() {
   const {
     cluster, clustersQuery, isExternal, isExisting, jobStatus, power, inspectable, refreshMsNum,
     inspectQuery, running, jobIsAppJob, isReady, displayStatus, badgeLabel,
-    badgeStatus, criValue, cniValue, csiValue,
+    badgeStatus, criValue, cniValue, csiValue, gpuValue,
   } = useClusterDetailData(ref, refreshMs);
   // Display name for dialogs/toasts: the URL ref may be the cluster ID, but
   // operators should always see the cluster name.
@@ -356,6 +356,7 @@ export function ClusterDetail() {
         criValue={criValue}
         cniValue={cniValue}
         csiValue={csiValue}
+        gpuValue={gpuValue}
       >
         <ClusterActions
           isExternal={isExternal}

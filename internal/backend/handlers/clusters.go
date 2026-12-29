@@ -978,7 +978,7 @@ func (s *Server) HandleUpdateClusterSettings(w http.ResponseWriter, r *http.Requ
 			"reconfigure",
 			5,
 			"Applying new cluster settings...",
-			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s, CSI: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI, rec.Config.Provision.CSI),
+			fmt.Sprintf("=== Reconfiguring cluster %q (K8s: %s, CNI: %s, CRI: %s, CSI: %s, GPU: %s) ===", rec.Name, rec.Config.Provision.KubernetesVersion, rec.Config.Provision.CNI, rec.Config.Provision.CRI, rec.Config.Provision.CSI, rec.Config.Provision.GPU),
 			defaultWorkflowTimeout,
 		)
 		if !started {
@@ -1060,6 +1060,19 @@ func (s *Server) enrichSummaryWithLiveStats(parentCtx context.Context, rec model
 	summary.LiveNodeStats = append(summary.LiveNodeStats, overview.Nodes...)
 }
 
+// trimmedFields copies a settings field map, dropping empty keys and
+// trimming keys and values (the request contract for CRI/CSI/GPU
+// declared fields).
+func trimmedFields(in map[string]string) map[string]string {
+	fields := make(map[string]string, len(in))
+	for k, v := range in {
+		if key := strings.TrimSpace(k); key != "" {
+			fields[key] = strings.TrimSpace(v)
+		}
+	}
+	return fields
+}
+
 func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettingsRequest) {
 	if v := strings.TrimSpace(req.ClusterDomain); v != "" {
 		rec.Domain = v
@@ -1078,28 +1091,25 @@ func applyClusterSettingsPatch(rec *model.ClusterRecord, req UpdateClusterSettin
 		rec.Config.Provision.CRI = v
 	}
 	if req.CRIFields != nil {
-		fields := make(map[string]string, len(*req.CRIFields))
-		for k, v := range *req.CRIFields {
-			if key := strings.TrimSpace(k); key != "" {
-				fields[key] = strings.TrimSpace(v)
-			}
-		}
-		rec.Config.Provision.CRIFields = fields
+		rec.Config.Provision.CRIFields = trimmedFields(*req.CRIFields)
 	}
 	if req.CSI != nil {
 		rec.Config.Provision.CSI = strings.TrimSpace(*req.CSI)
 	}
 	if req.CSIFields != nil {
-		fields := make(map[string]string, len(*req.CSIFields))
-		for k, v := range *req.CSIFields {
-			if key := strings.TrimSpace(k); key != "" {
-				fields[key] = strings.TrimSpace(v)
-			}
-		}
-		rec.Config.Provision.CSIFields = fields
+		rec.Config.Provision.CSIFields = trimmedFields(*req.CSIFields)
 	}
 	if req.CSIValues != nil {
 		rec.Config.Provision.CSIValues = *req.CSIValues
+	}
+	if req.GPU != nil {
+		rec.Config.Provision.GPU = strings.TrimSpace(*req.GPU)
+	}
+	if req.GPUFields != nil {
+		rec.Config.Provision.GPUFields = trimmedFields(*req.GPUFields)
+	}
+	if req.GPUValues != nil {
+		rec.Config.Provision.GPUValues = *req.GPUValues
 	}
 	if v := strings.TrimSpace(req.ControlVIP); v != "" {
 		rec.Config.Provision.ControlVIP = v

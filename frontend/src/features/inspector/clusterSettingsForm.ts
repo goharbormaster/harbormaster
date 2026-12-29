@@ -33,6 +33,9 @@ export interface SettingsForm {
   csi: string;
   csiFields: Record<string, string>;
   csiValues: string;
+  gpu: string;
+  gpuFields: Record<string, string>;
+  gpuValues: string;
   controlVIP: string;
   podCIDR: string;
   netInterface: string;
@@ -61,6 +64,9 @@ export function emptySettingsForm(): SettingsForm {
     csi: "",
     csiFields: {},
     csiValues: "",
+    gpu: "",
+    gpuFields: {},
+    gpuValues: "",
     controlVIP: "",
     podCIDR: "",
     netInterface: "ens33",
@@ -97,6 +103,9 @@ export function settingsFormFromCluster(prev: SettingsForm, cluster: ClusterReco
     csi: pickTruthy<string>(prov, "CSI", "csi") || "",
     csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
     csiValues: pickTruthy<string>(prov, "CSIValues", "csiValues") || "",
+    gpu: pickTruthy<string>(prov, "GPU", "gpu") || "",
+    gpuFields: { ...(prov.gpuFields ?? prov.GPUFields ?? {}) },
+    gpuValues: pickTruthy<string>(prov, "GPUValues", "gpuValues") || "",
     controlVIP: prov.ControlVIP || "",
     podCIDR: prov.PodCIDR || "",
     netInterface: prov.NetInterface || "ens33",

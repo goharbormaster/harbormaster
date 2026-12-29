@@ -270,7 +270,7 @@ func (s *Server) deployOntoExistingNodes(ctx context.Context, job *jobs.Job, exi
 	existing.Kubeconfig = cfg.Provision.KubeconfigOut
 	_ = s.store.Upsert(ctx, existing)
 
-	s.installSelectedCSI(ctx, job, existing)
+	s.installSelectedProvisionApps(ctx, job, existing)
 	s.installBlueprintApps(ctx, job, &existing)
 	job.Complete(nodes, existing.Kubeconfig)
 }
@@ -362,7 +362,7 @@ func (s *Server) executeExistingDeployWorkflow(ctx context.Context, job *jobs.Jo
 	record.Status = model.ClusterStatusReady
 	record.Nodes = nodes
 	_ = s.store.Upsert(ctx, record)
-	s.installSelectedCSI(ctx, job, record)
+	s.installSelectedProvisionApps(ctx, job, record)
 	s.installBlueprintApps(ctx, job, &record)
 	job.Complete(nodes, record.Kubeconfig)
 }
@@ -504,7 +504,7 @@ func (s *Server) executeFullDeployWorkflow(ctx context.Context, job *jobs.Job, d
 	record.Kubeconfig = req.Cluster.Provision.KubeconfigOut
 	_ = s.store.Upsert(ctx, record)
 
-	s.installSelectedCSI(ctx, job, record)
+	s.installSelectedProvisionApps(ctx, job, record)
 	s.installBlueprintApps(ctx, job, &record)
 
 	// Node-as-Pod representation for autoscaler-enabled clusters
@@ -525,51 +525,72 @@ func (s *Server) markClusterFailed(ctx context.Context, job *jobs.Job, rec model
 	job.Fail(errMsg)
 }
 
-// csiInstallTarget resolves the cluster's selected CSI storage driver to
-// a kubeconfig path plus install request (ok=false when none is set).
-func csiInstallTarget(rec model.ClusterRecord) (kubeconfig string, req apps.InstallRequest, ok bool) {
-	cfg := rec.Config.Provision
-	csiID := strings.TrimSpace(cfg.CSI)
-	if csiID == "" {
+// provisionAppTarget resolves one provisioning-selected catalog app
+// (GPU device plugin or CSI storage driver) to a kubeconfig path plus
+// install request (ok=false when none is set).
+func provisionAppTarget(rec model.ClusterRecord, id string, fields map[string]string, values string) (kubeconfig string, req apps.InstallRequest, ok bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
 		return "", apps.InstallRequest{}, false
 	}
 	kubeconfig = rec.Kubeconfig
 	if kubeconfig == "" {
-		kubeconfig = cfg.KubeconfigOut
+		kubeconfig = rec.Config.Provision.KubeconfigOut
 	}
 	return kubeconfig, apps.InstallRequest{
-		AppID:      csiID,
+		AppID:      id,
 		Cluster:    rec.Name,
-		Fields:     cfg.CSIFields,
-		ValuesYAML: cfg.CSIValues,
+		Fields:     fields,
+		ValuesYAML: values,
 	}, true
 }
 
-// installSelectedCSI installs the CSI storage driver chosen in the
-// cluster's provisioning config through the app manager (Helm), once
-// Kubernetes is up. A failure is logged as a warning: the cluster is
-// usable and the driver can be installed later from the Apps tab.
-func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec model.ClusterRecord) {
-	kubeconfig, req, ok := csiInstallTarget(rec)
+// csiInstallTarget resolves the cluster's selected CSI storage driver to
+// a kubeconfig path plus install request (ok=false when none is set).
+func csiInstallTarget(rec model.ClusterRecord) (kubeconfig string, req apps.InstallRequest, ok bool) {
+	cfg := rec.Config.Provision
+	return provisionAppTarget(rec, cfg.CSI, cfg.CSIFields, cfg.CSIValues)
+}
+
+// gpuInstallTarget resolves the cluster's selected GPU device plugin to
+// a kubeconfig path plus install request (ok=false when none is set).
+func gpuInstallTarget(rec model.ClusterRecord) (kubeconfig string, req apps.InstallRequest, ok bool) {
+	cfg := rec.Config.Provision
+	return provisionAppTarget(rec, cfg.GPU, cfg.GPUFields, cfg.GPUValues)
+}
+
+// installSelectedProvisionApps installs the GPU device plugin and CSI
+// storage driver chosen in the cluster's provisioning config through
+// the app manager, once Kubernetes is up.
+func (s *Server) installSelectedProvisionApps(ctx context.Context, job *jobs.Job, rec model.ClusterRecord) {
+	s.installProvisionApp(ctx, job, rec, "GPU device plugin", gpuInstallTarget)
+	s.installProvisionApp(ctx, job, rec, "CSI storage driver", csiInstallTarget)
+}
+
+// installProvisionApp installs one provisioning-selected app (Helm or a
+// builtin installScript). A failure is logged as a warning: the cluster
+// is usable and the app can be installed later from the Apps tab.
+func (s *Server) installProvisionApp(ctx context.Context, job *jobs.Job, rec model.ClusterRecord, kind string, target func(model.ClusterRecord) (string, apps.InstallRequest, bool)) {
+	kubeconfig, req, ok := target(rec)
 	if !ok {
 		return
 	}
 	if strings.TrimSpace(kubeconfig) == "" {
-		job.Log(fmt.Sprintf("WARNING: CSI %q selected but no kubeconfig is available; install it from the Apps tab", req.AppID))
+		job.Log(fmt.Sprintf("WARNING: %s %q selected but no kubeconfig is available; install it from the Apps tab", kind, req.AppID))
 		return
 	}
 	if s.appsMgr == nil {
-		job.Log(fmt.Sprintf("WARNING: app manager unavailable; install CSI %q from the Apps tab", req.AppID))
+		job.Log(fmt.Sprintf("WARNING: app manager unavailable; install %s %q from the Apps tab", kind, req.AppID))
 		return
 	}
-	job.Log(fmt.Sprintf("Installing CSI storage driver %q...", req.AppID))
+	job.Log(fmt.Sprintf("Installing %s %q...", kind, req.AppID))
 	app, err := s.appsMgr.FindAppByID(req.AppID)
 	if err != nil {
-		job.Log(fmt.Sprintf("WARNING: CSI %q is not in the catalog; skipping", req.AppID))
+		job.Log(fmt.Sprintf("WARNING: %s %q is not in the catalog; skipping", kind, req.AppID))
 		return
 	}
 	if app.BuiltIn && strings.TrimSpace(app.InstallScript) != "" {
-		// Manifest-style builtin driver: the catalog script runs on the
+		// Manifest-style builtin app: the catalog script runs on the
 		// server with KUBECONFIG pointing at the new cluster (kubectl is
 		// part of the runtime image). Only builtin apps may execute here;
 		// repository-supplied apps are untrusted code.
@@ -581,17 +602,17 @@ func (s *Server) installSelectedCSI(ctx context.Context, job *jobs.Job, rec mode
 			job.Log(trimmed)
 		}
 		if runErr != nil {
-			job.Log(fmt.Sprintf("WARNING: CSI install failed (install it later from the Apps tab): %v", runErr))
+			job.Log(fmt.Sprintf("WARNING: %s install failed (install it later from the Apps tab): %v", kind, runErr))
 			return
 		}
-		job.Log(fmt.Sprintf("CSI storage driver %q installed", req.AppID))
+		job.Log(fmt.Sprintf("%s %q installed", kind, req.AppID))
 		return
 	}
 	if err := s.appsMgr.InstallAppStream(ctx, kubeconfig, req, rec, job.Log); err != nil {
-		job.Log(fmt.Sprintf("WARNING: CSI install failed (install it later from the Apps tab): %v", err))
+		job.Log(fmt.Sprintf("WARNING: %s install failed (install it later from the Apps tab): %v", kind, err))
 		return
 	}
-	job.Log(fmt.Sprintf("CSI storage driver %q installed", req.AppID))
+	job.Log(fmt.Sprintf("%s %q installed", kind, req.AppID))
 }
 
 // installBlueprintApps installs the app set carried from a blueprint once
@@ -687,7 +708,7 @@ func (s *Server) runReconfigureJob(ctx context.Context, cancel context.CancelFun
 	rec.Status = model.ClusterStatusReady
 	rec.Kubeconfig = rec.Config.Provision.KubeconfigOut
 	_ = s.store.Upsert(ctx, rec)
-	s.installSelectedCSI(ctx, job, rec)
+	s.installSelectedProvisionApps(ctx, job, rec)
 	s.installBlueprintApps(ctx, job, &rec)
 	job.Complete(rec.Nodes, rec.Kubeconfig)
 }

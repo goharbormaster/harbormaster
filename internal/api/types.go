@@ -167,6 +167,12 @@ type ClusterSettingsRequest struct {
 	CNIManifest       *string                     `json:"cniManifest"`
 	CRI               string                      `json:"cri"`
 	CRIFields         *map[string]string          `json:"criFields"`
+	CSI               *string                     `json:"csi"`
+	CSIFields         *map[string]string          `json:"csiFields"`
+	CSIValues         *string                     `json:"csiValues"`
+	GPU               *string                     `json:"gpu"`
+	GPUFields         *map[string]string          `json:"gpuFields"`
+	GPUValues         *string                     `json:"gpuValues"`
 	ControlVIP        string                      `json:"controlVIP"`
 	PodCIDR           string                      `json:"podCIDR"`
 	NetInterface      string                      `json:"netInterface"`

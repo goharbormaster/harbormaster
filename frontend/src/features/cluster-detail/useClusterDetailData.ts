@@ -103,6 +103,12 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
     : csiId
       ? appNameById(csiId) || csiId
       : t("common.csi.none");
+  const gpuId: string = prov.GPU || "";
+  const gpuValue = isExternal
+    ? "—"
+    : gpuId
+      ? appNameById(gpuId) || gpuId
+      : t("common.gpu.none");
 
   return {
     cluster,
@@ -127,5 +133,6 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
     criValue,
     cniValue,
     csiValue,
+    gpuValue,
   };
 }

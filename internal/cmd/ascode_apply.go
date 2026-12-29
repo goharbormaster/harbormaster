@@ -329,6 +329,12 @@ func buildClusterConfig(want ascode.ClusterSpec) model.ClusterConfig {
 			CNIManifest:       p.CNIManifest,
 			CRI:               p.CRI,
 			CRIFields:         copyStringMap(p.CRIFields),
+			CSI:               p.CSI,
+			CSIFields:         copyStringMap(p.CSIFields),
+			CSIValues:         p.CSIValues,
+			GPU:               p.GPU,
+			GPUFields:         copyStringMap(p.GPUFields),
+			GPUValues:         p.GPUValues,
 			ControlVIP:        p.ControlVIP,
 			PodCIDR:           p.PodCIDR,
 			NetInterface:      p.NetInterface,
@@ -412,6 +418,36 @@ func (a *fleetApplier) updateCluster(want ascode.ClusterSpec, liveRec model.Clus
 				merged[k] = v
 			}
 			req.CRIFields = &merged
+		}
+		if p.GPU != "" && p.GPU != liveProv.GPU {
+			v := p.GPU
+			req.GPU = &v
+		}
+		if len(p.GPUFields) > 0 && !stringMapsSubsetEqual(p.GPUFields, liveProv.GPUFields) {
+			merged := copyStringMapNonNil(liveProv.GPUFields)
+			for k, v := range p.GPUFields {
+				merged[k] = v
+			}
+			req.GPUFields = &merged
+		}
+		if p.GPUValues != "" && p.GPUValues != liveProv.GPUValues {
+			v := p.GPUValues
+			req.GPUValues = &v
+		}
+		if p.CSI != "" && p.CSI != liveProv.CSI {
+			v := p.CSI
+			req.CSI = &v
+		}
+		if len(p.CSIFields) > 0 && !stringMapsSubsetEqual(p.CSIFields, liveProv.CSIFields) {
+			merged := copyStringMapNonNil(liveProv.CSIFields)
+			for k, v := range p.CSIFields {
+				merged[k] = v
+			}
+			req.CSIFields = &merged
+		}
+		if p.CSIValues != "" && p.CSIValues != liveProv.CSIValues {
+			v := p.CSIValues
+			req.CSIValues = &v
 		}
 		if p.ControlVIP != "" && p.ControlVIP != liveProv.ControlVIP {
 			req.ControlVIP = p.ControlVIP

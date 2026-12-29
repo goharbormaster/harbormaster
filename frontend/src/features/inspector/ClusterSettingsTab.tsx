@@ -24,7 +24,7 @@ import type { CatalogApp } from "@/lib/apps";
 import type { DrydockInfo } from "@/lib/deploy";
 import { SchemaField } from "@/components/SchemaField";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
-import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField, ClusterGpuField } from "@/features/clusters/ClusterRuntimeFields";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { usePermission, PERMS } from "@/lib/perms";
 import { K8S_VERSIONS, LATEST_K8S_VERSION } from "@/lib/deploy";
@@ -108,6 +108,9 @@ export function ClusterSettingsTab({
         csi: form.csi,
         csiFields: { ...form.csiFields },
         csiValues: form.csiValues,
+        gpu: form.gpu,
+        gpuFields: { ...form.gpuFields },
+        gpuValues: form.gpuValues,
         controlVIP: form.controlVIP.trim(),
         podCIDR: form.podCIDR.trim(),
         netInterface: form.netInterface.trim(),
@@ -166,7 +169,7 @@ export function ClusterSettingsTab({
     if (form.applyNow) {
       setConfirm({
         title: "Apply New Cluster Settings",
-        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${displayName}" now? Existing workloads will be reset.`,
+        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}, GPU: ${form.gpu || "none"}) and re-bootstrap cluster "${displayName}" now? Existing workloads will be reset.`,
         confirmText: "Apply & Re-deploy",
         variant: "warn",
         onConfirm: async () => {
@@ -301,6 +304,15 @@ export function ClusterSettingsTab({
             onChange={(csi, csiFields) => setForm((prev) => ({ ...prev, csi, csiFields }))}
             onFieldsChange={(csiFields) => set("csiFields", csiFields)}
             onValuesChange={(csiValues) => set("csiValues", csiValues)}
+          />
+          <ClusterGpuField
+            apps={appsQuery.data}
+            value={form.gpu}
+            fields={form.gpuFields}
+            values={form.gpuValues}
+            onChange={(gpu, gpuFields) => setForm((prev) => ({ ...prev, gpu, gpuFields }))}
+            onFieldsChange={(gpuFields) => set("gpuFields", gpuFields)}
+            onValuesChange={(gpuValues) => set("gpuValues", gpuValues)}
           />
         </div>
         {form.cni === "custom" ? (

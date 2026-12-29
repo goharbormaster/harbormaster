@@ -271,7 +271,17 @@ type ClusterProvisionConfig struct {
 	CSIFields map[string]string `json:"csiFields,omitempty" yaml:"csiFields,omitempty"`
 	// CSIValues is a raw YAML values override applied on top of the
 	// rendered CSI chart values.
-	CSIValues         string        `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	CSIValues string `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	// GPU selects the GPU device-plugin catalog app (type "gpu")
+	// installed once the cluster is up. Empty means None: no GPU
+	// device plugin.
+	GPU string `json:"GPU,omitempty" yaml:"gpu,omitempty"`
+	// GPUFields holds values for the selected GPU app's declared
+	// fields, rendered into its helm values template.
+	GPUFields map[string]string `json:"gpuFields,omitempty" yaml:"gpuFields,omitempty"`
+	// GPUValues is a raw YAML values override applied on top of the
+	// rendered GPU chart values.
+	GPUValues         string        `json:"gpuValues,omitempty" yaml:"gpuValues,omitempty"`
 	PodCIDR           string        `json:"PodCIDR" yaml:"podCIDR"`
 	KubernetesVersion string        `json:"KubernetesVersion" yaml:"kubernetesVersion"`
 	CNI               string        `json:"CNI" yaml:"cni"`
