@@ -25,12 +25,13 @@ export function QuickInspectSummary({ data }: { data: QuickInspect | undefined }
   const pods = live
     ? `${data.metrics?.runningPods ?? 0} / ${data.metrics?.podCapacity ?? 0}`
     : "—";
+  const gpus = live ? (data.metrics?.gpuTotal ?? 0) : 0;
 
   return (
     <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-3">
       <Stat
         label={hasLiveCapacity ? t("common.capacity.live") : t("common.allocated.compute")}
-        value={`${cpu} vCPU · ${ramGb} GB`}
+        value={`${cpu} vCPU · ${ramGb} GB${gpus > 0 ? ` · ${gpus} GPU` : ""}`}
       />
       <Stat label={t("common.pods")} value={pods} />
       <Stat label={t("common.control.vip.cidr")} value={data.controlVIP || "—"} />

@@ -79,6 +79,8 @@ export interface LiveNodeStat {
   kubeletVersion?: string;
   cpuCapacity?: string;
   memoryCapacity?: string;
+  gpuAllocatable?: number;
+  gpuAllocated?: number;
   age?: string;
 }
 

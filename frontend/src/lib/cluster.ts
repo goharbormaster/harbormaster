@@ -81,6 +81,8 @@ export interface QuickNodeLive {
   status: string;
   cpuCapacity?: string;
   memoryCapacity?: string;
+  gpuAllocatable?: number;
+  gpuAllocated?: number;
 }
 
 export interface QuickNodeStored {

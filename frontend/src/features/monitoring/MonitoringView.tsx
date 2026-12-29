@@ -602,6 +602,7 @@ export function MonitoringView() {
                         <TableHead>{t("monitoring.col.status")}</TableHead>
                         <TableHead>{t("monitoring.col.cpu")}</TableHead>
                         <TableHead>{t("monitoring.col.memory")}</TableHead>
+                        <TableHead>{t("monitoring.col.gpu")}</TableHead>
                         <TableHead>{t("nodes.kubelet")}</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -614,6 +615,11 @@ export function MonitoringView() {
                           </TableCell>
                           <TableCell className="font-mono text-xs">{n.cpuCapacity || "—"}</TableCell>
                           <TableCell className="font-mono text-xs">{formatK8sMemory(n.memoryCapacity)}</TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {(n.gpuAllocatable ?? 0) > 0
+                              ? `${n.gpuAllocated ?? 0} / ${n.gpuAllocatable}`
+                              : "—"}
+                          </TableCell>
                           <TableCell className="font-mono text-xs">{n.kubeletVersion || "—"}</TableCell>
                         </TableRow>
                       ))}

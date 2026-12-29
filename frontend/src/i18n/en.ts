@@ -806,6 +806,7 @@ export const STRINGS = {
   "monitoring.col.cluster": "Cluster",
   "monitoring.col.cpu": "CPU",
   "monitoring.col.domain": "Domain",
+  "monitoring.col.gpu": "GPU",
   "monitoring.col.memory": "Memory",
   "monitoring.col.nodes": "Nodes",
   "monitoring.col.platform": "Platform",
