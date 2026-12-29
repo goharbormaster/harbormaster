@@ -46,6 +46,9 @@ export function AppSetPicker({
   const available = list.filter(
     (a) =>
       !isProvisioningManagedApp(a) &&
+      // CSI drivers and GPU operators are chosen in the runtime
+      // pickers (create form / Cluster Settings), not the app set.
+      !["csi", "gpu"].includes(String(a.type || "").trim().toLowerCase()) &&
       !selectedIds.has(a.id) &&
       (!q ||
         [a.name, a.id, a.category, a.description]
