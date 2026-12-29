@@ -128,11 +128,38 @@ func (s *Server) noteClusterHealth(rec model.ClusterRecord, degraded bool) {
 	}
 }
 
+// noteClusterReachability dispatches cluster.unreachable /
+// cluster.reachable on transitions of the apiserver probe. A failed
+// connect or node query is unreachable; a cancelled probe never
+// reaches this function. In-memory state only, like
+// noteClusterHealth.
+func (s *Server) noteClusterReachability(rec model.ClusterRecord, reachable bool) {
+	s.degradedMu.Lock()
+	if s.unreachableAlerted == nil {
+		s.unreachableAlerted = map[string]bool{}
+	}
+	prev := s.unreachableAlerted[rec.ID]
+	s.unreachableAlerted[rec.ID] = !reachable
+	s.degradedMu.Unlock()
+	switch {
+	case !reachable && !prev:
+		s.dispatchEvent("cluster.unreachable", "warning",
+			fmt.Sprintf("Cluster %q unreachable", rec.Name),
+			"The apiserver could not be contacted.", "health", &rec,
+			map[string]string{"state": "unreachable"})
+	case reachable && prev:
+		s.dispatchEvent("cluster.reachable", "info",
+			fmt.Sprintf("Cluster %q reachable again", rec.Name),
+			"", "health", &rec, map[string]string{"state": "reachable"})
+	}
+}
+
 // forgetClusterHealth drops the degraded-tracking entry for a
 // deleted cluster.
 func (s *Server) forgetClusterHealth(clusterID string) {
 	s.degradedMu.Lock()
 	delete(s.degradedAlerted, clusterID)
+	delete(s.unreachableAlerted, clusterID)
 	s.degradedMu.Unlock()
 	s.readinessMu.Lock()
 	delete(s.readiness, clusterID)
@@ -140,7 +167,14 @@ func (s *Server) forgetClusterHealth(clusterID string) {
 	s.scaleMu.Lock()
 	delete(s.scaleLastAt, clusterID)
 	delete(s.scaleSamples, clusterID)
+	delete(s.scaleFailAlerted, clusterID)
 	s.scaleMu.Unlock()
+	s.gpuHealthMu.Lock()
+	delete(s.gpuHealthAlerted, clusterID)
+	s.gpuHealthMu.Unlock()
+	s.jobStallMu.Lock()
+	delete(s.jobStall, clusterID)
+	s.jobStallMu.Unlock()
 	if s.appsMgr != nil {
 		s.appsMgr.ForgetClusterVulnResult(clusterID)
 	}
@@ -266,6 +300,9 @@ func (s *Server) effectiveClusterStatuses(ctx context.Context, list []model.Clus
 		// checkOk marks a completed readiness probe (degraded
 		// transition alerts only fire on reliable checks).
 		checkOk bool
+		// unreachable marks a probe that failed to connect to or
+		// query the apiserver (a cancelled probe stays unknown).
+		unreachable bool
 	}
 	results := make(chan result, len(list))
 	sem := make(chan struct{}, 4)
@@ -281,7 +318,7 @@ func (s *Server) effectiveClusterStatuses(ctx context.Context, list []model.Clus
 			continue
 		}
 		if cached, ok := s.cachedReadiness(rec.ID); ok {
-			results <- result{rec: rec, eff: cached.eff, checkOk: cached.checkOk}
+			results <- result{rec: rec, eff: cached.eff, checkOk: cached.checkOk, unreachable: cached.unreachable}
 			continue
 		}
 		eligible++
@@ -298,7 +335,7 @@ func (s *Server) effectiveClusterStatuses(ctx context.Context, list []model.Clus
 
 			// Another request may have probed while we waited.
 			if cached, ok := s.cachedReadiness(rec.ID); ok {
-				results <- result{rec: rec, eff: cached.eff, checkOk: cached.checkOk}
+				results <- result{rec: rec, eff: cached.eff, checkOk: cached.checkOk, unreachable: cached.unreachable}
 				return
 			}
 			v, _, _ := s.readinessGroup.Do(rec.ID, func() (any, error) {
@@ -306,19 +343,19 @@ func (s *Server) effectiveClusterStatuses(ctx context.Context, list []model.Clus
 				defer cancel()
 				client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, quickInspectConnectTimeout)
 				if err != nil {
-					return readinessEntry{eff: effectiveClusterStatus(rec.Status, false, false), probedAt: time.Now()}, nil
+					return readinessEntry{eff: effectiveClusterStatus(rec.Status, false, false), unreachable: true, probedAt: time.Now()}, nil
 				}
 				cctx, cancel2 := context.WithTimeout(probeCtx, quickInspectQueryTimeout)
 				defer cancel2()
 				allReady, ok := client.AllNodesReady(cctx)
-				return readinessEntry{eff: effectiveClusterStatus(rec.Status, allReady, ok), checkOk: ok, probedAt: time.Now()}, nil
+				return readinessEntry{eff: effectiveClusterStatus(rec.Status, allReady, ok), checkOk: ok, unreachable: !ok, probedAt: time.Now()}, nil
 			})
 			entry, _ := v.(readinessEntry)
 			if entry.eff == "" {
 				entry = readinessEntry{eff: effectiveClusterStatus(rec.Status, false, false), probedAt: time.Now()}
 			}
 			s.storeReadiness(rec.ID, entry)
-			results <- result{rec: rec, eff: entry.eff, checkOk: entry.checkOk}
+			results <- result{rec: rec, eff: entry.eff, checkOk: entry.checkOk, unreachable: entry.unreachable}
 		}(rec)
 	}
 	wg.Wait()
@@ -328,6 +365,9 @@ func (s *Server) effectiveClusterStatuses(ctx context.Context, list []model.Clus
 		out[r.rec.ID] = r.eff
 		if r.checkOk {
 			s.noteClusterHealth(r.rec, r.eff == string(model.ClusterStatusDegraded))
+			s.noteClusterReachability(r.rec, true)
+		} else if r.unreachable {
+			s.noteClusterReachability(r.rec, false)
 		}
 	}
 	// Mirror in-flight lifecycle jobs over every cluster's status

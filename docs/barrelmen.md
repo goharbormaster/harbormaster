@@ -54,17 +54,26 @@ which lists plugins and their schemas but installs nothing).
 | `job.completed` | info | a job (deploy, app install, upgrade, scan, scale) finishes successfully |
 | `job.failed` | critical | a job fails (body carries the job error) |
 | `job.cancelled` | warning | a job is cancelled |
+| `job.stalled` | warning | a running job made no progress for 30 minutes (once per stall) |
 | `autoscaler.scale-up` | info | the node autoscaler launches a worker scale-up (Experimental) |
 | `autoscaler.scale-down` | info | the node autoscaler launches a worker scale-down |
+| `autoscaler.scale-failed` | warning | the autoscaler could not perform a scale action (once per failure streak; `reason` label) |
 | `cluster.imported` | info | an external cluster is imported, or connected via OIDC |
 | `cluster.deleted` | warning | a cluster is deleted (external delete, or a finished destroy job) |
 | `cluster.degraded` | warning | a cluster transitions to degraded (a node becomes NotReady) |
 | `cluster.recovered` | info | a degraded cluster's nodes are all Ready again |
+| `cluster.unreachable` | warning | the cluster apiserver cannot be contacted or queried |
+| `cluster.reachable` | info | an unreachable cluster answers again |
+| `gpu.health-degraded` | critical | the GPU metrics exporter reports an NVIDIA XID error (`reason`/`code` labels); other vendors expose no standard equivalent yet |
+| `gpu.health-recovered` | info | the GPU XID error clears |
 | `app.uninstalled` | info | an app is uninstalled (Helm release or manifest app) |
 | `node.cordon` / `node.uncordon` / `node.drain` / `node.remove` | info | the corresponding node action succeeds |
+| `node.added` | info | a node is added to a cluster (VM created and joined) |
 | `dns.zone-created` / `dns.zone-deleted` | info / warning | a DNS zone is created (or deleted together with its records) |
+| `dns.zone-updated` / `dns.record-updated` | info | a DNS zone's SOA settings or a manual DNS record are updated |
 | `dns.record-created` / `dns.record-deleted` | info | a manual DNS record is created or deleted |
 | `network.pool-created` / `network.pool-deleted` | info / warning | an address pool is created or deleted |
+| `network.pool-updated` | info | an address pool is updated |
 | `pluto.scan-completed` | info (warning when findings > 0) | a Pluto deprecation scan finishes; body counts deprecated resources for the target version |
 | `plugin.installed` | info | a drydock or barrelman plugin binary is installed (`kind` label: `drydock` \| `barrelman`) |
 | `plugin.removed` | warning | a drydock or barrelman plugin binary is removed |
@@ -75,6 +84,7 @@ which lists plugins and their schemas but installs nothing).
 | `baremetal.host-added` | info | a bare-metal host is added to the inventory |
 | `baremetal.host-removed` | warning | a bare-metal host is removed from the inventory |
 | `domain.created` | info | a managed domain record is created |
+| `domain.updated` | info | a managed domain record is updated |
 | `domain.deleted` | warning | a managed domain record is deleted |
 | `garbage.collected` | info | Bilge deleted stale objects (manual delete or automatic cleanup; body carries the deleted count) |
 | `app.installed` | info | an app install finishes successfully |
@@ -89,6 +99,7 @@ which lists plugins and their schemas but installs nothing).
 | `group.created` / `group.updated` / `group.deleted` | info / info / warning | a group (permissions, members) changes |
 | `quartermaster.credential-created` / `-rotated` / `-deleted` / `-due` | info / info / warning / warning | the credential vault changes (kind label, never secret material); `-due` fires when a credential is expired, expiring within 14 days or due for rotation |
 | `settings.updated` | info | global settings are saved |
+| `tls.certificate-expiring` | warning / critical | the served TLS certificate expires soon (at most once a day per severity; `notAfter`/`expiresInDays` labels) |
 | `oidc.mapping-updated` | info | the directory group mapping changes |
 | `barrelman.delivery-failed` | warning | a barrelman delivery failed (one alert per dispatch; never re-dispatched) |
 

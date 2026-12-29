@@ -737,6 +737,8 @@ func (s *Server) HandleUpdateDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save domain: "+err.Error())
 		return
 	}
+	s.dispatchEvent("domain.updated", "info", fmt.Sprintf("Domain %q updated", name), stored.Description, "domain", nil,
+		map[string]string{"domain": name})
 	writeJSON(w, http.StatusOK, stored)
 }
 

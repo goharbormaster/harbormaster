@@ -211,12 +211,14 @@ func (s *Server) autoscaleUp(ctx context.Context, client *k8s.Client, rec model.
 	// the visible demand signal and pins the name the VM will get.
 	node := model.Node{Name: nodeName, Role: model.NodeRoleWorker}
 	if err := client.EnsureNodePlaceholder(ctx, rec, node); err != nil {
+		s.noteScaleFailure(rec, "up", nodeName, "placeholder", err.Error())
 		slog.Warn("node autoscaler: cannot create placeholder pod; will retry",
 			"cluster", rec.Name, "node", nodeName, "error", err)
 		return
 	}
 	cpu, ram, disks, networks, template, err := resolveAddNodeConfig(rec, AddNodeRequest{Role: string(model.NodeRoleWorker)})
 	if err != nil {
+		s.noteScaleFailure(rec, "up", nodeName, "config", err.Error())
 		slog.Warn("node autoscaler: cannot resolve worker pool defaults",
 			"cluster", rec.Name, "error", err)
 		return
@@ -231,6 +233,7 @@ func (s *Server) autoscaleUp(ctx context.Context, client *k8s.Client, rec model.
 		return
 	}
 	s.markScaleAction(rec.ID)
+	s.noteScaleSuccess(rec)
 	slog.Info("node autoscaler: scaling up worker pool",
 		"cluster", rec.Name, "node", nodeName, "reason", reason)
 	s.dispatchAutoscalerAlert(rec, "autoscaler.scale-up", nodeName, reason)
@@ -250,6 +253,7 @@ func (s *Server) autoscaleDown(ctx context.Context, rec model.ClusterRecord, rea
 		return
 	}
 	if _, _, msg := validateDeleteTargets(rec, []string{target}); msg != "" {
+		s.noteScaleFailure(rec, "down", target, "refused", msg)
 		slog.Debug("node autoscaler: scale-down target refused", "cluster", rec.Name, "node", target, "error", msg)
 		return
 	}
@@ -257,6 +261,7 @@ func (s *Server) autoscaleDown(ctx context.Context, rec model.ClusterRecord, rea
 		return
 	}
 	s.markScaleAction(rec.ID)
+	s.noteScaleSuccess(rec)
 	slog.Info("node autoscaler: scaling down worker pool",
 		"cluster", rec.Name, "node", target, "reason", reason)
 	s.dispatchAutoscalerAlert(rec, "autoscaler.scale-down", target, reason)
@@ -277,6 +282,37 @@ func (s *Server) dispatchAutoscalerAlert(rec model.ClusterRecord, event, nodeNam
 		Timestamp: time.Now().UTC(),
 		Labels:    map[string]string{"action": "autoscaler", "node": nodeName, "reason": reason},
 	})
+}
+
+// noteScaleFailure raises autoscaler.scale-failed once per failure
+// streak: key identifies the failure and the next successful action
+// clears it, so a persistent error alerts once instead of every tick.
+func (s *Server) noteScaleFailure(rec model.ClusterRecord, action, nodeName, key, detail string) {
+	s.scaleMu.Lock()
+	if s.scaleFailAlerted == nil {
+		s.scaleFailAlerted = map[string]string{}
+	}
+	prev := s.scaleFailAlerted[rec.ID]
+	s.scaleFailAlerted[rec.ID] = key
+	s.scaleMu.Unlock()
+	if prev == key {
+		return
+	}
+	go s.DispatchAlert(model.Alert{
+		Event: "autoscaler.scale-failed", Severity: "warning",
+		Title:     fmt.Sprintf("Autoscaler could not scale %s on %s", action, rec.Name),
+		Body:      detail,
+		ClusterID: rec.ID, ClusterName: rec.Name, Action: "autoscaler",
+		Timestamp: time.Now().UTC(),
+		Labels:    map[string]string{"action": "autoscaler", "node": nodeName, "reason": key},
+	})
+}
+
+// noteScaleSuccess clears the failure dedup so a later failure alerts again.
+func (s *Server) noteScaleSuccess(rec model.ClusterRecord) {
+	s.scaleMu.Lock()
+	delete(s.scaleFailAlerted, rec.ID)
+	s.scaleMu.Unlock()
 }
 
 // --- Utilization samples & cooldown state (in-memory per process) ---

@@ -19,6 +19,7 @@ DCGM_FI_PROF_SM_ACTIVE{gpu="1",UUID="GPU-b"} 0.75
 DCGM_FI_PROF_TENSOR_ACTIVE{gpu="0",UUID="GPU-a"} 0.1
 DCGM_FI_PROF_TENSOR_ACTIVE{gpu="1",UUID="GPU-b"} NaN
 DCGM_FI_DEV_XID_ERRORS{gpu="0",UUID="GPU-a"} 0
+DCGM_FI_DEV_XID_ERRORS{gpu="1",UUID="GPU-b"} 79
 `
 
 const amdSample = `# HELP gpu_gfx_activity Graphics engine usage percentage.
@@ -99,6 +100,9 @@ func TestParseGPUTelemetryAllVendors(t *testing.T) {
 	}
 	if m.TensorActivePercent != 10 { // NaN sample ignored
 		t.Errorf("tensor active = %v, want 10", m.TensorActivePercent)
+	}
+	if m.XIDErrorCode != 79 { // highest code across devices
+		t.Errorf("xid error code = %v, want 79", m.XIDErrorCode)
 	}
 }
 

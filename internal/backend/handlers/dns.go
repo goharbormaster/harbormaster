@@ -617,6 +617,8 @@ func (s *Server) HandleUpdateDNSZone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "Failed to save DNS zone: "+err.Error())
 		return
 	}
+	s.dispatchEvent("dns.zone-updated", "info", fmt.Sprintf("DNS zone %q updated", domain), "", "update", nil,
+		map[string]string{"domain": domain})
 	writeJSON(w, http.StatusOK, zone)
 }
 
@@ -1010,6 +1012,8 @@ func (s *Server) HandleUpdateDNSRecord(w http.ResponseWriter, r *http.Request) {
 	if err := s.bumpDNSZoneSerial(r.Context(), rec.Domain); err != nil {
 		slog.Warn("dns: bump zone serial failed", "domain", rec.Domain, "error", err)
 	}
+	s.dispatchEvent("dns.record-updated", "info", fmt.Sprintf("DNS record %s %s updated", rec.Type, rec.Name), rec.Domain, "update", nil,
+		map[string]string{"domain": rec.Domain, "record": rec.ID, "type": rec.Type})
 	writeJSON(w, http.StatusOK, rec)
 }
 

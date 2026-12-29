@@ -118,6 +118,10 @@ type GPUDeviceMetrics struct {
 	PowerW              float64 `json:"powerW"`
 	SMActivePercent     float64 `json:"smActivePercent"`
 	TensorActivePercent float64 `json:"tensorActivePercent"`
+	// XIDErrorCode is the highest NVIDIA XID error code reported by the
+	// exporter (0 = healthy). Other vendors expose no standard
+	// equivalent yet, so it stays 0 for them.
+	XIDErrorCode int `json:"xidErrorCode"`
 }
 
 type kubeletNodeStats struct {

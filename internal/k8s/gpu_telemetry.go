@@ -92,6 +92,7 @@ const (
 	gpuMetricPower
 	gpuMetricSM
 	gpuMetricTensor
+	gpuMetricXID
 )
 
 type gpuMetricAlias struct {
@@ -110,6 +111,7 @@ var gpuMetricAliases = map[string]gpuMetricAlias{
 	"dcgm_fi_dev_power_usage":    {gpuMetricPower, 1},
 	"dcgm_fi_prof_sm_active":     {gpuMetricSM, 100},
 	"dcgm_fi_prof_tensor_active": {gpuMetricTensor, 100},
+	"dcgm_fi_dev_xid_errors":     {gpuMetricXID, 1},
 	// NVIDIA DCGM exporter 4.x: OTel-style unit-suffixed names.
 	"dcgm_fi_dev_gpu_util_ratio":       {gpuMetricUtil, 100},
 	"dcgm_fi_dev_fb_used_bytes":        {gpuMetricMemUsed, 1.0 / (1024 * 1024)},
@@ -154,9 +156,9 @@ var gpuMetricAliases = map[string]gpuMetricAlias{
 
 // gpuDeviceSample is one accelerator's normalized telemetry.
 type gpuDeviceSample struct {
-	util, memUsed, memFree, memTotal, temp, power, sm, tensor float64
-	hasUtil, hasMemUsed, hasMemFree, hasMemTotal              bool
-	hasTemp, hasPower, hasSM, hasTensor                       bool
+	util, memUsed, memFree, memTotal, temp, power, sm, tensor, xid float64
+	hasUtil, hasMemUsed, hasMemFree, hasMemTotal                   bool
+	hasTemp, hasPower, hasSM, hasTensor, hasXID                    bool
 }
 
 // gpuTelemetryAccumulator folds any number of vendor scrapes into one
@@ -224,6 +226,10 @@ func (a *gpuTelemetryAccumulator) addText(source, text string) {
 			d.sm, d.hasSM = v, true
 		case gpuMetricTensor:
 			d.tensor, d.hasTensor = v, true
+		case gpuMetricXID:
+			if !d.hasXID || v > d.xid {
+				d.xid, d.hasXID = v, true
+			}
 		}
 	}
 }
@@ -259,6 +265,9 @@ func (a *gpuTelemetryAccumulator) result() *GPUDeviceMetrics {
 		}
 		if d.hasTemp && d.temp > m.TempC {
 			m.TempC = d.temp
+		}
+		if d.hasXID && int(d.xid) > m.XIDErrorCode {
+			m.XIDErrorCode = int(d.xid)
 		}
 		m.PowerW += d.power
 	}

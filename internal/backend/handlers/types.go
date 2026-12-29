@@ -149,13 +149,29 @@ type Server struct {
 	scaleMu      sync.Mutex
 	scaleLastAt  map[string]time.Time
 	scaleSamples map[string][]scaleSample
+	// scaleFailAlerted dedups autoscaler.scale-failed per cluster: the
+	// last alerted failure key, cleared by the next successful action.
+	scaleFailAlerted map[string]string
 
-	// degradedMu guards degradedAlerted: per-cluster last reported
-	// degraded state for cluster.degraded/recovered barrelman
-	// alerts (transition-only dispatch from the list-path health
-	// check; in-memory only).
-	degradedMu      sync.Mutex
-	degradedAlerted map[string]bool
+	// degradedMu guards degradedAlerted and unreachableAlerted:
+	// per-cluster last reported health for cluster.degraded/recovered
+	// and cluster.unreachable/reachable barrelman alerts
+	// (transition-only dispatch from the list-path health check;
+	// in-memory only).
+	degradedMu         sync.Mutex
+	degradedAlerted    map[string]bool
+	unreachableAlerted map[string]bool
+
+	// gpuHealthMu guards gpuHealthAlerted: per-cluster last reported
+	// XID error code for gpu.health-degraded/recovered barrelman
+	// alerts (transition-only, in-memory only).
+	gpuHealthMu      sync.Mutex
+	gpuHealthAlerted map[string]int
+
+	// jobStallMu guards jobStall: per-cluster progress marks for the
+	// job.stalled watchdog in the metric history tick.
+	jobStallMu sync.Mutex
+	jobStall   map[string]*jobStallMark
 
 	// readinessMu guards readiness (effective-status probe cache +
 	// singleflight dedup across concurrent list requests; see
@@ -185,9 +201,13 @@ type Server struct {
 
 // readinessEntry is one cached effective-status probe result.
 type readinessEntry struct {
-	eff      string
-	checkOk  bool
-	probedAt time.Time
+	eff     string
+	checkOk bool
+	// unreachable marks a probe that failed to connect to or query
+	// the apiserver (as opposed to a cancelled probe, which is
+	// unknown and must not alert).
+	unreachable bool
+	probedAt    time.Time
 }
 
 type multiHandler struct {
