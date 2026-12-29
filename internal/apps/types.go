@@ -30,6 +30,11 @@ const (
 	// provisioner installs the selected driver once every node has
 	// joined (empty selection = None, no storage driver).
 	AppTypeCSI = "csi"
+	// AppTypeGPU marks GPU device-plugin definitions (NVIDIA, AMD and
+	// Intel operators): selectable when provisioning a managed
+	// cluster; the selected plugin is installed through the app
+	// manager once the cluster is up (empty selection = None).
+	AppTypeGPU = "gpu"
 )
 
 // isProvisioningManagedType reports whether apps of this type are

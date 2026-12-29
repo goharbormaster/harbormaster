@@ -55,3 +55,18 @@ func TestTailBufferMatchesReferenceTail(t *testing.T) {
 		}
 	}
 }
+
+func TestIsOCIChartRef(t *testing.T) {
+	for ref, want := range map[string]bool{
+		"oci://ghcr.io/kai-scheduler/kai-scheduler/kai-scheduler": true,
+		"oci://registry.k8s.io/kueue/charts/kueue":                true,
+		"  oci://example.com/chart  ":                             true,
+		"nvidia-gpu/gpu-operator":                                 false,
+		"https://helm.ngc.nvidia.com/nvidia":                      false,
+		"":                                                        false,
+	} {
+		if got := isOCIChartRef(ref); got != want {
+			t.Errorf("isOCIChartRef(%q) = %v, want %v", ref, got, want)
+		}
+	}
+}

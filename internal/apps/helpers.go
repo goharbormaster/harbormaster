@@ -736,6 +736,13 @@ func helmIsolatedEnv(env []string) ([]string, func(), error) {
 	return filtered, func() { _ = os.RemoveAll(dir) }, nil
 }
 
+// isOCIChartRef reports whether a Helm chart or repository reference points
+// at an OCI registry (oci://...). OCI charts are pulled directly by Helm and
+// have no repository index to add or update.
+func isOCIChartRef(ref string) bool {
+	return strings.HasPrefix(strings.TrimSpace(ref), "oci://")
+}
+
 func installRemoteHelmChartStream(ctx context.Context, env []string, target AppPackage, repoURL, imageMirror, release, ns, valuesYAML, version string, rec model.ClusterRecord, logFn func(string), fields map[string]string) error {
 	isoEnv, cleanup, err := helmIsolatedEnv(env)
 	if err != nil {
@@ -749,14 +756,18 @@ func installRemoteHelmChartStream(ctx context.Context, env []string, target AppP
 		repoURL = target.HelmRepoURL
 	}
 
-	emitLog(logFn, fmt.Sprintf("$ helm repo add %s %s --force-update", repoName, repoURL))
-	if err := runCmdStream(ctx, env, logFn, "helm", "repo", "add", repoName, repoURL, "--force-update"); err != nil {
-		return fmt.Errorf("helm repo add failed: %w", err)
-	}
+	// OCI registries are not Helm chart repositories: there is no index to
+	// add or update, and Helm pulls the oci:// chart reference directly.
+	if !isOCIChartRef(target.HelmChart) && !isOCIChartRef(repoURL) {
+		emitLog(logFn, fmt.Sprintf("$ helm repo add %s %s --force-update", repoName, repoURL))
+		if err := runCmdStream(ctx, env, logFn, "helm", "repo", "add", repoName, repoURL, "--force-update"); err != nil {
+			return fmt.Errorf("helm repo add failed: %w", err)
+		}
 
-	emitLog(logFn, fmt.Sprintf("$ helm repo update %s", repoName))
-	if err := runCmdStream(ctx, env, logFn, "helm", "repo", "update", repoName); err != nil {
-		return fmt.Errorf("helm repo update failed: %w", err)
+		emitLog(logFn, fmt.Sprintf("$ helm repo update %s", repoName))
+		if err := runCmdStream(ctx, env, logFn, "helm", "repo", "update", repoName); err != nil {
+			return fmt.Errorf("helm repo update failed: %w", err)
+		}
 	}
 
 	args, cleanupArgs, err := buildHelmUpgradeArgs(release, target.HelmChart, ns, valuesYAML, version, rec, imageMirror, fields)

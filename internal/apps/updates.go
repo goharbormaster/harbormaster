@@ -333,6 +333,11 @@ func (m *Manager) ListChartVersions(ctx context.Context, appID string) (AppChart
 	}
 	repoURL := m.resolvedHelmRepoURL(pkg)
 	out := AppChartVersions{AppID: pkg.ID, Chart: chart, RepoURL: repoURL, Versions: []string{}}
+	if isOCIChartRef(pkg.HelmChart) {
+		// OCI registries expose tags, not a Helm repository index.
+		out.Error = "OCI chart: version list unavailable, Helm pulls the latest tag"
+		return out, nil
+	}
 	versions, err := m.chartVersions(ctx, repoURL, chart)
 	if err != nil {
 		out.Error = err.Error()
@@ -416,7 +421,11 @@ func (m *Manager) helmReleaseUpdate(ctx context.Context, rel InstalledHelmReleas
 	u.InCatalog = true
 
 	repoURL := m.resolvedHelmRepoURL(*target)
-	if repoURL != "" && target.HelmChart != "" {
+	if isOCIChartRef(target.HelmChart) {
+		// No repository index to compare against; the registry tag is
+		// authoritative and is checked in the Apps tab on demand.
+		u.Note = "OCI chart - check the registry for newer tags"
+	} else if repoURL != "" && target.HelmChart != "" {
 		// Remote chart: the repository index is the source of truth.
 		latest, err := m.latestChartVersion(ctx, repoURL, chartNameOf(*target))
 		if err != nil {

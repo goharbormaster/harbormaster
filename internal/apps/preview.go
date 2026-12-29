@@ -53,7 +53,11 @@ func (m *Manager) PreviewApp(ctx context.Context, req InstallRequest, rec model.
 
 	chartRef := target.ArchivePath
 	repoURL := ""
-	if target.HelmRepoURL != "" {
+	switch {
+	case isOCIChartRef(target.HelmChart):
+		// OCI charts are referenced in full; there is no --repo index.
+		chartRef = target.HelmChart
+	case target.HelmRepoURL != "":
 		repoURL = m.resolvedHelmRepoURL(target)
 		// With --repo, Helm wants the bare chart name (no repo/ prefix).
 		chartRef = target.HelmChart
@@ -67,9 +71,9 @@ func (m *Manager) PreviewApp(ctx context.Context, req InstallRequest, rec model.
 	args := []string{"template", release, chartRef, "--namespace", ns}
 	if repoURL != "" {
 		args = append(args, "--repo", repoURL)
-		if v := strings.TrimSpace(req.Version); v != "" {
-			args = append(args, "--version", v)
-		}
+	}
+	if (repoURL != "" || isOCIChartRef(chartRef)) && strings.TrimSpace(req.Version) != "" {
+		args = append(args, "--version", req.Version)
 	}
 	valuesPath, err := renderValuesFile(valuesYAML, rec, fieldValues)
 	if err != nil {
