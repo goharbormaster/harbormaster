@@ -1,8 +1,19 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, TriangleAlert } from "lucide-react";
+import { Archive, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -125,7 +136,10 @@ export function BackupsTab({
   const { t } = useT();
   const canWrite = usePermission(PERMS.resourcesWrite);
   const queryClient = useQueryClient();
-  const [polling, setPolling] = useState(false);
+  const [polling, setPolling] = useState<"backup" | "restore" | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<VeleroBackup | null>(null);
+  const [restoreNamespaces, setRestoreNamespaces] = useState("");
+  const [restorePVs, setRestorePVs] = useState(false);
   const query = useQuery({
     queryKey: ["backups", refLabel],
     queryFn: () =>
@@ -133,21 +147,29 @@ export function BackupsTab({
   });
   const data = query.data;
 
-  // While a backup job runs, follow the cluster job snapshot and refresh
-  // the list once it reaches a terminal state.
+  // While a backup/restore job runs, follow the cluster job snapshot and
+  // refresh the list once it reaches a terminal state.
   const job = useQuery({
     queryKey: ["backup-job", refLabel],
     queryFn: () => api.get<JobStatus>(`/api/status?cluster=${encodeURIComponent(refLabel)}`),
-    enabled: polling,
+    enabled: polling !== null,
     refetchInterval: 2000,
   });
   useEffect(() => {
     const state = job.data?.state;
     if (!polling || !state || state === "running") return;
-    setPolling(false);
+    const kind = polling;
+    setPolling(null);
     void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
-    if (state === "completed") toast.success(t("backups.completed"));
-    else toast.error(t("backups.failed", { message: job.data?.error || job.data?.stage || "" }));
+    if (state === "completed") {
+      toast.success(t(kind === "restore" ? "backups.restore.completed" : "backups.completed"));
+    } else {
+      toast.error(
+        t(kind === "restore" ? "backups.restore.failed" : "backups.failed", {
+          message: job.data?.error || job.data?.stage || "",
+        }),
+      );
+    }
   }, [polling, job.data, queryClient, refLabel, t]);
 
   const backupNow = useMutation({
@@ -155,9 +177,27 @@ export function BackupsTab({
       api.post<{ jobId?: string }>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`, {}),
     onSuccess: () => {
       toast.success(t("backups.job.started"));
-      setPolling(true);
+      setPolling("backup");
     },
     onError: (err) => toast.error(errText(err, t("backups.failed.to.start"))),
+  });
+
+  const restore = useMutation({
+    mutationFn: () =>
+      api.post(`/api/clusters/${encodeURIComponent(refLabel)}/restores`, {
+        backupName: restoreTarget?.name,
+        includedNamespaces: restoreNamespaces
+          .split(",")
+          .map((ns) => ns.trim())
+          .filter(Boolean),
+        restorePVs,
+      }),
+    onSuccess: () => {
+      toast.success(t("backups.restore.started"));
+      setRestoreTarget(null);
+      setPolling("restore");
+    },
+    onError: (err) => toast.error(errText(err, t("backups.restore.failed.to.start"))),
   });
 
   const schedule = useMutation({
@@ -215,7 +255,7 @@ export function BackupsTab({
                 </SelectContent>
               </Select>
               <Button
-                disabled={polling || backupNow.isPending}
+                disabled={polling !== null || backupNow.isPending}
                 onClick={() => backupNow.mutate()}
               >
                 <Archive className="mr-1 h-4 w-4" />
@@ -270,24 +310,25 @@ export function BackupsTab({
               <TableHead className="text-right">{t("backups.errors.warnings")}</TableHead>
               <TableHead>{t("backups.started")}</TableHead>
               <TableHead>{t("backups.expires")}</TableHead>
+              <TableHead className="text-right">{t("backups.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {query.isPending ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {t("backups.loading")}
                 </TableCell>
               </TableRow>
             ) : query.isError ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {errText(query.error, t("backups.failed.to.load"))}
                 </TableCell>
               </TableRow>
             ) : !data?.backups.length ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground">
+                <TableCell colSpan={7} className="text-muted-foreground">
                   {t("backups.empty")}
                 </TableCell>
               </TableRow>
@@ -322,12 +363,76 @@ export function BackupsTab({
                   </TableCell>
                   <TableCell className="text-muted-foreground">{when(b.startTimestamp)}</TableCell>
                   <TableCell className="text-muted-foreground">{ttl(b.expiration)}</TableCell>
+                  <TableCell className="text-right">
+                    {canWrite ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          polling !== null ||
+                          restore.isPending ||
+                          !["Completed", "PartiallyFailed"].includes(b.phase ?? "")
+                        }
+                        onClick={() => {
+                          setRestoreTarget(b);
+                          setRestoreNamespaces("");
+                          setRestorePVs(false);
+                        }}
+                      >
+                        <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                        {t("backups.restore")}
+                      </Button>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))
             )}
           </TableBody>
         </Table>
       </div>
+
+      <Dialog
+        open={restoreTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRestoreTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("backups.restore.title")}</DialogTitle>
+            <DialogDescription>
+              {t("backups.restore.description", { name: restoreTarget?.name ?? "" })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="restore-namespaces">{t("backups.restore.namespaces")}</Label>
+              <Input
+                id="restore-namespaces"
+                value={restoreNamespaces}
+                onChange={(e) => setRestoreNamespaces(e.target.value)}
+                placeholder={t("backups.restore.namespaces.hint")}
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={restorePVs}
+                onCheckedChange={(v) => setRestorePVs(v === true)}
+              />
+              {t("backups.restore.pvs")}
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRestoreTarget(null)}>
+              {t("backups.restore.cancel")}
+            </Button>
+            <Button disabled={restore.isPending} onClick={() => restore.mutate()}>
+              <RotateCcw className="mr-1 h-4 w-4" />
+              {t("backups.restore.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
