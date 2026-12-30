@@ -29,7 +29,10 @@ export function ClusterProgress({
   if (!visible) return null;
 
   const pct = Math.min(100, Math.max(0, Number(jobStatus?.progress ?? (isCompleted ? 100 : 0)) || 0));
-  const steps = ACTION_STEPS[action] || ACTION_STEPS.deploy;
+  // Only actions with a defined step list show steps: backup/restore and
+  // other jobs have their own stage text, and borrowing deploy's steps
+  // would label them "Create VMs / Bootstrap K8s".
+  const steps = ACTION_STEPS[action] ?? [];
   let activeIdx = -1;
   if (running && !isCompleted) {
     for (let i = steps.length - 1; i >= 0; i--) {
@@ -54,25 +57,27 @@ export function ClusterProgress({
           className="mb-3"
           tone={isCompleted ? "success" : state === "failed" || state === "cancelled" ? "error" : "default"}
         />
-        <ol className="flex flex-wrap gap-x-4 gap-y-1">
-          {steps.map((step, idx) => {
-            const done = isCompleted || (activeIdx !== -1 && idx < activeIdx);
-            const active = idx === activeIdx;
-            return (
-              <li
-                key={step.label}
-                className={cn(
-                  "text-xs",
-                  done && "text-[var(--success)]",
-                  active && "font-semibold text-primary",
-                  !done && !active && "text-muted-foreground",
-                )}
-              >
-                {t(step.label)}
-              </li>
-            );
-          })}
-        </ol>
+        {steps.length ? (
+          <ol className="flex flex-wrap gap-x-4 gap-y-1">
+            {steps.map((step, idx) => {
+              const done = isCompleted || (activeIdx !== -1 && idx < activeIdx);
+              const active = idx === activeIdx;
+              return (
+                <li
+                  key={step.label}
+                  className={cn(
+                    "text-xs",
+                    done && "text-[var(--success)]",
+                    active && "font-semibold text-primary",
+                    !done && !active && "text-muted-foreground",
+                  )}
+                >
+                  {t(step.label)}
+                </li>
+              );
+            })}
+          </ol>
+        ) : null}
       </CardContent>
     </Card>
   );
