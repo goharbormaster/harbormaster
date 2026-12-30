@@ -52,10 +52,6 @@ them, and patches ship fixes on the supported lines (see
   entry. Core release artifacts (binaries, image, Helm chart) already
   ship SBOMs and build provenance.
 
-- **GPU node pools**: device-plugin catalog bundle + sizing fields
-  in the deploy forms; per-node schemas already pass fields
-  through.
-
 - **K3s edge mode**: alternate provisioner bootstrap path reusing
   the drydock fleet for small/edge clusters.
 
