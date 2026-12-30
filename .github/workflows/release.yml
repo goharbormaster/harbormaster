@@ -24,6 +24,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -103,10 +105,32 @@ jobs:
           PATH="$(go env GOPATH)/bin:$PATH" \
             bash .github/scripts/build-packages.sh "${RELEASE_TAG#v}"
 
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@v0
+
+      - name: Generate SBOMs (SPDX JSON)
+        shell: bash
+        run: |
+          # One SBOM per installable artifact. The Homebrew formula and the
+          # winget manifest zip are install metadata, not software, so they
+          # are covered by the provenance attestation only. Runs before
+          # Checksums so checksums.txt covers the SBOMs too.
+          for f in dist/*; do
+            case "$f" in
+              *.rb|*.zip|*.sbom.spdx.json) continue ;;
+            esac
+            syft "file:$f" -o "spdx-json=dist/$(basename "$f").sbom.spdx.json"
+          done
+
       - name: Checksums
         shell: bash
         run: |
           cd dist && sha256sum -- * > checksums.txt && cat checksums.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*
 
       - name: Prepare release notes from changelog
         id: prepare
