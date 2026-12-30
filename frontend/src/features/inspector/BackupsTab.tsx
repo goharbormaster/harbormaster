@@ -4,6 +4,13 @@ import { Archive, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -43,9 +50,19 @@ interface VeleroLocation {
 
 interface BackupsResponse {
   installed: boolean;
+  intervalMinutes?: number;
   locations: VeleroLocation[];
   backups: VeleroBackup[];
 }
+
+// Auto-backup cadences (minutes) accepted by the schedule endpoint.
+const AUTO_BACKUP_OPTIONS = [
+  { value: "0", labelKey: "settings.off" },
+  { value: "30", labelKey: "settings.30.minutes" },
+  { value: "60", labelKey: "settings.1.hour" },
+  { value: "360", labelKey: "vuln.6.hours" },
+  { value: "1440", labelKey: "vuln.24.hours" },
+] as const;
 
 // Shape of GET /api/status?cluster= (cluster job snapshot).
 interface JobStatus {
@@ -93,8 +110,9 @@ function ttl(exp?: string): string {
 }
 
 /**
- * Backups tab (phase 1, read-only): Velero backup storage health and
- * the velero.io Backup list. Scheduling and restore land later.
+ * Backups tab: Velero backup storage health, the Backup list, an
+ * on-demand "Backup now" job and the auto-backup cadence. Restore
+ * lands in a later step.
  */
 export function BackupsTab({
   refLabel,
@@ -142,6 +160,18 @@ export function BackupsTab({
     onError: (err) => toast.error(errText(err, t("backups.failed.to.start"))),
   });
 
+  const schedule = useMutation({
+    mutationFn: (intervalMinutes: number) =>
+      api.post(`/api/clusters/${encodeURIComponent(refLabel)}/backups/schedule`, {
+        intervalMinutes,
+      }),
+    onSuccess: () => {
+      toast.success(t("backups.schedule.saved"));
+      void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
+    },
+    onError: (err) => toast.error(errText(err, t("backups.schedule.failed"))),
+  });
+
   if (data && !data.installed) {
     return (
       <EmptyState
@@ -166,15 +196,32 @@ export function BackupsTab({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{t("backups.title")}</h3>
         <div className="flex items-center gap-2">
-          <p className="text-xs text-muted-foreground">{t("backups.read.only")}</p>
           {canWrite ? (
-            <Button
-              disabled={polling || backupNow.isPending}
-              onClick={() => backupNow.mutate()}
-            >
-              <Archive className="mr-1 h-4 w-4" />
-              {t("backups.now")}
-            </Button>
+            <>
+              <Select
+                value={String(data?.intervalMinutes ?? 0)}
+                onValueChange={(v) => schedule.mutate(Number(v))}
+                disabled={schedule.isPending || !data?.installed}
+              >
+                <SelectTrigger className="w-40" aria-label={t("backups.schedule")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {AUTO_BACKUP_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {t(o.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                disabled={polling || backupNow.isPending}
+                onClick={() => backupNow.mutate()}
+              >
+                <Archive className="mr-1 h-4 w-4" />
+                {t("backups.now")}
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
