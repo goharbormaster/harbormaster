@@ -58,11 +58,13 @@ type AdditionalFieldSchema struct {
 }
 
 // Per-node schema targets: fields are rendered per network
-// interface / per disk in the host UI, and values are delivered in
-// Network.NetworkConfig / Disk.DiskConfig by key.
+// interface / per disk / per GPU in the host UI, and values are
+// delivered in Network.NetworkConfig / Disk.DiskConfig /
+// CreateVMArgs.GPU.Device by key.
 const (
 	PerNodeTargetNetwork = "network"
 	PerNodeTargetDisk    = "disk"
+	PerNodeTargetGPU     = "gpu"
 )
 
 // PerNodeFieldSchema is one field of a plugin's per-node schema

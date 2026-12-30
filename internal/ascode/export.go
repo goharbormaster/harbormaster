@@ -115,6 +115,9 @@ func BuildExport(live LiveData) *FleetSpec {
 				CSI:               cfg.Provision.CSI,
 				CSIFields:         copyMap(cfg.Provision.CSIFields),
 				CSIValues:         cfg.Provision.CSIValues,
+				GPU:               cfg.Provision.GPU,
+				GPUFields:         copyMap(cfg.Provision.GPUFields),
+				GPUValues:         cfg.Provision.GPUValues,
 				ControlVIP:        cfg.Provision.ControlVIP,
 				PodCIDR:           cfg.Provision.PodCIDR,
 				NetInterface:      cfg.Provision.NetInterface,
@@ -177,7 +180,7 @@ func BuildExport(live LiveData) *FleetSpec {
 }
 
 func poolOf(p model.NodePoolConfig) PoolSpec {
-	return PoolSpec{Count: p.Count, CPU: p.VMConfig.CPU, RAM: p.VMConfig.RAM}
+	return PoolSpec{Count: p.Count, CPU: p.VMConfig.CPU, RAM: p.VMConfig.RAM, GPU: p.VMConfig.GPU}
 }
 
 func copyMap(m map[string]string) map[string]string {

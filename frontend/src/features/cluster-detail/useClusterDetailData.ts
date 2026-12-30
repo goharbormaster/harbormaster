@@ -5,6 +5,8 @@ import { api } from "@/lib/api";
 import { clusterProvision } from "@/lib/clusterConfig";
 import { INSPECTABLE_STATUSES, type InspectData } from "@/lib/inspect";
 import type { CatalogApp } from "@/lib/apps";
+import { installedAppIdsByType, type ManifestObject } from "@/lib/apps";
+import type { InstalledRelease } from "@/lib/structure";
 import {
   normalizeStatus,
   resolveClusterBadge,
@@ -67,6 +69,22 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
     queryFn: () => api.get<CatalogApp[]>("/api/apps"),
   });
 
+  // Installed apps: CSI drivers and GPU device plugins can be installed
+  // after creation, so the header tiles also read the live releases and
+  // manifest groups (same cache keys as the Apps tab).
+  const releasesQuery = useQuery<InstalledRelease[]>({
+    queryKey: ["cluster-apps", ref],
+    queryFn: () => api.get<InstalledRelease[]>(`/api/clusters/${encodeURIComponent(ref)}/apps`),
+    enabled: !!cluster && inspectable,
+    refetchInterval: 5000,
+  });
+  const manifestsQuery = useQuery<ManifestObject[]>({
+    queryKey: ["cluster-manifest-apps", ref],
+    queryFn: () => api.get<ManifestObject[]>(`/api/clusters/${encodeURIComponent(ref)}/apps/manifests`),
+    enabled: !!cluster && inspectable,
+    refetchInterval: 5000,
+  });
+
   const running = !isExternal && jobStatus?.state === "running";
   // App-install jobs own the persistent app-log sink; any other running job
   // (deploy/destroy/...) must show its own live logs.
@@ -98,11 +116,29 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
       ? t("common.custom.manifest.url.yaml")
       : appNameById(cniId) || cniId;
   const csiId: string = prov.CSI || "";
-  const csiValue = isExternal
-    ? "—"
-    : csiId
-      ? appNameById(csiId) || csiId
-      : t("common.csi.none");
+  const gpuId: string = prov.GPU || "";
+  const installedIds = (type: string) =>
+    installedAppIdsByType(
+      releasesQuery.data ?? [],
+      (manifestsQuery.data ?? []).map((m) => m.appId),
+      appsQuery.data ?? [],
+      type,
+    );
+  const installedCsiIds = installedIds("csi");
+  const installedGpuIds = installedIds("gpu");
+  // One tile per type; CSI lists every installed driver.
+  const runtimeNames = (selectedID: string, ids: string[], none: string) => {
+    if (isExternal) return "-";
+    const names: string[] = [];
+    if (selectedID) names.push(appNameById(selectedID) || selectedID);
+    for (const id of ids) {
+      const n = appNameById(id) || id;
+      if (!names.includes(n)) names.push(n);
+    }
+    return names.length ? names.join(", ") : none;
+  };
+  const csiValue = runtimeNames(csiId, installedCsiIds, t("common.csi.none"));
+  const gpuValue = runtimeNames(gpuId, installedGpuIds, t("common.gpu.none"));
 
   return {
     cluster,
@@ -127,5 +163,8 @@ export function useClusterDetailData(ref: string, refreshMs: string) {
     criValue,
     cniValue,
     csiValue,
+    gpuValue,
+    installedCsiIds,
+    installedGpuIds,
   };
 }

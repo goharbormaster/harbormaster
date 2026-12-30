@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { KeyRound, LogIn } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export function LoginPage() {
                 required
               />
             </div>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting}><LogIn />
               {t("common.sign.in")}
             </Button>
             {providers?.oidcEnabled ? (

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/goharbormaster/harbormaster/pkg/plugins"
 )
 
 // Plan actions.
@@ -320,7 +322,7 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 			if poolSizeDiffers(want.Pools.ControlPlane, live.Pools.ControlPlane) ||
 				poolSizeDiffers(want.Pools.Worker, live.Pools.Worker) ||
 				poolSizeDiffers(want.Pools.LB, live.Pools.LB) {
-				blocked = append(blocked, "pool cpu/ram differ")
+				blocked = append(blocked, "pool cpu/ram/gpu differ")
 			}
 		}
 	}
@@ -344,6 +346,8 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 			{"cri", w.CRI, l.CRI},
 			{"csi", w.CSI, l.CSI},
 			{"csiValues", w.CSIValues, l.CSIValues},
+			{"gpu", w.GPU, l.GPU},
+			{"gpuValues", w.GPUValues, l.GPUValues},
 			{"controlVIP", w.ControlVIP, l.ControlVIP},
 			{"podCIDR", w.PodCIDR, l.PodCIDR},
 			{"netInterface", w.NetInterface, l.NetInterface},
@@ -358,6 +362,9 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 		}
 		if mapDiffers(w.CSIFields, l.CSIFields) {
 			updates = append(updates, "provision.csiFields differ")
+		}
+		if mapDiffers(w.GPUFields, l.GPUFields) {
+			updates = append(updates, "provision.gpuFields differ")
 		}
 	}
 	if want.NodeAutoscaler != nil && live.NodeAutoscaler != nil {
@@ -396,7 +403,20 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 }
 
 func poolSizeDiffers(want, live PoolSpec) bool {
-	return (want.CPU != 0 && want.CPU != live.CPU) || (want.RAM != 0 && want.RAM != live.RAM)
+	return (want.CPU != 0 && want.CPU != live.CPU) ||
+		(want.RAM != 0 && want.RAM != live.RAM) ||
+		(want.GPU != nil && !gpuConfigEqual(want.GPU, live.GPU))
+}
+
+// gpuConfigEqual compares a pool GPU request semantically: an unset
+// taint equals the default (tainted), device maps compare by value.
+func gpuConfigEqual(a, b *plugins.GPUConfig) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Count == b.Count && a.Vendor == b.Vendor && a.Type == b.Type &&
+		a.Tainted() == b.Tainted() &&
+		len(a.Device) == len(b.Device) && !mapDiffers(a.Device, b.Device)
 }
 
 // existingNodesEqual compares structural identity only (name/IP/

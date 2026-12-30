@@ -130,6 +130,8 @@ func (s *Server) HandleUpdateNetworkPool(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "Failed to save network pool: "+err.Error())
 		return
 	}
+	s.dispatchEvent("network.pool-updated", "info", fmt.Sprintf("Network pool %q updated", pool.Name), pool.CIDR, "update", nil,
+		map[string]string{"pool": pool.ID, "cidr": pool.CIDR})
 	writeJSON(w, http.StatusOK, pool)
 }
 

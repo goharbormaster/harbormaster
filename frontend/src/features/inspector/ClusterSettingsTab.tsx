@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, FolderOpen } from "lucide-react";
+import { Eye, EyeOff, FolderOpen, Save, X } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,7 +24,7 @@ import type { CatalogApp } from "@/lib/apps";
 import type { DrydockInfo } from "@/lib/deploy";
 import { SchemaField } from "@/components/SchemaField";
 import { ClusterOidcFields } from "@/features/clusters/ClusterOidcFields";
-import { ClusterCniField, ClusterCriField, ClusterCsiField } from "@/features/clusters/ClusterRuntimeFields";
+import { ClusterCniField, ClusterCriField, ClusterCsiField, ClusterGpuField } from "@/features/clusters/ClusterRuntimeFields";
 import { ClusterWebhookFields } from "@/features/clusters/ClusterWebhookFields";
 import { usePermission, PERMS } from "@/lib/perms";
 import { K8S_VERSIONS, LATEST_K8S_VERSION } from "@/lib/deploy";
@@ -46,11 +46,16 @@ export function ClusterSettingsTab({
   refLabel,
   clusterName,
   cluster,
+  installedCsiIds = [],
+  installedGpuIds = [],
   onApplied,
 }: {
   refLabel: string;
   clusterName?: string;
   cluster?: ClusterRecord;
+  /** Catalog ids of CSI/GPU apps installed on the cluster (may postdate creation). */
+  installedCsiIds?: string[];
+  installedGpuIds?: string[];
   onApplied?: () => void;
 }) {
   const { t } = useT();
@@ -62,6 +67,7 @@ export function ClusterSettingsTab({
   const canSettings = usePermission(PERMS.clustersSettings);
   const [confirm, setConfirm] = useState<ConfirmOptions | null>(null);
   const seededRef = useRef<string | null>(null);
+  const liveSeededRef = useRef(false);
   const sshFileRef = useRef<HTMLInputElement>(null);
 
   const appsQuery = useQuery<CatalogApp[]>({
@@ -91,8 +97,24 @@ export function ClusterSettingsTab({
     const id = cluster?.id || refLabel;
     if (!cluster || seededRef.current === id) return;
     seededRef.current = id;
+    liveSeededRef.current = false;
     setForm((prev) => settingsFormFromCluster(prev, cluster));
   }, [cluster, refLabel]);
+  // The stored provision config only knows what was selected at creation.
+  // Fill still-empty runtime pickers with what is actually installed now
+  // (same live sources as the header tiles), once, so user edits win.
+  const installedGpu = installedGpuIds[0] ?? "";
+  const installedCsi = installedCsiIds[0] ?? "";
+  useEffect(() => {
+    if (!cluster || !seededRef.current || liveSeededRef.current) return;
+    if (!installedGpu && !installedCsi) return;
+    liveSeededRef.current = true;
+    setForm((prev) => ({
+      ...prev,
+      gpu: prev.gpu || installedGpu,
+      csi: prev.csi || installedCsi,
+    }));
+  }, [cluster, installedGpu, installedCsi]);
 
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -108,6 +130,9 @@ export function ClusterSettingsTab({
         csi: form.csi,
         csiFields: { ...form.csiFields },
         csiValues: form.csiValues,
+        gpu: form.gpu,
+        gpuFields: { ...form.gpuFields },
+        gpuValues: form.gpuValues,
         controlVIP: form.controlVIP.trim(),
         podCIDR: form.podCIDR.trim(),
         netInterface: form.netInterface.trim(),
@@ -166,7 +191,7 @@ export function ClusterSettingsTab({
     if (form.applyNow) {
       setConfirm({
         title: "Apply New Cluster Settings",
-        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}) and re-bootstrap cluster "${displayName}" now? Existing workloads will be reset.`,
+        message: `Save settings (K8s ${form.k8sVersion}, CNI: ${form.cni}, CRI: ${form.cri}, CSI: ${form.csi || "none"}, GPU: ${form.gpu || "none"}) and re-bootstrap cluster "${displayName}" now? Existing workloads will be reset.`,
         confirmText: "Apply & Re-deploy",
         variant: "warn",
         onConfirm: async () => {
@@ -301,6 +326,15 @@ export function ClusterSettingsTab({
             onChange={(csi, csiFields) => setForm((prev) => ({ ...prev, csi, csiFields }))}
             onFieldsChange={(csiFields) => set("csiFields", csiFields)}
             onValuesChange={(csiValues) => set("csiValues", csiValues)}
+          />
+          <ClusterGpuField
+            apps={appsQuery.data}
+            value={form.gpu}
+            fields={form.gpuFields}
+            values={form.gpuValues}
+            onChange={(gpu, gpuFields) => setForm((prev) => ({ ...prev, gpu, gpuFields }))}
+            onFieldsChange={(gpuFields) => set("gpuFields", gpuFields)}
+            onValuesChange={(gpuValues) => set("gpuValues", gpuValues)}
           />
         </div>
         {form.cni === "custom" ? (
@@ -495,7 +529,7 @@ export function ClusterSettingsTab({
           />
           {t("common.reset.re.apply.configuration.to.cluster")}
         </label>
-        <Button disabled={saveMutation.isPending} onClick={onApply}>
+        <Button disabled={saveMutation.isPending} onClick={onApply}><Save />
           {saveMutation.isPending
             ? form.applyNow
               ? t("cluster.applying")
@@ -531,10 +565,10 @@ export function ClusterSettingsTab({
                   size="sm"
                   disabled={!blueprintForm.name.trim() || saveBlueprintMutation.isPending}
                   onClick={() => saveBlueprintMutation.mutate(blueprintForm)}
-                >
+                ><Save />
                   {t("blueprints.save")}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}>
+                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}><X />
                   {t("settings.cancel")}
                 </Button>
               </div>
@@ -548,7 +582,7 @@ export function ClusterSettingsTab({
                 onClick={() =>
                   setBlueprintForm({ name: `${displayName} blueprint`, description: "" })
                 }
-              >
+              ><Save />
                 {t("blueprints.save.as")}
               </Button>
             </div>

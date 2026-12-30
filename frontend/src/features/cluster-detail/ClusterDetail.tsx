@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -139,7 +140,7 @@ export function ClusterDetail() {
   const {
     cluster, clustersQuery, isExternal, isExisting, jobStatus, power, inspectable, refreshMsNum,
     inspectQuery, running, jobIsAppJob, isReady, displayStatus, badgeLabel,
-    badgeStatus, criValue, cniValue, csiValue,
+    badgeStatus, criValue, cniValue, csiValue, gpuValue, installedCsiIds, installedGpuIds,
   } = useClusterDetailData(ref, refreshMs);
   // Display name for dialogs/toasts: the URL ref may be the cluster ID, but
   // operators should always see the cluster name.
@@ -356,6 +357,7 @@ export function ClusterDetail() {
         criValue={criValue}
         cniValue={cniValue}
         csiValue={csiValue}
+        gpuValue={gpuValue}
       >
         <ClusterActions
           isExternal={isExternal}
@@ -430,7 +432,7 @@ export function ClusterDetail() {
                 variant="ghost"
                 className="self-center"
                 onClick={() => void cancelMutation.mutateAsync()}
-              >
+              ><X />
                 {t("settings.cancel")}
               </Button>
             ) : null}
@@ -508,6 +510,8 @@ export function ClusterDetail() {
             refLabel={ref}
             clusterName={clusterName}
             cluster={cluster}
+            installedCsiIds={installedCsiIds}
+            installedGpuIds={installedGpuIds}
             onApplied={invalidate}
           />
         ) : tab === "barrelmen" ? (

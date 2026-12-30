@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Ban, LockOpen, ArrowDownToLine, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -134,7 +135,7 @@ export function NodesTab({
     });
   }
 
-  const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "kubelet">("name");
+  const nodeSort = useTableSort<"name" | "status" | "roles" | "ip" | "capacity" | "gpu" | "kubelet">("name");
   const sortedNodes = sortRows(nodes, nodeSort.sortDir, (n) => {
     switch (nodeSort.sortKey) {
       case "status":
@@ -145,6 +146,8 @@ export function NodesTab({
         return n.internalIP ?? "";
       case "capacity":
         return parseInt(n.cpuCapacity || "", 10) || 0;
+      case "gpu":
+        return n.gpuAllocatable ?? 0;
       case "kubelet":
         return n.kubeletVersion ?? "";
       default:
@@ -429,11 +432,11 @@ export function NodesTab({
 
       {canManageNodes && !isExternal ? (
         <div className="mb-3 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setBmOpen(true)}>
+          <Button variant="outline" onClick={() => setBmOpen(true)}><Plus />
             {t("nodes.add.baremetal")}
           </Button>
           {cluster?.platform !== "existing" ? (
-            <Button onClick={openAddNode}>{t("nodes.add.node.3")}</Button>
+            <Button onClick={openAddNode}><Plus />{t("nodes.add.node.3")}</Button>
           ) : null}
         </div>
       ) : null}
@@ -449,12 +452,12 @@ export function NodesTab({
           </span>
           <div className="flex flex-wrap gap-2">
             {hasSchedulable && !hasCordoned ? (
-              <Button variant="outline" size="sm" onClick={() => askBulk("cordon")}>
+              <Button variant="outline" size="sm" onClick={() => askBulk("cordon")}><Ban />
                 {t("nodes.cordon.selected")}
               </Button>
             ) : null}
             {hasCordoned && !hasSchedulable ? (
-              <Button variant="outline" size="sm" onClick={() => askBulk("uncordon")}>
+              <Button variant="outline" size="sm" onClick={() => askBulk("uncordon")}><LockOpen />
                 {t("nodes.uncordon.selected")}
               </Button>
             ) : null}
@@ -462,11 +465,11 @@ export function NodesTab({
               variant="destructive"
               size="sm"
               onClick={() => askBulk("drain")}
-            >
+            ><ArrowDownToLine />
               {t("nodes.drain.selected")}
             </Button>
             {!isExternal ? (
-              <Button variant="destructive" size="sm" onClick={askBulkDelete}>
+              <Button variant="destructive" size="sm" onClick={askBulkDelete}><Trash2 />
                 {t("nodes.remove.selected")}
               </Button>
             ) : null}
@@ -502,6 +505,9 @@ export function NodesTab({
                 <SortHeader label={t("nodes.cpu.ram")} sortKey="capacity" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
               </TableHead>
               <TableHead>
+                <SortHeader label={t("nodes.gpu")} sortKey="gpu" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
+              </TableHead>
+              <TableHead>
                 <SortHeader label={t("nodes.kubelet")} sortKey="kubelet" activeKey={nodeSort.sortKey} dir={nodeSort.sortDir} onSort={nodeSort.toggleSort} />
               </TableHead>
               <TableHead className="text-right">{t("update.actions")}</TableHead>
@@ -510,7 +516,7 @@ export function NodesTab({
           <TableBody>
             {nodes.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="text-muted-foreground">
+                <TableCell colSpan={9} className="text-muted-foreground">
                   {t("nodes.loading.nodes")}
                 </TableCell>
               </TableRow>
@@ -549,6 +555,16 @@ export function NodesTab({
                     <TableCell>
                       {n.cpuCapacity} CPU / {formatK8sMemory(n.memoryCapacity)}
                     </TableCell>
+                    <TableCell className="tabular-nums">
+                      {(n.gpuAllocatable ?? 0) > 0 ? (
+                        <>
+                          {n.gpuAllocated ?? 0} / {n.gpuAllocatable}{" "}
+                          <span className="text-xs text-muted-foreground">GPU</span>
+                        </>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell>{n.kubeletVersion}</TableCell>
                     <TableCell>
                       <div
@@ -568,7 +584,7 @@ export function NodesTab({
                           variant="destructive"
                           size="sm"
                           onClick={() => askNodeAction(n, "drain")}
-                        >
+                        ><ArrowDownToLine />
                           Drain
                         </Button>
                         {!isExternal ? (
@@ -581,7 +597,7 @@ export function NodesTab({
                                 : "Delete VM via drydock plugin"
                             }
                             onClick={() => askDeleteNode(n)}
-                          >
+                          ><Trash2 />
                             Delete
                           </Button>
                         ) : null}

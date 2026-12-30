@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ClusterBlueprint } from "@/lib/blueprints";
-import { Download, Eye, Globe, Search, SearchX, Trash2, X } from "lucide-react";
+import { Download, Eye, Globe, Search, SearchX, Trash2, X, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -203,10 +203,10 @@ export function ClusterList({
               <KeyRound className="mr-1 h-4 w-4" />
               {t("cluster.connect.oidc")}
             </Button>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" onClick={() => setImportOpen(true)}><Plus />
               {t("common.add.cluster")}
             </Button>
-            <Button data-tutorial="create-cluster" onClick={() => setCreateChoiceOpen(true)} disabled={clustersQuery.isPending}>
+            <Button data-tutorial="create-cluster" onClick={() => setCreateChoiceOpen(true)} disabled={clustersQuery.isPending}><Plus />
               {t("common.create.cluster")}
             </Button>
           </div>

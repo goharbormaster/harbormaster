@@ -12,12 +12,14 @@ export function NodePoolsSection({
   set,
   networkSchema,
   diskSchema,
+  gpuSchema,
   totals,
 }: {
   form: CreateClusterForm;
   set: <K extends keyof CreateClusterForm>(key: K, value: CreateClusterForm[K]) => void;
   networkSchema: SchemaFieldDef[];
   diskSchema: SchemaFieldDef[];
+  gpuSchema?: SchemaFieldDef[];
   totals: { count: number; cpu: number; ramGB: string; diskGB: string };
 }) {
   const { t } = useT();
@@ -35,6 +37,7 @@ export function NodePoolsSection({
           onPoolChange={(p) => set(def.key as PoolKey, p)}
           networkSchema={networkSchema}
           diskSchema={diskSchema}
+          gpuSchema={gpuSchema}
         />
       ))}
       <div className="mt-auto flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">

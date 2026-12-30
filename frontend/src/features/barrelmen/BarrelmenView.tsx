@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BellRing, BookOpen, Plus, Trash2 } from "lucide-react";
+import { BellRing, BookOpen, Plus, Trash2, ListChecks, X, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -285,7 +285,7 @@ export function BarrelmenView() {
                           setFieldsName(d.name);
                           setFieldsOpen(true);
                         }}
-                      >
+                      ><ListChecks />
                         {t("drydocks.fields.count", { count: fields.length })}
                       </Button>
                     ) : null}
@@ -293,7 +293,7 @@ export function BarrelmenView() {
                       <Button variant="outline" size="sm" onClick={() => {
                         setReadmeName(d.name);
                         setReadmeOpen(true);
-                      }}>
+                      }}><BookOpen />
                         README
                       </Button>
                     ) : null}
@@ -517,10 +517,10 @@ function InstallBarrelmanModal({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => { reset(); onClose(); }}>
+          <Button variant="outline" onClick={() => { reset(); onClose(); }}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={submitting || !binary} onClick={() => void onSubmit()}>
+          <Button disabled={submitting || !binary} onClick={() => void onSubmit()}><Upload />
             {submitting ? t("barrelmen.installing") : t("common.upload.install")}
           </Button>
         </DialogFooter>

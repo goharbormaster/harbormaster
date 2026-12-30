@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Eye, Network, Pencil, Plus, Router, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, Network, Pencil, Plus, Router, Trash2, X, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -452,13 +452,13 @@ function PoolDialog({ pool, onClose }: { pool: NetworkPool | null; onClose: () =
           </Field>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
           <Button
             disabled={saveMutation.isPending || !form.name.trim() || !form.cidr.trim()}
             onClick={() => saveMutation.mutate()}
-          >
+          ><Save />
             {t("networks.save")}
           </Button>
         </DialogFooter>

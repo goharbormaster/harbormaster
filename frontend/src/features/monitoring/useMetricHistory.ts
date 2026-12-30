@@ -6,6 +6,8 @@ const HISTORY_MAX = 720;
 export interface HistoryPoint {
   cpu: number;
   mem: number;
+  /** GPU utilization percent (kept in the browser; server history has its own). */
+  gpu?: number;
   ts: number;
 }
 
@@ -20,12 +22,14 @@ export function useLiveHistory({
   liveAvailable,
   cpuPercent,
   memPercent,
+  gpuPercent,
 }: {
   clusterId: string;
   tick: number;
   liveAvailable: boolean;
   cpuPercent?: number;
   memPercent?: number;
+  gpuPercent?: number;
 }): HistoryPoint[] {
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const lastTick = useRef(0);
@@ -46,11 +50,12 @@ export function useLiveHistory({
         {
           cpu: Math.round((cpuPercent ?? 0) * 10) / 10,
           mem: Math.round((memPercent ?? 0) * 10) / 10,
+          gpu: Math.round((gpuPercent ?? 0) * 10) / 10,
           ts: Date.now(),
         },
       ].slice(-HISTORY_MAX),
     );
-  }, [tick, clusterId, liveAvailable, cpuPercent, memPercent]);
+  }, [tick, clusterId, liveAvailable, cpuPercent, memPercent, gpuPercent]);
 
   return history;
 }

@@ -48,10 +48,16 @@ export interface ProvisionConfig {
   csi?: string;
   CSIValues?: string;
   csiValues?: string;
+  GPU?: string;
+  gpu?: string;
+  GPUValues?: string;
+  gpuValues?: string;
   criFields?: Record<string, string>;
   CRIFields?: Record<string, string>;
   csiFields?: Record<string, string>;
   CSIFields?: Record<string, string>;
+  gpuFields?: Record<string, string>;
+  GPUFields?: Record<string, string>;
   SSHConfig?: ProvisionSSHConfig;
 }
 

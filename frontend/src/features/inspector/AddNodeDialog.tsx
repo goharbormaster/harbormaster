@@ -230,10 +230,10 @@ export function AddNodeDialog({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" onClick={() => onOpenChange(false)}><X />
               {t("settings.cancel")}
             </Button>
-            <Button onClick={onSubmitVm} disabled={submittingVm}>
+            <Button onClick={onSubmitVm} disabled={submittingVm}><Plus />
               {t("nodes.add.node.2")}
             </Button>
           </DialogFooter>
@@ -287,13 +287,13 @@ export function AddNodeDialog({
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => onBmOpenChange(false)}>
+            <Button variant="outline" onClick={() => onBmOpenChange(false)}><X />
               {t("settings.cancel")}
             </Button>
             <Button
               disabled={!bmHostId || submittingBm}
               onClick={() => onSubmitBaremetal()}
-            >
+            ><Plus />
               {t("nodes.add.baremetal")}
             </Button>
           </DialogFooter>

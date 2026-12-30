@@ -12,6 +12,9 @@ export interface InspectNode {
   internalIP: string;
   cpuCapacity?: string;
   memoryCapacity?: string;
+  /** Accelerator units available to / requested from the node (0 = no GPU). */
+  gpuAllocatable?: number;
+  gpuAllocated?: number;
   kubeletVersion?: string;
   unschedulable?: boolean;
 }
@@ -96,7 +99,24 @@ export interface InspectMetrics {
   runningPods?: number;
   totalPods?: number;
   podCapacity?: number;
+  gpuTotal?: number;
+  gpuUsed?: number;
+  gpuPercent?: number;
+  /** DCGM telemetry when an nvidia-dcgm-exporter runs in the cluster. */
+  gpuDevice?: GpuDeviceMetrics;
   source?: string;
+}
+
+/** Aggregate DCGM snapshot (internal/k8s GPUDeviceMetrics). */
+export interface GpuDeviceMetrics {
+  devices: number;
+  utilPercent: number;
+  memUsedMB: number;
+  memTotalMB: number;
+  tempC: number;
+  powerW: number;
+  smActivePercent: number;
+  tensorActivePercent: number;
 }
 
 export interface InspectData {

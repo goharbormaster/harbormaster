@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
-import { Package, Layers } from "lucide-react";
+import { Package, Layers, X, Upload, Download, ChevronLeft } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -594,7 +594,7 @@ function AppsTabInner({
           </span>
           <span className="text-xs">{wizardApp?.name ?? wizardStep?.appId}</span>
           <div className="ml-auto flex gap-2">
-            <Button size="sm" variant="ghost" onClick={closeWizard}>
+            <Button size="sm" variant="ghost" onClick={closeWizard}><X />
               {t("settings.cancel")}
             </Button>
           </div>
@@ -650,7 +650,7 @@ function AppsTabInner({
                     className="ml-auto"
                     disabled={wizard !== null || polling || installMutation.isPending}
                     onClick={() => startBundle(bundle)}
-                  >
+                  ><Upload />
                     {t("bundles.install")}
                   </Button>
                 }
@@ -755,7 +755,7 @@ function AppsTabInner({
                           variant="destructive"
                           size="sm"
                           onClick={() => cancelInstall(app.id)}
-                        >
+                        ><X />
                           Cancel
                         </Button>
                       ) : null}
@@ -764,7 +764,7 @@ function AppsTabInner({
                           size="sm"
                           disabled={isBusy}
                           onClick={() => setInstallApp(app)}
-                        >
+                        ><Download />
                           {isBusy ? "Installing..." : "Install"}
                         </Button>
                       ) : null}
@@ -825,14 +825,14 @@ function AppsTabInner({
             })}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={closeWizard}>
+            <Button variant="outline" onClick={closeWizard}><X />
               {t("settings.cancel")}
             </Button>
             {wizard && wizard.index > 0 ? (
               <Button
                 variant="outline"
                 onClick={() => setWizard({ ...wizard, index: wizard.index - 1 })}
-              >
+              ><ChevronLeft />
                 {t("apps.wizard.previous")}
               </Button>
             ) : null}

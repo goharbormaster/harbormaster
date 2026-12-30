@@ -3,6 +3,7 @@ package k8s
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
@@ -21,8 +22,8 @@ const (
 // 2. Kubelet /stats/summary proxy across nodes (in parallel)
 // 3. Static pod resource requests
 func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node) ClusterMetrics {
-	totalCores, totalMemBytes, totalPodCapacity := calculateClusterCapacity(nodes)
-	totalPods, runningPods, reqCores, reqMemBytes := c.collectPodSummaryAndRequests(ctx)
+	totalCores, totalMemBytes, totalPodCapacity, totalGPUs := calculateClusterCapacity(nodes)
+	totalPods, runningPods, reqCores, reqMemBytes, usedGPUs := c.collectPodSummaryAndRequests(ctx)
 
 	metrics := ClusterMetrics{
 		Source:        "pod-requests",
@@ -33,6 +34,8 @@ func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node)
 		TotalPods:     totalPods,
 		RunningPods:   runningPods,
 		PodCapacity:   totalPodCapacity,
+		GPUTotal:      totalGPUs,
+		GPUUsed:       usedGPUs,
 	}
 
 	if usedCores, usedMem, ok := c.queryMetricsServer(ctx); ok {
@@ -51,12 +54,18 @@ func (c *Client) collectClusterMetrics(ctx context.Context, nodes []corev1.Node)
 	if totalMemBytes > 0 {
 		metrics.MemPercent = (float64(metrics.MemUsedBytes) / float64(totalMemBytes)) * 100.0
 	}
+	if totalGPUs > 0 {
+		metrics.GPUPercent = (float64(metrics.GPUUsed) / float64(totalGPUs)) * 100.0
+		// GPU device telemetry is only meaningful when the cluster has
+		// GPUs; skip the exporter pod lookup everywhere else.
+		metrics.GPUDevice = c.collectGPUTelemetry(ctx)
+	}
 
 	return metrics
 }
 
-func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMemBytes int64, totalPodCapacity int) {
-	var totalCPU, totalMem, totalPods resource.Quantity
+func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMemBytes int64, totalPodCapacity int, totalGPUs int) {
+	var totalCPU, totalMem, totalPods, totalGPU resource.Quantity
 	for _, n := range nodes {
 		if cpu, ok := n.Status.Capacity[corev1.ResourceCPU]; ok {
 			totalCPU.Add(cpu)
@@ -69,14 +78,21 @@ func calculateClusterCapacity(nodes []corev1.Node) (totalCores float64, totalMem
 		if pods, ok := n.Status.Capacity[corev1.ResourcePods]; ok {
 			totalPods.Add(pods)
 		}
+		// Accelerator counts advertised by device plugins. Vendor
+		// memory/core resources (nvidia.com/gpumem, ...) are not GPUs.
+		for name, qty := range n.Status.Capacity {
+			if isGPUCountResourceName(string(name)) {
+				totalGPU.Add(qty)
+			}
+		}
 	}
-	return float64(totalCPU.MilliValue()) / 1000.0, totalMem.Value(), int(totalPods.Value())
+	return float64(totalCPU.MilliValue()) / 1000.0, totalMem.Value(), int(totalPods.Value()), int(totalGPU.Value())
 }
 
-func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, runningPods int, reqCores float64, reqMemBytes int64) {
+func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, runningPods int, reqCores float64, reqMemBytes int64, usedGPUs int) {
 	podList, err := c.ClusterClient.CoreV1().Pods("").List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return 0, 0, 0, 0
+		return 0, 0, 0, 0, 0
 	}
 
 	var reqCPU, reqMem resource.Quantity
@@ -88,6 +104,7 @@ func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, r
 		}
 		if p.Status.Phase == corev1.PodRunning {
 			runningPods++
+			usedGPUs += podGPUCount(&p)
 		}
 		for _, container := range p.Spec.Containers {
 			if cpu, ok := container.Resources.Requests[corev1.ResourceCPU]; ok {
@@ -99,7 +116,46 @@ func (c *Client) collectPodSummaryAndRequests(ctx context.Context) (totalPods, r
 		}
 	}
 
-	return totalPods, runningPods, float64(reqCPU.MilliValue()) / 1000.0, reqMem.Value()
+	return totalPods, runningPods, float64(reqCPU.MilliValue()) / 1000.0, reqMem.Value(), usedGPUs
+}
+
+// isGPUCountResourceName reports a device-plugin accelerator COUNT
+// resource (nvidia.com/gpu, amd.com/gpu, gpu.intel.com/i915) while
+// excluding vendor memory/core/priority companions (nvidia.com/gpumem,
+// nvidia.com/gpucores, nvidia.com/gpumem-percentage, ...).
+func isGPUCountResourceName(name string) bool {
+	lower := strings.ToLower(name)
+	if !strings.Contains(lower, "gpu") {
+		return false
+	}
+	for _, skip := range []string{"mem", "core", "percent", "priority", "share"} {
+		if strings.Contains(lower, skip) {
+			return false
+		}
+	}
+	return true
+}
+
+// podGPUCount sums a Pod's accelerator count (requests, or limits when
+// no request is set - the usual way GPUs are extended resources).
+func podGPUCount(p *corev1.Pod) int {
+	var total int
+	for _, c := range p.Spec.Containers {
+		for name, qty := range c.Resources.Limits {
+			if isGPUCountResourceName(string(name)) {
+				total += int(qty.Value())
+			}
+		}
+		for name, qty := range c.Resources.Requests {
+			if !isGPUCountResourceName(string(name)) {
+				continue
+			}
+			if _, limited := c.Resources.Limits[name]; !limited {
+				total += int(qty.Value())
+			}
+		}
+	}
+	return total
 }
 
 func (c *Client) queryMetricsServer(ctx context.Context) (usedCores float64, usedMemBytes int64, ok bool) {

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Package, Trash2, Upload } from "lucide-react";
+import { Package, Trash2, Upload, BookOpen, X, FolderOpen } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -178,7 +178,7 @@ export function AppsCatalogView() {
                 <div className="flex items-center justify-between gap-2 border-t pt-2.5">
                   <span className="text-xs text-muted-foreground">{app.version || ""}</span>
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setDetailId(app.id)}>
+                    <Button variant="outline" size="sm" onClick={() => setDetailId(app.id)}><BookOpen />
                       {t("apps.view.readme")}
                     </Button>
                     {!app.builtIn && canCatalog ? (
@@ -302,6 +302,7 @@ function UploadAppModal({
           className="shrink-0"
           onClick={() => inputRef.current?.click()}
         >
+          <FolderOpen />
           {t("apps.browse")}
         </Button>
         <input
@@ -380,7 +381,7 @@ function UploadAppModal({
               reset();
               onClose();
             }}
-          >
+          ><X />
             {t("settings.cancel")}
           </Button>
           <Button disabled={submitting} onClick={() => void onSubmit()}>

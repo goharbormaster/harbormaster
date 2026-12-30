@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Save, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/i18n";
 import { Button } from "@/components/ui/button";
@@ -168,7 +168,7 @@ export function TLSSettingsCard() {
         onClick={() =>
           save.mutate({ warnDays: warnNum, criticalDays: criticalNum })
         }
-      >
+      ><Save />
         {t("settings.tls.save.thresholds")}
       </Button>
 
@@ -194,7 +194,7 @@ export function TLSSettingsCard() {
             size="sm"
             disabled={!canWrite || save.isPending || !certPEM.trim() || !keyPEM.trim()}
             onClick={() => save.mutate({ cert: certPEM, key: keyPEM })}
-          >
+          ><Upload />
             {t("settings.tls.import")}
           </Button>
           {certName || keyName ? (

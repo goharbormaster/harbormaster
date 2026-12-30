@@ -65,6 +65,9 @@ export function QuickInspectNodes({
                 />{" "}
                 <span className="text-xs text-muted-foreground">
                   {n.cpuCapacity} CPU / {formatK8sMemory(n.memoryCapacity)}
+                  {(n.gpuAllocatable ?? 0) > 0
+                    ? ` / ${n.gpuAllocated ?? 0} of ${n.gpuAllocatable} GPU`
+                    : ""}
                 </span>
               </TableCell>
             </TableRow>

@@ -49,9 +49,20 @@ func DeployCluster(ctx context.Context, nodes []model.Node, clusterCfg model.Clu
 		return err
 	}
 
+	// A one-node cluster has no schedulable node besides the control
+	// plane, but kubeadm taints it NoSchedule: every workload without a
+	// control-plane toleration (NFD's GC pod, most app charts) stays
+	// Pending. Drop the taint when the control plane is the only node.
+	if len(nodes) == 1 {
+		slog.Info("removing the control-plane NoSchedule taint (single-node cluster)", "node", firstCP.Name)
+		if _, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), "sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf taint nodes --all node-role.kubernetes.io/control-plane- 2>/dev/null || true"); err != nil {
+			return fmt.Errorf("removing the control-plane taint: %w", err)
+		}
+	}
+
 	// 4. Join secondary control planes & worker nodes
 	if len(cps) > 1 || len(workers) > 0 {
-		if err := joinRemainingNodes(ctx, firstCP, cps[1:], workers, cfg, clusterCfg.WebhookAuth, appsDir); err != nil {
+		if err := joinRemainingNodes(ctx, firstCP, cps[1:], workers, cfg, clusterCfg, appsDir); err != nil {
 			return err
 		}
 	}
@@ -219,7 +230,8 @@ func bootstrapPrimaryControlPlane(ctx context.Context, firstCP model.Node, endpo
 	return nil
 }
 
-func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, workers []model.Node, cfg model.ClusterProvisionConfig, webhook model.ClusterWebhookConfig, appsDir string) error {
+func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, workers []model.Node, cfg model.ClusterProvisionConfig, clusterCfg model.ClusterConfig, appsDir string) error {
+	webhook := clusterCfg.WebhookAuth
 	baseJoinOut, err := execSSH.Run(ctx, firstCP.IP, sshForNode(cfg, firstCP), "sudo kubeadm token create --print-join-command")
 	if err != nil {
 		return fmt.Errorf("getting join command: %w", err)
@@ -265,7 +277,7 @@ func joinRemainingNodes(ctx context.Context, firstCP model.Node, secondaryCPs, w
 					return err
 				}
 				slog.Info("joining worker node", "node", worker.Name, "ip", worker.IP)
-				if _, err := execSSH.Run(ctx, worker.IP, sshForNode(cfg, worker), "sudo "+baseJoinCmd+criSocketFlag(cfg, appsDir)); err != nil {
+				if _, err := execSSH.Run(ctx, worker.IP, sshForNode(cfg, worker), "sudo "+baseJoinCmd+workerGPUJoinFlags(worker, clusterCfg)+criSocketFlag(cfg, appsDir)); err != nil {
 					return fmt.Errorf("joining worker %s: %w", worker.Name, err)
 				}
 				return nil

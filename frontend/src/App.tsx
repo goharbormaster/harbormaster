@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   Anchor,
+  ArrowLeft,
   BellRing,
   BookOpen,
   Boxes,
@@ -399,6 +400,7 @@ function LostAtSea() {
         <h1 className="mt-4 text-xl font-semibold">Lost at sea</h1>
         <p className="mt-1 text-sm text-muted-foreground">You&rsquo;ve sailed off the chart.</p>
         <Button className="mt-5" onClick={goHome}>
+          <ArrowLeft />
           Back to harbor
         </Button>
       </div>

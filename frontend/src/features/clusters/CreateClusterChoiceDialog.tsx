@@ -4,6 +4,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Box, FolderInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useT } from "@/i18n";
@@ -105,7 +106,7 @@ export function CreateClusterChoiceDialog({
             </>
           ) : (
             <>
-              <Button type="button" className="w-full justify-start" onClick={() => pick(false)}>
+              <Button type="button" className="w-full justify-start" onClick={() => pick(false)}><Box />
                 {t("cluster.choice.scratch")}
               </Button>
               <Button
@@ -113,7 +114,7 @@ export function CreateClusterChoiceDialog({
                 variant="outline"
                 className="w-full justify-start"
                 onClick={() => pick(true)}
-              >
+              ><FolderInput />
                 {t("cluster.choice.existing")}
               </Button>
             </>

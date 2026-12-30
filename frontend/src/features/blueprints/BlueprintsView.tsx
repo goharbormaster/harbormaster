@@ -106,7 +106,7 @@ export function BlueprintsView({ onUse }: { onUse: (bp: ClusterBlueprint) => voi
 
   const badges = (bp: ClusterBlueprint) => {
     const prov = ((bp.cluster?.provision ?? bp.cluster?.Provision) ?? {}) as Record<string, unknown>;
-    return [bp.platform, bp.cluster?.clusterName, prov.CNI, prov.CRI, prov.CSI]
+    return [bp.platform, bp.cluster?.clusterName, prov.CNI, prov.CRI, prov.CSI, prov.GPU]
       .map((v) => String(v ?? "").trim())
       .filter(Boolean);
   };

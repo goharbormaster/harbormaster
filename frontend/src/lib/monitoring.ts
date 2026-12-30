@@ -15,9 +15,12 @@ export interface MonitoringCluster {
   nodesByOrigin: Record<string, number>;
   cpu: number;
   memoryMB: number;
+  /** Summed VM pool accelerator count. */
+  gpu?: number;
   /** Apiserver node capacity when the cluster was reachable. */
   liveCpu?: number;
   liveMemoryMB?: number;
+  liveGpu?: number;
   autoscalerEnabled: boolean;
   createdAt?: string;
 }
@@ -59,6 +62,12 @@ export interface ClusterLiveMetrics {
   runningPods?: number;
   totalPods?: number;
   podCapacity?: number;
+  /** Accelerator count advertised by the nodes and requested by Pods. */
+  gpuTotal?: number;
+  gpuUsed?: number;
+  gpuPercent?: number;
+  /** DCGM telemetry when an nvidia-dcgm-exporter runs in the cluster. */
+  gpuDevice?: import("./inspect").GpuDeviceMetrics;
 }
 
 export interface LiveNodeStat {
@@ -70,6 +79,8 @@ export interface LiveNodeStat {
   kubeletVersion?: string;
   cpuCapacity?: string;
   memoryCapacity?: string;
+  gpuAllocatable?: number;
+  gpuAllocated?: number;
   age?: string;
 }
 
@@ -94,6 +105,17 @@ export interface MetricSample {
   cpuPercent: number;
   memPercent: number;
   pods?: number;
+  /** Accelerator count and requested count at sample time (absent = none). */
+  gpuTotal?: number;
+  gpuUsed?: number;
+  /** Accelerator device telemetry at sample time (absent = no exporter). */
+  gpuUtilPercent?: number;
+  gpuMemUsedMB?: number;
+  gpuMemTotalMB?: number;
+  gpuTempC?: number;
+  gpuPowerW?: number;
+  gpuSMActivePercent?: number;
+  gpuTensorActivePercent?: number;
 }
 
 /** Trend range: short ones read the in-browser live buffer, long ones the server history. */

@@ -67,7 +67,7 @@ func TestInstallScriptWaitsForDpkgLock(t *testing.T) {
 		"wait_dpkg_lock()",
 		"dpkg_lock_free()",
 		"/var/lib/dpkg/lock-frontend",
-		"pgrep -f 'unattended-upgrad[e]'",
+		"systemctl is-active --quiet unattended-upgrades",
 		"systemctl stop unattended-upgrades",
 		"wait_pkg_lock()",
 		"pkg_install kubelet kubeadm kubectl",

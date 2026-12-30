@@ -113,6 +113,52 @@ export function appsById(apps: CatalogApp[]): Map<string, CatalogApp> {
 }
 
 /**
+ * Catalog ids of apps of one runtime type ("csi", "gpu") that are installed on
+ * a cluster, matched from Helm releases (release name or chart) and manifest
+ * groups (appId) by catalog id or name. Used to fill the cluster header tiles
+ * and the settings pickers when the app was installed after creation.
+ */
+export function installedAppIdsByType(
+  releases: { name?: string; chart?: string }[],
+  manifestAppIds: string[],
+  catalog: CatalogApp[],
+  type: string,
+): string[] {
+  const keys = new Set<string>();
+  const add = (v: string | undefined) => {
+    const k = String(v ?? "").trim().toLowerCase();
+    if (k) keys.add(k);
+  };
+  for (const r of releases ?? []) {
+    add(r.name);
+    // "nvidia-gpu-operator-26.7.3" -> "nvidia-gpu-operator"
+    add(String(r.chart ?? "").trim().toLowerCase().replace(/-\d+(\.\d+)*.*$/, ""));
+  }
+  for (const id of manifestAppIds ?? []) add(id);
+  const wanted = String(type ?? "").trim().toLowerCase();
+  const out: string[] = [];
+  for (const a of catalog ?? []) {
+    if (String(a.type ?? "").trim().toLowerCase() !== wanted) continue;
+    if (!keys.has(String(a.id ?? "").toLowerCase()) && !keys.has(String(a.name ?? "").toLowerCase())) continue;
+    out.push(a.id);
+  }
+  return out;
+}
+
+/** Display names of {@link installedAppIdsByType} results. */
+export function installedAppNamesByType(
+  releases: { name?: string; chart?: string }[],
+  manifestAppIds: string[],
+  catalog: CatalogApp[],
+  type: string,
+): string[] {
+  const byId = appsById(catalog);
+  return installedAppIdsByType(releases, manifestAppIds, catalog, type).map(
+    (id) => byId.get(id)?.name || id,
+  );
+}
+
+/**
  * Fills app specs with the catalog's declared field defaults and default
  * values YAML (entries that already carry them are untouched).
  */

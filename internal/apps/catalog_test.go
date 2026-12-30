@@ -44,15 +44,16 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 			if strings.TrimSpace(app.InstallScript) == "" {
 				t.Errorf("%s: cri app needs a non-empty installScript", app.ID)
 			}
-		case "csi":
-			// Storage drivers install through the app manager at
-			// provisioning time: either a Helm chart or a builtin
-			// installScript (run server-side with KUBECONFIG set).
+		case "csi", "gpu":
+			// Storage drivers / GPU device plugins install through
+			// the app manager at provisioning time: either a Helm
+			// chart or a builtin installScript (run server-side with
+			// KUBECONFIG set).
 			if app.HelmRepoURL == "" && strings.TrimSpace(app.InstallScript) == "" {
-				t.Errorf("%s: csi app needs a Helm chart or an installScript", app.ID)
+				t.Errorf("%s: %s app needs a Helm chart or an installScript", app.ID, app.Type)
 			}
 			if (app.HelmRepoURL == "") != (app.HelmChart == "") {
-				t.Errorf("%s: csi helm app needs both helmRepoURL and helmChart (got repo=%q chart=%q)", app.ID, app.HelmRepoURL, app.HelmChart)
+				t.Errorf("%s: %s helm app needs both helmRepoURL and helmChart (got repo=%q chart=%q)", app.ID, app.Type, app.HelmRepoURL, app.HelmChart)
 			}
 		case "oidc":
 			if len(app.Fields) == 0 {
@@ -131,6 +132,17 @@ func TestBuiltinCatalogValidity(t *testing.T) {
 	}
 	if got := byID["kibana"].Requires; len(got) != 2 || got[0] != "elasticsearch" || got[1] != "ingress-nginx|traefik" {
 		t.Errorf("kibana requires = %v, want elasticsearch + ingress-nginx|traefik", got)
+	}
+	// The Intel GPU operator must bring its telemetry exporter along;
+	// NVIDIA and AMD operators ship theirs inside the operator chart.
+	intelXPUMD := false
+	for _, dep := range byID["intel-device-plugins-operator"].Requires {
+		if dep == "intel-xpumd" {
+			intelXPUMD = true
+		}
+	}
+	if !intelXPUMD {
+		t.Errorf("intel-device-plugins-operator requires = %v, want intel-xpumd", byID["intel-device-plugins-operator"].Requires)
 	}
 	for _, id := range []string{"metrics-server", "traefik", "sealed-secrets", "descheduler"} {
 		if !seen[id] {

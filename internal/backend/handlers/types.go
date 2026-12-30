@@ -149,13 +149,29 @@ type Server struct {
 	scaleMu      sync.Mutex
 	scaleLastAt  map[string]time.Time
 	scaleSamples map[string][]scaleSample
+	// scaleFailAlerted dedups autoscaler.scale-failed per cluster: the
+	// last alerted failure key, cleared by the next successful action.
+	scaleFailAlerted map[string]string
 
-	// degradedMu guards degradedAlerted: per-cluster last reported
-	// degraded state for cluster.degraded/recovered barrelman
-	// alerts (transition-only dispatch from the list-path health
-	// check; in-memory only).
-	degradedMu      sync.Mutex
-	degradedAlerted map[string]bool
+	// degradedMu guards degradedAlerted and unreachableAlerted:
+	// per-cluster last reported health for cluster.degraded/recovered
+	// and cluster.unreachable/reachable barrelman alerts
+	// (transition-only dispatch from the list-path health check;
+	// in-memory only).
+	degradedMu         sync.Mutex
+	degradedAlerted    map[string]bool
+	unreachableAlerted map[string]bool
+
+	// gpuHealthMu guards gpuHealthAlerted: per-cluster last reported
+	// XID error code for gpu.health-degraded/recovered barrelman
+	// alerts (transition-only, in-memory only).
+	gpuHealthMu      sync.Mutex
+	gpuHealthAlerted map[string]string
+
+	// jobStallMu guards jobStall: per-cluster progress marks for the
+	// job.stalled watchdog in the metric history tick.
+	jobStallMu sync.Mutex
+	jobStall   map[string]*jobStallMark
 
 	// readinessMu guards readiness (effective-status probe cache +
 	// singleflight dedup across concurrent list requests; see
@@ -180,14 +196,18 @@ type Server struct {
 	// capacityGroup singleflights concurrent probes per cluster.
 	capacityGroup singleflight.Group
 	// capacityProbe overrides the live probe in tests (nil = k8s).
-	capacityProbe func(ctx context.Context, rec model.ClusterRecord) (cpu int, memMB int)
+	capacityProbe func(ctx context.Context, rec model.ClusterRecord) (cpu int, memMB int, gpu int)
 }
 
 // readinessEntry is one cached effective-status probe result.
 type readinessEntry struct {
-	eff      string
-	checkOk  bool
-	probedAt time.Time
+	eff     string
+	checkOk bool
+	// unreachable marks a probe that failed to connect to or query
+	// the apiserver (as opposed to a cancelled probe, which is
+	// unknown and must not alert).
+	unreachable bool
+	probedAt    time.Time
 }
 
 type multiHandler struct {
@@ -232,7 +252,17 @@ type UpdateClusterSettingsRequest struct {
 	CSIFields *map[string]string `json:"csiFields"`
 	// CSIValues is a pointer for the same omitted-vs-explicit
 	// distinction (raw YAML values override).
-	CSIValues    *string `json:"csiValues"`
+	CSIValues *string `json:"csiValues"`
+	// GPU selects the GPU device-plugin catalog app (type "gpu"); a
+	// pointer so "field omitted" (keep existing) is distinguishable
+	// from an explicit empty value (None).
+	GPU *string `json:"gpu"`
+	// GPUFields is a pointer so "field omitted" (keep existing) is
+	// distinguishable from "field set to empty" (clear it).
+	GPUFields *map[string]string `json:"gpuFields"`
+	// GPUValues is a pointer for the same omitted-vs-explicit
+	// distinction (raw YAML values override).
+	GPUValues    *string `json:"gpuValues"`
 	ControlVIP   string  `json:"controlVIP"`
 	PodCIDR      string  `json:"podCIDR"`
 	NetInterface string  `json:"netInterface"`

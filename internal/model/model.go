@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/ssh"
+	"github.com/goharbormaster/harbormaster/pkg/plugins"
 	"go.yaml.in/yaml/v2"
 )
 
@@ -270,7 +271,17 @@ type ClusterProvisionConfig struct {
 	CSIFields map[string]string `json:"csiFields,omitempty" yaml:"csiFields,omitempty"`
 	// CSIValues is a raw YAML values override applied on top of the
 	// rendered CSI chart values.
-	CSIValues         string        `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	CSIValues string `json:"csiValues,omitempty" yaml:"csiValues,omitempty"`
+	// GPU selects the GPU device-plugin catalog app (type "gpu")
+	// installed once the cluster is up. Empty means None: no GPU
+	// device plugin.
+	GPU string `json:"GPU,omitempty" yaml:"gpu,omitempty"`
+	// GPUFields holds values for the selected GPU app's declared
+	// fields, rendered into its helm values template.
+	GPUFields map[string]string `json:"gpuFields,omitempty" yaml:"gpuFields,omitempty"`
+	// GPUValues is a raw YAML values override applied on top of the
+	// rendered GPU chart values.
+	GPUValues         string        `json:"gpuValues,omitempty" yaml:"gpuValues,omitempty"`
 	PodCIDR           string        `json:"PodCIDR" yaml:"podCIDR"`
 	KubernetesVersion string        `json:"KubernetesVersion" yaml:"kubernetesVersion"`
 	CNI               string        `json:"CNI" yaml:"cni"`
@@ -850,6 +861,9 @@ func (c ClusterConfig) Validate() error {
 		if err := validateDiskMounts(p.label, p.pool.VMConfig.Disks); err != nil {
 			return err
 		}
+		if err := ValidatePoolGPU(p.label, p.pool.Role, p.pool.VMConfig.GPU); err != nil {
+			return err
+		}
 	}
 
 	if err := c.NodeAutoscaler.Validate(); err != nil {
@@ -928,6 +942,21 @@ func validateDiskLayout(poolLabel string, idx int, d Disk) error {
 // validateDiskMounts rejects duplicate mount points within one pool
 // (all nodes in the pool receive the same disks); duplicates within
 // a single disk's mount list count too.
+// ValidatePoolGPU checks one pool's GPU request: only worker nodes may
+// carry GPUs, a set GPU needs a positive count and a known vendor.
+func ValidatePoolGPU(poolLabel string, role NodeRole, g *GPUConfig) error {
+	if g == nil || g.Count <= 0 {
+		return nil
+	}
+	if role != NodeRoleWorker {
+		return fmt.Errorf("%s: GPUs are only supported on worker nodes", poolLabel)
+	}
+	if !plugins.ValidGPUVendor(g.Vendor) {
+		return fmt.Errorf("%s: GPU vendor %q must be one of nvidia, amd, intel, other", poolLabel, g.Vendor)
+	}
+	return nil
+}
+
 func validateDiskMounts(poolLabel string, disks []Disk) error {
 	seen := make(map[string]int)
 	for i, d := range disks {

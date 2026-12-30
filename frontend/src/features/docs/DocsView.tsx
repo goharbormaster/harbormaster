@@ -1,28 +1,11 @@
-import {
-  isValidElement,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
 import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import {
-  BookOpen,
-  Check,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ExternalLink,
-  Link2,
-  ListTree,
-  Search,
-} from "lucide-react";
+  BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Link2, ListTree, Search, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -512,7 +495,7 @@ export function DocsView() {
                 <p className="text-sm text-destructive">
                   {bodyQuery.error instanceof Error ? bodyQuery.error.message : "—"}
                 </p>
-                <Button size="sm" variant="outline" onClick={() => void bodyQuery.refetch()}>
+                <Button size="sm" variant="outline" onClick={() => void bodyQuery.refetch()}><RefreshCw />
                   {t("docs.retry")}
                 </Button>
               </div>

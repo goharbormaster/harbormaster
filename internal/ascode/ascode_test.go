@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/pkg/plugins"
 )
 
 func fixtureLive() LiveData {
@@ -21,7 +22,7 @@ func fixtureLive() LiveData {
 		Config: model.ClusterConfig{
 			ClusterDomain: "prod",
 			ControlPlane:  model.NodePoolConfig{Count: 1, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 2048}},
-			Worker:        model.NodePoolConfig{Count: 2, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 4096}},
+			Worker:        model.NodePoolConfig{Count: 2, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 4096, GPU: &plugins.GPUConfig{Count: 2, Vendor: "nvidia", Type: "A100"}}},
 			Provision: model.ClusterProvisionConfig{
 				KubernetesVersion: "v1.35",
 				CNI:               "flannel",
@@ -92,6 +93,7 @@ func TestValidateFleetSpec(t *testing.T) {
 			Name:     "edge-01",
 			Platform: "vmware-workstation",
 			Conn:     map[string]string{"password": "${VMWARE_PASSWORD}"},
+			Pools:    &PoolsSpec{Worker: PoolSpec{GPU: &plugins.GPUConfig{Count: 1, Vendor: "nvidia"}}},
 		}},
 		Apps: []AppSpec{{Cluster: "edge-01", App: "grafana", Namespace: "monitoring"}},
 	}
@@ -117,6 +119,12 @@ func TestValidateFleetSpec(t *testing.T) {
 			s.Clusters[0].ExistingNodes = []ExistingNodeSpec{{IP: "192.0.2.10", Role: "worker"}}
 		},
 		"bad version": func(s *FleetSpec) { s.Version = 2 },
+		"gpu on control plane": func(s *FleetSpec) {
+			s.Clusters[0].Pools = &PoolsSpec{ControlPlane: PoolSpec{GPU: &plugins.GPUConfig{Count: 1, Vendor: "nvidia"}}}
+		},
+		"unknown gpu vendor": func(s *FleetSpec) {
+			s.Clusters[0].Pools = &PoolsSpec{Worker: PoolSpec{GPU: &plugins.GPUConfig{Count: 1, Vendor: "quantum"}}}
+		},
 	}
 	for name, mutate := range cases {
 		spec := &FleetSpec{
@@ -222,5 +230,28 @@ func TestPlanClassifications(t *testing.T) {
 	res = Plan(empty, live)
 	if e := findEntry(t, res, "cluster", "edge-01"); e.Action != ActionRemoved {
 		t.Errorf("dropped cluster action = %s, want removed-from-file", e.Action)
+	}
+}
+
+func TestPlanPoolGPU(t *testing.T) {
+	live := BuildExport(fixtureLive())
+
+	// Same GPU expressed two ways (unset taint vs explicit default) is no drift.
+	want := BuildExport(fixtureLive())
+	yes := true
+	want.Clusters[0].Pools.Worker.GPU.Taint = &yes
+	if res := Plan(want, live); res.Drift {
+		t.Fatalf("default taint must not drift: %+v", res.Entries)
+	}
+
+	// A changed GPU count is a structural pool change: blocked.
+	want = BuildExport(fixtureLive())
+	want.Clusters[0].Pools.Worker.GPU.Count = 3
+	res := Plan(want, live)
+	if !res.Drift {
+		t.Fatal("gpu count change must drift")
+	}
+	if e := findEntry(t, res, "cluster", "edge-01"); e.Action != ActionBlocked || !strings.Contains(e.Detail, "gpu") {
+		t.Errorf("gpu change action = %s (%s), want blocked on gpu", e.Action, e.Detail)
 	}
 }

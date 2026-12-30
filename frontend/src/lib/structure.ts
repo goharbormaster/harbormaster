@@ -209,6 +209,14 @@ const ROW_H = 136;
 /** Rough text width (no DOM in the layout): Segoe UI vs monospace metrics. */
 const textW = (s: string, size: number, mono = false) => s.length * size * (mono ? 0.6 : 0.53);
 
+/** Truncates text with an ellipsis so it fits maxPx at the given font size. */
+export function fitText(s: string, maxPx: number, size: number, mono = false): string {
+  if (textW(s, size, mono) <= maxPx) return s;
+  let out = s;
+  while (out.length > 1 && textW(out + "…", size, mono) > maxPx) out = out.slice(0, -1);
+  return out + "…";
+}
+
 /**
  * Layered layout: layers by longest path (dependencies below dependents),
  * rows ordered by a barycenter sweep to keep edges from crossing, and the
@@ -388,9 +396,29 @@ export interface TreeNode {
 
 export type ObjectHealth = "healthy" | "progressing" | "failed" | "unknown";
 
+const NEGATIVE_CONDITION = /(fail|error|crash|evicted|backoff|unavailable|notready|not ready|forbidden|degraded)/;
+const PROGRESS_CONDITION = /(progress|updating|creating|reconcil|scaling)/;
+
+/**
+ * Rewrites a "Type=True|False" condition summary (the backend keeps the last
+ * condition) into plain health words. Polarity matters: ClusterPolicy ends
+ * with "Error=False" while being Ready=True, so a False negative condition
+ * is a pass, not a failure.
+ */
+function conditionHealth(type: string, on: boolean): string {
+  if (NEGATIVE_CONDITION.test(type)) return on ? "error" : "ready";
+  if (PROGRESS_CONDITION.test(type)) return on ? "progressing" : "ready";
+  return on ? "ready" : "progressing";
+}
+
 /** Coarse health of one object from its status text. */
 export function objectHealth(item: ObjectItem): ObjectHealth {
-  const s = String(item.status ?? "").toLowerCase();
+  const raw = String(item.status ?? "").toLowerCase();
+  // "Ready: 1/2" workload rollup: healthy only when every replica is ready.
+  const ready = /^ready: (\d+)\/(\d+)$/.exec(raw);
+  if (ready) return Number(ready[1]) >= Number(ready[2]) && Number(ready[2]) > 0 ? "healthy" : "progressing";
+  const cond = /^([a-z][a-z ]*?)=(true|false)$/.exec(raw);
+  const s = cond ? conditionHealth(cond[1], cond[2] === "true") : raw;
   if (/(fail|error|crash|evicted|backoff|unavailable|notready|not ready|forbidden)/.test(s)) return "failed";
   if (/(pending|progressing|creating|init|terminat|waiting|updating|scaling)/.test(s)) return "progressing";
   if (/(running|ready|active|available|deployed|bound|complete|succeeded|healthy)/.test(s)) return "healthy";

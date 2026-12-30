@@ -33,11 +33,12 @@ dpkg_lock_free() {
 		fi
 		return 0
 	fi
-	for pid in $(pgrep -f 'unattended-upgrad[e]' 2>/dev/null); do
-		if [ "$pid" != "$$" ]; then
-			return 1
-		fi
-	done
+	# No fuser: the only expected holder is the first-boot
+	# unattended-upgrades service, so ask systemd instead of matching
+	# process names (pgrep -f also matches this script's own shell).
+	if systemctl is-active --quiet unattended-upgrades 2>/dev/null; then
+		return 1
+	fi
 	return 0
 }
 
@@ -273,5 +274,8 @@ func buildOSAwareInstallScript(k8sVersion, criScript, runtimeService string) (st
 	if err := nodeInstallScriptTmpl.Execute(&buf, data); err != nil {
 		return "", fmt.Errorf("render node install script: %w", err)
 	}
-	return buf.String(), nil
+	// A Windows checkout gives the template and catalog scripts CRLF
+	// endings; the trailing CR then sticks to the last word of a line
+	// ("containerd.service\r") and breaks systemctl and friends.
+	return strings.ReplaceAll(buf.String(), "\r\n", "\n"), nil
 }

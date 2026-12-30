@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { X, ChevronLeft, ChevronRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
 import { useT } from "@/i18n";
@@ -231,16 +232,17 @@ export function Tutorial() {
         <h3 className="text-base font-bold">{t(step.titleKey)}</h3>
         <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{t(step.textKey)}</p>
         <div className="mt-4 flex items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={finish}>
+          <Button type="button" variant="ghost" size="sm" onClick={finish}><X />
             {t("tutorial.skip")}
           </Button>
           <div className="ml-auto flex gap-2">
             {!isFirst ? (
-              <Button type="button" variant="outline" size="sm" onClick={back}>
+              <Button type="button" variant="outline" size="sm" onClick={back}><ChevronLeft />
                 {t("tutorial.back")}
               </Button>
             ) : null}
             <Button type="button" size="sm" onClick={next}>
+              {isLast ? <Check /> : <ChevronRight />}
               {isLast ? t("tutorial.finish") : t("tutorial.next")}
             </Button>
           </div>

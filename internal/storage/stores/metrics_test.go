@@ -19,7 +19,9 @@ func TestMetricSampleStoreRoundTrip(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Minute)
 	if err := s.Append(ctx, []model.MetricSample{
 		{ClusterID: "c1", Timestamp: now, CPUPercent: 1.5, MemPercent: 10, Pods: 3},
-		{ClusterID: "c2", Timestamp: now, CPUPercent: 2.5, MemPercent: 20},
+		{ClusterID: "c2", Timestamp: now, CPUPercent: 2.5, MemPercent: 20,
+			GPUUtilPercent: 42, GPUMemUsedMB: 2560, GPUMemTotalMB: 16896, GPUTempC: 49, GPUPowerW: 22.5,
+			GPUSMActivePercent: 12, GPUTensorActivePercent: 3},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +41,9 @@ func TestMetricSampleStoreRoundTrip(t *testing.T) {
 	if len(list) != 1 || list[0].CPUPercent != 9 {
 		t.Fatalf("c1 samples = %+v", list)
 	}
-	if list, _ := s2.List(ctx, "c2", now); len(list) != 1 {
+	// GPU device telemetry survives the store round-trip too.
+	if list, _ := s2.List(ctx, "c2", now); len(list) != 1 || list[0].GPUUtilPercent != 42 ||
+		list[0].GPUMemUsedMB != 2560 || list[0].GPUTempC != 49 || list[0].GPUPowerW != 22.5 {
 		t.Fatalf("c2 samples = %+v", list)
 	}
 	// Prune drops old rows for every cluster.

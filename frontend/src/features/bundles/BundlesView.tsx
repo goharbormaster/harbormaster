@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Layers, Package, Upload } from "lucide-react";
+import { Layers, Package, Upload, Info } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -115,7 +115,7 @@ export function BundlesView() {
               catalog={byId}
               meta={bundle.version || ""}
               action={
-                <Button variant="outline" size="sm" onClick={() => setSelected(bundle.id)}>
+                <Button variant="outline" size="sm" onClick={() => setSelected(bundle.id)}><Info />
                   {t("common.info")}
                 </Button>
               }

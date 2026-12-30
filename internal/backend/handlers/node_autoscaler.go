@@ -37,6 +37,8 @@ type scaleInputs struct {
 	cfg         model.NodeAutoscalerConfig
 	workers     int
 	sig         k8s.ScaleSignals
+	gpu         bool    // the worker pool provisions GPU nodes
+	gpuTainted  bool    // ... and they are tainted (GPU workloads only)
 	avgCPU      float64 // average over the utilization window (current sample included)
 	avgMem      float64
 	utilSamples int
@@ -63,9 +65,19 @@ func decideNodeScale(in scaleInputs) scaleDecision {
 	}
 
 	upUtil := cfg.ScaleUpUtilization()
-	if !atMax {
+	// GPU demand is special: a tainted GPU pool only takes GPU
+	// workloads, so only GPU demand justifies another GPU node, and a
+	// non-GPU pool can never satisfy GPU demand - adding a node would
+	// not help.
+	nonGPUUnsat := in.sig.PendingDemand - in.sig.GPUInsufficient
+	if in.gpu && in.gpuTainted && !atMax {
 		switch {
-		case in.sig.PendingDemand > 0:
+		case in.sig.GPUInsufficient > 0:
+			return scaleDecision{action: "up", reason: "gpu-demand"}
+		}
+	} else if !atMax {
+		switch {
+		case nonGPUUnsat > 0:
 			return scaleDecision{action: "up", reason: "unschedulable-pods"}
 		case in.sig.PressureNodes > 0:
 			return scaleDecision{action: "up", reason: "node-pressure"}
@@ -76,9 +88,17 @@ func decideNodeScale(in scaleInputs) scaleDecision {
 			return scaleDecision{action: "up", reason: "pod-capacity"}
 		}
 	}
+	if !in.gpu && in.sig.GPUInsufficient > 0 && nonGPUUnsat <= 0 {
+		return scaleDecision{reason: "gpu-demand-without-gpu-pool"}
+	}
 
 	if cfg.ScaleDownEnabled && in.workers > cfg.MinWorkers &&
 		in.sig.PendingDemand == 0 && in.sig.PressureNodes == 0 {
+		// A node holding a GPU job is busy even when the job is idle
+		// on CPU: never scale it away.
+		if in.gpu && in.sig.GPUAllocated > 0 {
+			return scaleDecision{reason: "gpu-allocated"}
+		}
 		downUtil := cfg.ScaleDownUtilization()
 		podCapIdle := in.sig.PodCapacityPercent == 0 || in.sig.PodCapacityPercent < downUtil
 		if in.avgCPU < downUtil && in.avgMem < downUtil && podCapIdle {
@@ -162,11 +182,17 @@ func (s *Server) reconcileNodeAutoscaler(ctx context.Context, rec model.ClusterR
 	// Only VM workers are scalable: bare-metal nodes are fixed
 	// physical capacity and do not count toward min/max bounds.
 	workers := countVMWorkers(rec)
+	gpuPool := rec.Config.Worker.VMConfig.GPU
 	decision := decideNodeScale(scaleInputs{
 		cfg: cfg, workers: workers, sig: sig,
+		gpu: gpuPool != nil && gpuPool.Count > 0, gpuTainted: gpuPool.Tainted(),
 		avgCPU: avgCPU, avgMem: avgMem, utilSamples: samples,
 		lastAction: s.lastScaleAction(rec.ID), now: now,
 	})
+	if decision.reason == "gpu-demand-without-gpu-pool" {
+		slog.Warn("node autoscaler: GPU demand but the worker pool has no GPU; not scaling",
+			"cluster", rec.Name, "gpuInsufficient", sig.GPUInsufficient)
+	}
 
 	switch decision.action {
 	case "up":
@@ -185,12 +211,14 @@ func (s *Server) autoscaleUp(ctx context.Context, client *k8s.Client, rec model.
 	// the visible demand signal and pins the name the VM will get.
 	node := model.Node{Name: nodeName, Role: model.NodeRoleWorker}
 	if err := client.EnsureNodePlaceholder(ctx, rec, node); err != nil {
+		s.noteScaleFailure(rec, "up", nodeName, "placeholder", err.Error())
 		slog.Warn("node autoscaler: cannot create placeholder pod; will retry",
 			"cluster", rec.Name, "node", nodeName, "error", err)
 		return
 	}
 	cpu, ram, disks, networks, template, err := resolveAddNodeConfig(rec, AddNodeRequest{Role: string(model.NodeRoleWorker)})
 	if err != nil {
+		s.noteScaleFailure(rec, "up", nodeName, "config", err.Error())
 		slog.Warn("node autoscaler: cannot resolve worker pool defaults",
 			"cluster", rec.Name, "error", err)
 		return
@@ -205,6 +233,7 @@ func (s *Server) autoscaleUp(ctx context.Context, client *k8s.Client, rec model.
 		return
 	}
 	s.markScaleAction(rec.ID)
+	s.noteScaleSuccess(rec)
 	slog.Info("node autoscaler: scaling up worker pool",
 		"cluster", rec.Name, "node", nodeName, "reason", reason)
 	s.dispatchAutoscalerAlert(rec, "autoscaler.scale-up", nodeName, reason)
@@ -224,6 +253,7 @@ func (s *Server) autoscaleDown(ctx context.Context, rec model.ClusterRecord, rea
 		return
 	}
 	if _, _, msg := validateDeleteTargets(rec, []string{target}); msg != "" {
+		s.noteScaleFailure(rec, "down", target, "refused", msg)
 		slog.Debug("node autoscaler: scale-down target refused", "cluster", rec.Name, "node", target, "error", msg)
 		return
 	}
@@ -231,6 +261,7 @@ func (s *Server) autoscaleDown(ctx context.Context, rec model.ClusterRecord, rea
 		return
 	}
 	s.markScaleAction(rec.ID)
+	s.noteScaleSuccess(rec)
 	slog.Info("node autoscaler: scaling down worker pool",
 		"cluster", rec.Name, "node", target, "reason", reason)
 	s.dispatchAutoscalerAlert(rec, "autoscaler.scale-down", target, reason)
@@ -251,6 +282,37 @@ func (s *Server) dispatchAutoscalerAlert(rec model.ClusterRecord, event, nodeNam
 		Timestamp: time.Now().UTC(),
 		Labels:    map[string]string{"action": "autoscaler", "node": nodeName, "reason": reason},
 	})
+}
+
+// noteScaleFailure raises autoscaler.scale-failed once per failure
+// streak: key identifies the failure and the next successful action
+// clears it, so a persistent error alerts once instead of every tick.
+func (s *Server) noteScaleFailure(rec model.ClusterRecord, action, nodeName, key, detail string) {
+	s.scaleMu.Lock()
+	if s.scaleFailAlerted == nil {
+		s.scaleFailAlerted = map[string]string{}
+	}
+	prev := s.scaleFailAlerted[rec.ID]
+	s.scaleFailAlerted[rec.ID] = key
+	s.scaleMu.Unlock()
+	if prev == key {
+		return
+	}
+	go s.DispatchAlert(model.Alert{
+		Event: "autoscaler.scale-failed", Severity: "warning",
+		Title:     fmt.Sprintf("Autoscaler could not scale %s on %s", action, rec.Name),
+		Body:      detail,
+		ClusterID: rec.ID, ClusterName: rec.Name, Action: "autoscaler",
+		Timestamp: time.Now().UTC(),
+		Labels:    map[string]string{"action": "autoscaler", "node": nodeName, "reason": key},
+	})
+}
+
+// noteScaleSuccess clears the failure dedup so a later failure alerts again.
+func (s *Server) noteScaleSuccess(rec model.ClusterRecord) {
+	s.scaleMu.Lock()
+	delete(s.scaleFailAlerted, rec.ID)
+	s.scaleMu.Unlock()
 }
 
 // --- Utilization samples & cooldown state (in-memory per process) ---

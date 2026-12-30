@@ -27,6 +27,7 @@ export function ClustersScopeTable({ clusters }: { clusters: MonitoringCluster[]
           <TableHead>{t("monitoring.col.nodes")}</TableHead>
           <TableHead>{t("monitoring.col.cpu")}</TableHead>
           <TableHead>{t("monitoring.col.memory")}</TableHead>
+          <TableHead>{t("monitoring.col.gpu")}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -74,6 +75,15 @@ export function ClustersScopeTable({ clusters }: { clusters: MonitoringCluster[]
             <TableCell>
               {c.liveMemoryMB || c.memoryMB ? (
                 <span className="tabular-nums">{fmtGB(c.liveMemoryMB || c.memoryMB)}</span>
+              ) : (
+                <span className="text-xs text-muted-foreground">n/a</span>
+              )}
+            </TableCell>
+            <TableCell className="tabular-nums">
+              {c.liveGpu || c.gpu ? (
+                <>
+                  {c.liveGpu || c.gpu} <span className="text-xs text-muted-foreground">GPU</span>
+                </>
               ) : (
                 <span className="text-xs text-muted-foreground">n/a</span>
               )}

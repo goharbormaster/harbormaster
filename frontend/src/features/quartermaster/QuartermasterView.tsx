@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Link2, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Link2, Plus, Trash2, RefreshCw, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -194,7 +194,7 @@ export function QuartermasterView() {
               className="justify-self-end"
               disabled={!canWrite || !name.trim() || !secret || createMutation.isPending}
               onClick={() => createMutation.mutate()}
-            >
+            ><Plus />
               {t("quartermaster.create")}
             </Button>
           </div>
@@ -362,7 +362,7 @@ function CredentialRow({
               variant="outline"
               disabled={!rotateSecret || rotateMutation.isPending}
               onClick={() => rotateMutation.mutate()}
-            >
+            ><RefreshCw />
               {t("quartermaster.rotate")}
             </Button>
           </div>
@@ -390,7 +390,7 @@ function CredentialRow({
               variant="outline"
               disabled={metadataMutation.isPending}
               onClick={() => metadataMutation.mutate()}
-            >
+            ><Save />
               {t("quartermaster.metadata.save")}
             </Button>
           </div>

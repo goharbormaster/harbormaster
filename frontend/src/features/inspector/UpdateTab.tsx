@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CircleCheck, RefreshCw, Rocket } from "lucide-react";
+import { CircleCheck, RefreshCw, Rocket, ArrowUpCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -475,7 +475,7 @@ export function UpdateTab({
                                           namespace: f.appNamespace || "",
                                         })
                                       }
-                                    >
+                                    ><ArrowUpCircle />
                                       {t("update.apply.update")}
                                     </Button>
                                   ) : (
@@ -629,7 +629,7 @@ export function UpdateTab({
                                   latest: a.latestVersion || "",
                                 })
                               }
-                            >
+                            ><ArrowUpCircle />
                               {t("update.update")}
                             </Button>
                           ) : (

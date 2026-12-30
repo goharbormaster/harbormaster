@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X, LogIn } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -167,13 +168,13 @@ export function OidcConnectModal({
           </p>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
           <Button
             disabled={!canSubmit || connectMutation.isPending}
             onClick={() => connectMutation.mutate()}
-          >
+          ><LogIn />
             {t("cluster.oidc.submit")}
           </Button>
         </DialogFooter>

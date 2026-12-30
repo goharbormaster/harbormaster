@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Save, Play, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -214,7 +215,7 @@ export function UserSettingsDialog({
             </div>
             {editable ? (
               <div className="mt-3 flex justify-end">
-                <Button onClick={() => void saveProfile()} disabled={saving}>
+                <Button onClick={() => void saveProfile()} disabled={saving}><Save />
                   {t("ui.save.profile")}
                 </Button>
               </div>
@@ -341,10 +342,10 @@ export function UserSettingsDialog({
               onClose();
               window.dispatchEvent(new CustomEvent(START_TUTORIAL_EVENT));
             }}
-          >
+          ><Play />
             {t("tutorial.replay")}
           </Button>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("jobs.close")}
           </Button>
         </DialogFooter>

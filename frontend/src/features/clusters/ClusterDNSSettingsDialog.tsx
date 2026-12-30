@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X, Save } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -94,10 +95,10 @@ export function ClusterDNSSettingsDialog({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button disabled={save.isPending} onClick={() => save.mutate()}><Save />
             {t("networks.save")}
           </Button>
         </DialogFooter>

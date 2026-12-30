@@ -28,6 +28,7 @@ export function ClusterHeader({
   criValue,
   cniValue,
   csiValue,
+  gpuValue,
   children,
 }: {
   cluster: ClusterRecord;
@@ -38,6 +39,7 @@ export function ClusterHeader({
   criValue: string;
   cniValue: string;
   csiValue: string;
+  gpuValue: string;
   /** Lifecycle action buttons rendered between the title and the strips. */
   children?: ReactNode;
 }) {
@@ -85,6 +87,7 @@ export function ClusterHeader({
         <ConfigTile label={t("common.cri.container.runtime")}>{criValue}</ConfigTile>
         <ConfigTile label={t("common.cni.network.plugin")}>{cniValue}</ConfigTile>
         <ConfigTile label={t("common.csi.storage.driver")}>{csiValue}</ConfigTile>
+        <ConfigTile label={t("common.gpu.device.plugin")}>{gpuValue}</ConfigTile>
       </div>
     </>
   );

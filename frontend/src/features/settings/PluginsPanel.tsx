@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ export function PluginsPanel({
             {t("settings.installed.drydock.binaries.and.the.connection")}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={onOpenDrydocks}>
+        <Button variant="outline" size="sm" onClick={onOpenDrydocks}><ExternalLink />
           {t("settings.open.drydocks")}
         </Button>
       </div>

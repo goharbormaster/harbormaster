@@ -14,6 +14,17 @@ interface MetricPoint {
   ts: number;
   cpuPct: number;
   memPct: number;
+  /** Live accelerator telemetry from a vendor metrics exporter, if any. */
+  gpu?: GpuPoint;
+}
+
+interface GpuPoint {
+  util: number;
+  sm: number;
+  tensor: number;
+  memUsedMB: number;
+  tempC: number;
+  powerW: number;
 }
 
 const MAX_METRIC_POINTS = 360;
@@ -41,17 +52,28 @@ export function OverviewTab({
   const metrics = data?.metrics;
   const cpuPercent = metrics?.cpuPercent;
   const memPercent = metrics?.memPercent;
+  const gpuDevice = metrics?.gpuDevice;
   useEffect(() => {
-    if (cpuPercent === undefined && memPercent === undefined) return;
+    if (cpuPercent === undefined && memPercent === undefined && gpuDevice === undefined) return;
     const cpuPct = Math.min(100, Math.max(0, Number(cpuPercent || 0)));
     const memPct = Math.min(100, Math.max(0, Number(memPercent || 0)));
+    const gpu = gpuDevice
+      ? {
+          util: gpuDevice.utilPercent,
+          sm: gpuDevice.smActivePercent,
+          tensor: gpuDevice.tensorActivePercent,
+          memUsedMB: gpuDevice.memUsedMB,
+          tempC: gpuDevice.tempC,
+          powerW: gpuDevice.powerW,
+        }
+      : undefined;
     const ts = Date.now();
     setNow(ts);
     setPoints((hist) => {
-      const next = [...hist, { ts, cpuPct, memPct }];
+      const next = [...hist, { ts, cpuPct, memPct, gpu }];
       return next.length > MAX_METRIC_POINTS ? next.slice(next.length - MAX_METRIC_POINTS) : next;
     });
-  }, [cpuPercent, memPercent]);
+  }, [cpuPercent, memPercent, gpuDevice]);
 
   const crds = (data?.resources || []).filter((r) => r.isCustom);
   const m = data?.metrics;
@@ -70,6 +92,19 @@ export function OverviewTab({
     ts: new Date(sm.timestamp).getTime(),
     cpuPct: Math.round(sm.cpuPercent * 10) / 10,
     memPct: Math.round(sm.memPercent * 10) / 10,
+    // Device telemetry is persisted too now, so a refreshed page still
+    // has GPU history; samples without an exporter carry no gpu object.
+    gpu:
+      sm.gpuUtilPercent || sm.gpuMemUsedMB || sm.gpuTempC || sm.gpuPowerW
+        ? {
+            util: sm.gpuUtilPercent ?? 0,
+            sm: sm.gpuSMActivePercent ?? 0,
+            tensor: sm.gpuTensorActivePercent ?? 0,
+            memUsedMB: sm.gpuMemUsedMB ?? 0,
+            tempC: sm.gpuTempC ?? 0,
+            powerW: sm.gpuPowerW ?? 0,
+          }
+        : undefined,
   }));
   // The stored history is the base for every range (survives reloads);
   // local samples newer than the last stored one are appended.
@@ -80,6 +115,21 @@ export function OverviewTab({
   const pointLabels = visiblePoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
   const cpuPct = Math.min(100, Math.max(0, Number(m?.cpuPercent || 0)));
   const memPct = Math.min(100, Math.max(0, Number(m?.memPercent || 0)));
+  // The GPU card only makes sense when the cluster advertises accelerators
+  // (live) or a vendor metrics exporter reported some.
+  const hasGPU = Number(m?.gpuTotal || 0) > 0 || !!m?.gpuDevice;
+  // Vendor-neutral telemetry from whatever GPU metrics exporter is running
+  // (NVIDIA DCGM, AMD device-metrics-exporter, Intel XPUM).
+  const gd = m?.gpuDevice;
+  // Device telemetry now comes from the stored history plus the live tail
+  // newer than the last stored sample (same merge as CPU/memory).
+  const gpuPoints = [
+    ...serverPoints.filter((p) => p.gpu),
+    ...points.filter((p) => p.gpu && p.ts > lastStored && p.ts >= windowStart),
+  ].filter((p) => p.ts >= windowStart);
+  const gpuLabels = gpuPoints.map((p) => metricTimeLabel(p.ts, activeRange.minutes));
+  const gpuSeries = (pick: (g: GpuPoint) => number) =>
+    gpuPoints.map((p) => (p.gpu ? pick(p.gpu) : 0));
 
   return (
     <div>
@@ -166,6 +216,7 @@ export function OverviewTab({
             <TrendChart
               height={220}
               yMax={100}
+              unit="%"
               labels={pointLabels}
               series={[
                 {
@@ -194,6 +245,7 @@ export function OverviewTab({
             <TrendChart
               height={220}
               yMax={100}
+              unit="%"
               labels={pointLabels}
               series={[
                 {
@@ -202,10 +254,101 @@ export function OverviewTab({
                   values: visiblePoints.map((pt) => pt.memPct),
                 },
               ]}
-              emptyText="—"
+              emptyText="-"
             />
           </CardContent>
         </Card>
+        {hasGPU ? (
+          <Card className="lg:col-span-2">
+            <CardContent className="pt-4">
+              <div className="mb-2 flex items-baseline justify-between">
+                <div>
+                  <strong>{t("inspector.cluster.gpu.telemetry")}</strong>{" "}
+                  <span className="text-xs text-muted-foreground">
+                    {gd
+                      ? t("inspector.cluster.gpu.devices", { count: gd.devices })
+                      : t("inspector.cluster.gpu.noExporter")}
+                  </span>
+                </div>
+              </div>
+              {gd ? (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <TrendChart
+                    height={160}
+                    yMax={100}
+                    unit="%"
+                    labels={gpuLabels}
+                    series={[
+                      {
+                        label: t("inspector.cluster.gpu.util"),
+                        color: "var(--primary)",
+                        values: gpuSeries((g) => g.util),
+                      },
+                      ...(gd.smActivePercent > 0
+                        ? [
+                            {
+                              label: t("inspector.cluster.gpu.sm"),
+                              color: "var(--accent-blue)",
+                              values: gpuSeries((g) => g.sm),
+                            },
+                          ]
+                        : []),
+                      ...(gd.tensorActivePercent > 0
+                        ? [
+                            {
+                              label: t("inspector.cluster.gpu.tensor"),
+                              color: "var(--success)",
+                              values: gpuSeries((g) => g.tensor),
+                            },
+                          ]
+                        : []),
+                    ]}
+                    emptyText="-"
+                  />
+                  <TrendChart
+                    height={160}
+                    unit=" MiB"
+                    labels={gpuLabels}
+                    series={[
+                      {
+                        label: t("inspector.cluster.gpu.memory"),
+                        color: "var(--accent-blue)",
+                        values: gpuSeries((g) => g.memUsedMB),
+                      },
+                    ]}
+                    emptyText="-"
+                  />
+                  <TrendChart
+                    height={160}
+                    unit=" °C"
+                    labels={gpuLabels}
+                    series={[
+                      {
+                        label: t("inspector.cluster.gpu.temp"),
+                        color: "var(--warn)",
+                        values: gpuSeries((g) => g.tempC),
+                      },
+                    ]}
+                    emptyText="-"
+                  />
+                  <TrendChart
+                    height={160}
+                    unit=" W"
+                    labels={gpuLabels}
+                    series={[
+                      {
+                        label: t("inspector.cluster.gpu.power"),
+                        color: "var(--danger)",
+                        values: gpuSeries((g) => g.powerW),
+                      },
+                    ]}
+                    emptyText="-"
+                  />
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        ) : null}
       </div>
     </div>
   );

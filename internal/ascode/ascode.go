@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/goharbormaster/harbormaster/internal/model"
+	"github.com/goharbormaster/harbormaster/pkg/plugins"
 	"gopkg.in/yaml.v3"
 )
 
@@ -70,6 +71,9 @@ type PoolSpec struct {
 	Count int `yaml:"count"`
 	CPU   int `yaml:"cpu,omitempty"`
 	RAM   int `yaml:"ram,omitempty"`
+	// GPU attaches accelerators to every node of the pool (worker pool
+	// only) - same shape as the API's pool GPU config.
+	GPU *plugins.GPUConfig `yaml:"gpu,omitempty"`
 }
 
 type PoolsSpec struct {
@@ -99,6 +103,9 @@ type ProvisionSpec struct {
 	CSI               string            `yaml:"csi,omitempty"`
 	CSIFields         map[string]string `yaml:"csiFields,omitempty"`
 	CSIValues         string            `yaml:"csiValues,omitempty"`
+	GPU               string            `yaml:"gpu,omitempty"`
+	GPUFields         map[string]string `yaml:"gpuFields,omitempty"`
+	GPUValues         string            `yaml:"gpuValues,omitempty"`
 	ControlVIP        string            `yaml:"controlVIP,omitempty"`
 	PodCIDR           string            `yaml:"podCIDR,omitempty"`
 	NetInterface      string            `yaml:"netInterface,omitempty"`
@@ -437,6 +444,24 @@ func Validate(spec *FleetSpec) error {
 		}
 		if c.Pools != nil && (c.Pools.ControlPlane.Count < 0 || c.Pools.Worker.Count < 0 || c.Pools.LB.Count < 0) {
 			fail("%s: pool counts must be >= 0", where)
+		}
+		if c.Pools != nil {
+			for _, pool := range []struct {
+				name string
+				spec PoolSpec
+			}{
+				{"controlPlane", c.Pools.ControlPlane},
+				{"worker", c.Pools.Worker},
+				{"lb", c.Pools.LB},
+			} {
+				role := model.NodeRoleControlPlane
+				if pool.name == "worker" {
+					role = model.NodeRoleWorker
+				}
+				if err := model.ValidatePoolGPU(pool.name, role, pool.spec.GPU); err != nil {
+					fail("%s.pools: %v", where, err)
+				}
+			}
 		}
 	}
 

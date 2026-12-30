@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { X, Save } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -110,10 +111,10 @@ export function ResourceYamlDialog({
           />
         </div>
         <DialogFooter className="shrink-0">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={!canWrite || save.isPending} onClick={onSave}>
+          <Button disabled={!canWrite || save.isPending} onClick={onSave}><Save />
             {save.isPending ? "Saving..." : t("inspector.save.changes")}
           </Button>
         </DialogFooter>

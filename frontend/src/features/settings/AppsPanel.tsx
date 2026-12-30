@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Trash2, RefreshCw, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,7 +80,7 @@ export function AppsPanel({
           size="sm"
           disabled={!canSync || syncMutation.isPending || dirty}
           onClick={() => syncMutation.mutate()}
-        >
+        ><RefreshCw />
           {t("settings.app.repo.sync")}
         </Button>
       </div>
@@ -174,7 +174,7 @@ export function AppsPanel({
               { name: "", source: "", path: "", branch: "" },
             ])
           }
-        >
+        ><Plus />
           {t("settings.app.repo.add")}
         </Button>
       </div>

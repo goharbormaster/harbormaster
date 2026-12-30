@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { Trash2, Plus, Pencil, Save, X, KeyRound, Ban } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -334,11 +335,11 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
         {canWrite ? (
           <div className="flex gap-2">
             {selectedGroups.length > 0 ? (
-              <Button size="sm" variant="destructive" onClick={removeSelectedGroups}>
+              <Button size="sm" variant="destructive" onClick={removeSelectedGroups}><Trash2 />
                 {t("settings.remove.selected")} ({selectedGroups.length})
               </Button>
             ) : null}
-            <Button size="sm" onClick={openNewGroup}>
+            <Button size="sm" onClick={openNewGroup}><Plus />
               {t("settings.add.group")}
             </Button>
           </div>
@@ -396,7 +397,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-2">
-                        <Button variant="outline" size="sm" onClick={() => openEditGroup(group)}>
+                        <Button variant="outline" size="sm" onClick={() => openEditGroup(group)}><Pencil />
                           {t("settings.edit")}
                         </Button>
                         {canWrite && !builtinGroupNames.has(group.name) ? (
@@ -417,7 +418,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
                                 },
                               })
                             }
-                          >
+                          ><Trash2 />
                             {t("apps.delete")}
                           </Button>
                         ) : null}
@@ -468,10 +469,10 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
             )}
           </div>
           <div className="mt-3 flex gap-2">
-            <Button disabled={saveGroup.isPending} onClick={() => saveGroup.mutate()}>
+            <Button disabled={saveGroup.isPending} onClick={() => saveGroup.mutate()}><Save />
               {t("settings.save.group")}
             </Button>
-            <Button variant="outline" onClick={() => setEditingGroupName(null)}>
+            <Button variant="outline" onClick={() => setEditingGroupName(null)}><X />
               {t("settings.cancel")}
             </Button>
           </div>
@@ -484,11 +485,11 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
         {canWrite ? (
           <div className="flex gap-2">
             {selectedUsers.length > 0 ? (
-              <Button size="sm" variant="destructive" onClick={removeSelectedUsers}>
+              <Button size="sm" variant="destructive" onClick={removeSelectedUsers}><Trash2 />
                 {t("settings.remove.selected")} ({selectedUsers.length})
               </Button>
             ) : null}
-            <Button size="sm" onClick={openNewUser}>
+            <Button size="sm" onClick={openNewUser}><Plus />
               {t("settings.add.user")}
             </Button>
           </div>
@@ -560,12 +561,12 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
                           onClick={() =>
                             setTokensForUserId((cur) => (cur === user.id ? null : user.id))
                           }
-                        >
+                        ><KeyRound />
                           {t("settings.api.tokens")}
                         </Button>
                         {canWrite ? (
                           <>
-                            <Button variant="outline" size="sm" onClick={() => openEditUser(user)}>
+                            <Button variant="outline" size="sm" onClick={() => openEditUser(user)}><Pencil />
                               {t("settings.edit")}
                             </Button>
                             <Button
@@ -585,7 +586,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
                                   },
                                 })
                               }
-                            >
+                            ><Trash2 />
                               {t("apps.delete")}
                             </Button>
                           </>
@@ -630,7 +631,7 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
                                   size="sm"
                                   disabled={revokeToken.isPending}
                                   onClick={() => revokeToken.mutate(token)}
-                                >
+                                ><Ban />
                                   {t("settings.revoke")}
                                 </Button>
                               ) : null}
@@ -761,10 +762,10 @@ export function UsersPanel({ canWrite }: { canWrite: boolean }) {
             {t("settings.disabled.block.sign.in.and.tokens")}
           </label>
           <div className="mt-3 flex gap-2">
-            <Button disabled={saveUser.isPending} onClick={() => saveUser.mutate()}>
+            <Button disabled={saveUser.isPending} onClick={() => saveUser.mutate()}><Save />
               {t("settings.save.user")}
             </Button>
-            <Button variant="outline" onClick={() => setEditingUserId(null)}>
+            <Button variant="outline" onClick={() => setEditingUserId(null)}><X />
               {t("settings.cancel")}
             </Button>
           </div>

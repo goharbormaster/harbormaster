@@ -63,13 +63,27 @@ export interface InstallAppSpec {
   valuesYaml?: string;
 }
 
+/** Per-pool GPU request (mirrors model.GPUConfig). Count is per node. */
+export interface GPUSpec {
+  count: number;
+  vendor: string; // nvidia | amd | intel | other
+  type: string;
+  /** NoSchedule taint harbormaster.io/gpu on the nodes (default on). */
+  taint: boolean;
+  /** Drydock "gpu"-target per-node fields by key (GPUConfig.Device). */
+  params: Record<string, string>;
+}
+
 export interface PoolSpec {
   count: number;
   cpu: number;
   ram: number;
   disks: DiskSpec[];
   networks: NetworkSpec[];
+  gpu?: GPUSpec;
 }
+
+export const GPU_VENDORS = ["nvidia", "amd", "intel", "other"] as const;
 
 /** Per-cluster node autoscaler config (mirrors model.NodeAutoscalerConfig). */
 export interface NodeAutoscalerSpec {
@@ -225,6 +239,21 @@ export interface DefaultsVM {
   Template?: string;
   networks?: DefaultsNetwork[];
   Networks?: DefaultsNetwork[];
+  gpu?: DefaultsGPU;
+  GPU?: DefaultsGPU;
+}
+
+export interface DefaultsGPU {
+  count?: number;
+  Count?: number;
+  vendor?: string;
+  Vendor?: string;
+  type?: string;
+  Type?: string;
+  taint?: boolean;
+  Taint?: boolean;
+  device?: Record<string, string>;
+  Device?: Record<string, string>;
 }
 
 export interface DefaultsNetwork {
@@ -247,6 +276,12 @@ export interface DefaultsProvision {
   CSIFields?: Record<string, string>;
   CSIValues?: string;
   csiValues?: string;
+  GPU?: string;
+  gpu?: string;
+  gpuFields?: Record<string, string>;
+  GPUFields?: Record<string, string>;
+  GPUValues?: string;
+  gpuValues?: string;
   KubernetesVersion?: string;
   ControlVIP?: string;
   PodCIDR?: string;
@@ -340,6 +375,9 @@ export interface CreateClusterForm {
   csi: string;
   csiFields: Record<string, string>;
   csiValues: string;
+  gpu: string;
+  gpuFields: Record<string, string>;
+  gpuValues: string;
   sshUser: string;
   sshPassword: string;
   sshKey: string;
@@ -486,6 +524,18 @@ export function buildCreateClusterPayload(
       Networks: networks,
       Template: template,
     };
+    const gpu = poolSpec.gpu;
+    if (gpu && Number(gpu.count) > 0) {
+      pool.VMConfig.GPU = {
+        Count: Math.max(1, Number(gpu.count) || 1),
+        Vendor: gpu.vendor || "nvidia",
+        Type: gpu.type?.trim() || "",
+        Taint: gpu.taint,
+        Device: { ...(gpu.params ?? {}) },
+      };
+    } else {
+      delete pool.VMConfig.GPU;
+    }
     cluster[def.wireKey] = pool;
   }
 
@@ -569,6 +619,11 @@ export function buildCreateClusterPayload(
       ? { csiFields: { ...form.csiFields } }
       : {}),
     CSIValues: form.csiValues,
+    GPU: form.gpu || "",
+    ...(form.gpuFields && Object.keys(form.gpuFields).length
+      ? { gpuFields: { ...form.gpuFields } }
+      : {}),
+    GPUValues: form.gpuValues,
     KubernetesVersion: form.k8sVersion || "v1.35",
     SSHConfig: {
       ...(prevProvision.SSHConfig || {}),
@@ -584,6 +639,21 @@ export function buildCreateClusterPayload(
 }
 
 /** Apply /api/defaults to a fresh form (port of applyDefaultsToForm). */
+function gpuSpec(g: DefaultsGPU | undefined): Pick<PoolSpec, "gpu"> {
+  const count = g?.count ?? g?.Count ?? 0;
+  if (!g || count <= 0) return {};
+  const taint = g.taint ?? g.Taint;
+  return {
+    gpu: {
+      count: Math.max(1, count),
+      vendor: g.vendor ?? g.Vendor ?? "nvidia",
+      type: g.type ?? g.Type ?? "",
+      taint: taint === undefined ? true : !!taint,
+      params: { ...(g.device ?? g.Device ?? {}) },
+    },
+  };
+}
+
 export function formFromDefaults(data: DefaultsResponse | undefined): Partial<CreateClusterForm> {
   const c = data?.cluster;
   if (!c) return {};
@@ -611,6 +681,7 @@ export function formFromDefaults(data: DefaultsResponse | undefined): Partial<Cr
       cpu: vm.cpu ?? vm.CPU ?? 2,
       ram: vm.ram ?? vm.RAM ?? 2048,
       networks,
+      ...gpuSpec(vm.gpu ?? vm.GPU),
     };
   };
 
@@ -634,6 +705,9 @@ export function formFromDefaults(data: DefaultsResponse | undefined): Partial<Cr
     csi: prov.CSI || prov.csi || "",
     csiFields: { ...(prov.csiFields ?? prov.CSIFields ?? {}) },
     csiValues: prov.CSIValues || prov.csiValues || "",
+    gpu: prov.GPU || prov.gpu || "",
+    gpuFields: { ...(prov.gpuFields ?? prov.GPUFields ?? {}) },
+    gpuValues: prov.GPUValues || prov.gpuValues || "",
     controlVIP: prov.ControlVIP || "",
     podCIDR: prov.PodCIDR || "10.244.0.0/16",
     sshUser: prov.SSHConfig?.SSHUser || "",
@@ -671,6 +745,9 @@ export function emptyForm(): CreateClusterForm {
     csi: "",
     csiFields: {},
     csiValues: "",
+    gpu: "",
+    gpuFields: {},
+    gpuValues: "",
     sshUser: "",
     sshPassword: "",
     sshKey: "",
