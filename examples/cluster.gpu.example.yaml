@@ -1,0 +1,80 @@
+# GPU cluster config for `harbormaster cluster create -f`.
+# Copy, edit, deploy:
+#   harbormaster cluster create -f examples/cluster.gpu.example.yaml --platform vsphere --conn baseURL=...
+# The drydock platform and its connection values are deploy flags, not
+# ClusterConfig fields. The drydock attaches the accelerators (its
+# Target "gpu" schema fields); HarborMaster applies the scheduling
+# labels/taint at join time and installs the vendor operator from the
+# app catalog. See docs/gpu.md.
+# Parsed strictly by model.LoadClusterConfig (unknown fields are errors).
+
+clusterName: gpu-cluster
+clusterDomain: k8s.local
+
+controlPlane:
+  role: control-plane
+  count: 1
+  vmConfig:
+    cpu: 4
+    ram: 4096
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+worker:
+  role: worker
+  count: 2
+  vmConfig:
+    cpu: 8
+    ram: 16384
+    disks: []
+    networks: []
+    template: ""
+    force: false
+    # GPU is worker-only. count is GPUs PER NODE: 2 nodes x 2 = 4 GPUs.
+    gpu:
+      count: 2
+      vendor: nvidia # nvidia | amd | intel | other
+      type: A100 # free-form model name, display only
+      taint: false # default true: NoSchedule taint keeps non-GPU pods off
+      # device: # drydock Target "gpu" fields, keyed by field key
+      #   pciDeviceIDs: "0000:3b:00.0"
+      #   vgpuProfile: "grid_a100-10c"
+
+lb:
+  role: lb
+  count: 0
+  vmConfig:
+    cpu: 1
+    ram: 512
+    disks: []
+    networks: []
+    template: ""
+    force: false
+
+provision:
+  controlVIP: 192.168.37.250 # empty = no VIP (single control plane)
+  podCIDR: 10.244.0.0/16
+  kubernetesVersion: v1.35
+  cni: calico
+  cri: containerd
+  # GPU operator / device plugin from the catalog (empty = none). The
+  # matching metrics exporter ships with it (DCGM for NVIDIA, the AMD
+  # device-metrics-exporter, Intel XPUM).
+  gpu: nvidia-gpu-operator
+  gpuFields: {} # values for that app's declared fields
+  # gpuValues: "" # raw Helm values override (YAML string)
+  kubeconfigOut: gpu-cluster.yaml
+  sshConfig:
+    sshUser: administrator
+    sshPassword: "" # set a password OR a key below
+    sshKey: ""
+    insecureHostKey: false # lab only: skip SSH host-key verification
+
+# GPU workers scale up only on GPU demand (Pending pods rejected with
+# Insufficient <vendor>.com/gpu) while the taint is on.
+# nodeAutoscaler:
+#   enabled: true
+#   minWorkers: 1
+#   maxWorkers: 6
