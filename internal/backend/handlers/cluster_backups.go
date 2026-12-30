@@ -24,14 +24,23 @@ const (
 	// backup job runs (a backup can take hours; polling is cheap).
 	backupPollInterval = 5 * time.Second
 	backupPollTimeout  = 15 * time.Second
+	// backupScheduleTickInterval is how often due auto-backups are
+	// checked; the actual cadence is the per-cluster interval.
+	backupScheduleTickInterval = time.Minute
 )
 
+// allowedBackupIntervals are the per-cluster Velero auto-backup
+// cadences (minutes) offered by the Backups tab; 0 disables them.
+var allowedBackupIntervals = map[int]bool{0: true, 30: true, 60: true, 360: true, 1440: true}
+
 // backupsResponse is GET /api/clusters/{id}/backups: Velero
-// presence, backup storage location health and the Backup list.
+// presence, backup storage location health, the Backup list and the
+// cluster's auto-backup interval.
 type backupsResponse struct {
-	Installed bool                       `json:"installed"`
-	Locations []k8s.VeleroBackupLocation `json:"locations"`
-	Backups   []k8s.VeleroBackup         `json:"backups"`
+	Installed       bool                       `json:"installed"`
+	IntervalMinutes int                        `json:"intervalMinutes"`
+	Locations       []k8s.VeleroBackupLocation `json:"locations"`
+	Backups         []k8s.VeleroBackup         `json:"backups"`
 }
 
 // HandleListBackups serves GET /api/clusters/{id}/backups. Read-only
@@ -51,7 +60,7 @@ func (s *Server) HandleListBackups(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), backupsListTimeout)
 	defer cancel()
 
-	res := backupsResponse{Locations: []k8s.VeleroBackupLocation{}, Backups: []k8s.VeleroBackup{}}
+	res := backupsResponse{IntervalMinutes: rec.BackupIntervalMinutes, Locations: []k8s.VeleroBackupLocation{}, Backups: []k8s.VeleroBackup{}}
 	backups, err := client.ListVeleroBackups(ctx)
 	if errors.Is(err, k8s.ErrVeleroNotInstalled) {
 		writeJSON(w, http.StatusOK, res)
@@ -107,15 +116,114 @@ func (s *Server) HandleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	req.IncludedNamespaces = namespaces
 
-	job, jobCtx, cancel, started := s.tryBeginClusterJob(r.Context(), rec,
+	if job := s.launchBackupJob(r.Context(), rec, req); job != nil {
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "backup-started", "jobId": job.Snapshot().ID})
+		return
+	}
+	writeError(w, http.StatusConflict, fmt.Sprintf("A job is already running for cluster %q", rec.Name))
+}
+
+// launchBackupJob starts the on-demand backup job for an already-parsed
+// request (shared by the HTTP handler and the scheduler). It returns
+// nil when the cluster already has a running job.
+func (s *Server) launchBackupJob(ctx context.Context, rec model.ClusterRecord, req createBackupRequest) *jobs.Job {
+	job, jobCtx, cancel, started := s.tryBeginClusterJob(ctx, rec,
 		"backup", 0, "Starting Velero backup...",
 		fmt.Sprintf("=== Starting Velero backup of cluster %q ===", rec.Name), 0)
 	if !started {
-		writeError(w, http.StatusConflict, fmt.Sprintf("A job is already running for cluster %q", rec.Name))
-		return
+		return nil
 	}
 	go s.runBackupJob(jobCtx, cancel, job, rec, req)
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "backup-started", "jobId": job.Snapshot().ID})
+	return job
+}
+
+// backupScheduleRequest is POST /api/clusters/{id}/backups/schedule.
+type backupScheduleRequest struct {
+	IntervalMinutes int `json:"intervalMinutes"`
+}
+
+// HandleSetBackupSchedule persists the cluster's Velero auto-backup
+// cadence (0 = off). The background ticker starts backups when due.
+func (s *Server) HandleSetBackupSchedule(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterRecord(w, r)
+	if !ok {
+		return
+	}
+	var req backupScheduleRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	if !allowedBackupIntervals[req.IntervalMinutes] {
+		writeError(w, http.StatusBadRequest, "intervalMinutes must be one of 0 (off), 30, 60, 360, 1440")
+		return
+	}
+	rec.BackupIntervalMinutes = req.IntervalMinutes
+	if err := s.store.Upsert(r.Context(), rec); err != nil {
+		writeError(w, http.StatusInternalServerError, "Failed to save backup interval: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"intervalMinutes": req.IntervalMinutes})
+}
+
+// backupDue reports whether a scheduled backup is due for a cluster
+// whose last scheduled run (by this server) was at last.
+func backupDue(intervalMin int, last, now time.Time) bool {
+	if intervalMin <= 0 {
+		return false
+	}
+	return last.IsZero() || now.Sub(last) >= time.Duration(intervalMin)*time.Minute
+}
+
+// backupScheduleLoop periodically starts due auto-backups for
+// clusters with a configured interval. Manual backups remain
+// available anytime.
+func (s *Server) backupScheduleLoop() {
+	defer s.loopsWG.Done()
+	ticker := time.NewTicker(backupScheduleTickInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.backupDone:
+			return
+		case <-ticker.C:
+			s.runBackupScheduleTick()
+		}
+	}
+}
+
+func (s *Server) runBackupScheduleTick() {
+	if s.store == nil {
+		return
+	}
+	if s.backupLastAt == nil {
+		s.backupLastAt = make(map[string]time.Time)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	clusters, err := s.store.List(ctx)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	for _, rec := range clusters {
+		if rec.BackupIntervalMinutes <= 0 || rec.Kubeconfig == "" {
+			continue
+		}
+		if !model.IsInspectable(rec.Status) {
+			continue
+		}
+		if !backupDue(rec.BackupIntervalMinutes, s.backupLastAt[rec.ID], now) {
+			continue
+		}
+		// Busy clusters error here and are retried next tick.
+		if s.launchBackupJob(ctx, rec, createBackupRequest{}) == nil {
+			continue
+		}
+		// ponytail: in-memory last-run (same as vuln auto-scan); resets on
+		// restart. Persist if restart-immediate backups become a problem.
+		s.backupLastAt[rec.ID] = now
+	}
 }
 
 // backupCRName builds a DNS-1123 Backup name: hm-<cluster slug>-<UTC

@@ -94,6 +94,10 @@ func NewServerWithBackend(cfg config.Config, b *storage.Backend) (*Server, error
 	srv.vulnDone = make(chan struct{})
 	srv.loopsWG.Add(1)
 	go srv.vulnAutoScanLoop()
+	srv.backupDone = make(chan struct{})
+	srv.backupLastAt = make(map[string]time.Time)
+	srv.loopsWG.Add(1)
+	go srv.backupScheduleLoop()
 	srv.scaleDone = make(chan struct{})
 	srv.scaleLastAt = make(map[string]time.Time)
 	srv.scaleSamples = make(map[string][]scaleSample)
@@ -465,6 +469,11 @@ func (s *Server) Close() error {
 	s.vulnStopOnce.Do(func() {
 		if s.vulnDone != nil {
 			close(s.vulnDone)
+		}
+	})
+	s.backupStopOnce.Do(func() {
+		if s.backupDone != nil {
+			close(s.backupDone)
 		}
 	})
 	s.scaleStopOnce.Do(func() {

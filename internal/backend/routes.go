@@ -123,6 +123,7 @@ func (s *Server) routes() []route {
 		// Backups tab (Velero): read-only listing + on-demand backup job.
 		{pattern: "GET /api/clusters/{id}/backups", permission: auth.PermResourcesRead, handler: h.HandleListBackups},
 		{pattern: "POST /api/clusters/{id}/backups", permission: auth.PermResourcesWrite, handler: h.HandleCreateBackup, body: explicitBody(objSchema(map[string]any{"includedNamespaces": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "ttl": strProp(), "storageLocation": strProp()}), false)},
+		{pattern: "POST /api/clusters/{id}/backups/schedule", permission: auth.PermResourcesWrite, handler: h.HandleSetBackupSchedule, body: explicitBody(objSchema(map[string]any{"intervalMinutes": intProp()}, "intervalMinutes"), true)},
 		{pattern: "GET /api/clusters/{id}/pods/{namespace}/{pod}/logs", permission: auth.PermResourcesRead, handler: h.HandleGetPodLogs, query: []querySpec{{"container", "string", false}, {"tail", "integer", false}}},
 		{pattern: "POST /api/clusters/{id}/nodes/{node}/{action}", permission: auth.PermNodesManage, handler: h.HandleNodeAction},
 		{pattern: "PUT /api/clusters/{id}/resources", permission: auth.PermResourcesWrite, handler: h.HandleUpdateK8sResource, body: explicitBody(map[string]any{"type": "object", "additionalProperties": true}, true)},

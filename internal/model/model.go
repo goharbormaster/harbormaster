@@ -580,10 +580,14 @@ type ClusterRecord struct {
 	// VulnScanIntervalMinutes is the Trivy auto-scan cadence for
 	// this cluster (0 = off; allowed: 30/60/360/1440). The backend
 	// starts a scan when the last one is older than the interval.
-	VulnScanIntervalMinutes int           `json:"vulnScanIntervalMinutes,omitempty"`
-	Nodes                   []Node        `json:"nodes,omitempty"`
-	Config                  ClusterConfig `json:"config"`
-	PluginConn              PluginConfig  `json:"pluginConn"`
+	VulnScanIntervalMinutes int `json:"vulnScanIntervalMinutes,omitempty"`
+	// BackupIntervalMinutes is the Velero auto-backup cadence for this
+	// cluster (0 = off; allowed: 30/60/360/1440). The backend starts a
+	// backup when the last one it started is older than the interval.
+	BackupIntervalMinutes int           `json:"backupIntervalMinutes,omitempty"`
+	Nodes                 []Node        `json:"nodes,omitempty"`
+	Config                ClusterConfig `json:"config"`
+	PluginConn            PluginConfig  `json:"pluginConn"`
 	// BlueprintApps is the app set carried from the blueprint a cluster
 	// was created from: installed once the next deploy succeeds, then
 	// cleared (failed entries stay for the next attempt).

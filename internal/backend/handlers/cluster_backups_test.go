@@ -6,6 +6,22 @@ import (
 	"time"
 )
 
+func TestBackupDue(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	if backupDue(0, time.Time{}, now) {
+		t.Error("interval 0 must never be due")
+	}
+	if !backupDue(60, time.Time{}, now) {
+		t.Error("never-run schedule must be due")
+	}
+	if backupDue(60, now.Add(-59*time.Minute), now) {
+		t.Error("59m after the last run is not due for a 60m interval")
+	}
+	if !backupDue(60, now.Add(-60*time.Minute), now) {
+		t.Error("60m after the last run is due")
+	}
+}
+
 func TestBackupCRName(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 34, 56, 0, time.UTC)
 	cases := []struct {
