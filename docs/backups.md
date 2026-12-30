@@ -13,6 +13,12 @@ a `BackupStorageLocation` that is available. HarborMaster reads the
 storage location status but never handles the bucket or credentials -
 those live in the Velero install values.
 
+The catalog's Velero entry defaults to the in-cluster MinIO
+(`http://minio.minio.svc.cluster.local:9000`, bucket `velero`,
+`admin` / `Mn9!oS4$kR2x`), enables the AWS plugin, uses file-system
+volume backups through the node agent, and lets you edit the endpoint,
+bucket, region and keys in the install dialog.
+
 If Velero is not installed, or has no `BackupStorageLocation`,
 the Backups tab says so and points at the Apps tab.
 
