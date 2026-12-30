@@ -155,4 +155,11 @@ func TestVeleroCreateAndGet(t *testing.T) {
 	if _, err := c.GetVeleroRestore(context.Background(), ns, "hm-restore-1"); err != nil {
 		t.Errorf("GetVeleroRestore: %v", err)
 	}
+
+	if err := c.DeleteVeleroBackup(context.Background(), ns, "hm-demo-1"); err != nil {
+		t.Fatalf("DeleteVeleroBackup: %v", err)
+	}
+	if _, err := c.GetVeleroBackup(context.Background(), ns, "hm-demo-1"); !apierrors.IsNotFound(err) {
+		t.Errorf("backup must be gone after delete, got %v", err)
+	}
 }

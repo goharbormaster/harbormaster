@@ -172,6 +172,12 @@ func (c *Client) GetVeleroBackup(ctx context.Context, namespace, name string) (V
 	return flattenVeleroBackup(obj), nil
 }
 
+// DeleteVeleroBackup deletes one Backup CR. Velero removes the stored
+// backup data when the CR goes away, so the bucket space is freed too.
+func (c *Client) DeleteVeleroBackup(ctx context.Context, namespace, name string) error {
+	return c.DynamicClient.Resource(veleroBackupsGVR).Namespace(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+}
+
 // VeleroRestore is a flattened velero.io/v1 Restore.
 type VeleroRestore struct {
 	Name                string `json:"name"`

@@ -13,6 +13,7 @@ import (
 	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
 	"github.com/goharbormaster/harbormaster/internal/model"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 const backupsListTimeout = 30 * time.Second
@@ -240,6 +241,48 @@ func (s *Server) runBackupScheduleTick() {
 		// restart. Persist if restart-immediate backups become a problem.
 		s.backupLastAt[rec.ID] = now
 	}
+}
+
+// HandleDeleteBackup serves DELETE /api/clusters/{id}/backups/{name}:
+// deletes a Backup CR, and with it Velero's stored backup data. The
+// namespace query is optional (defaults to Velero's namespace).
+func (s *Server) HandleDeleteBackup(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	name := strings.TrimSpace(r.PathValue("name"))
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "Backup name is required")
+		return
+	}
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, defaultConnectTimeout)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Failed to connect to cluster: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), backupsListTimeout)
+	defer cancel()
+
+	// Backups can live in any namespace, so the caller names it; fall
+	// back to Velero's namespace when omitted.
+	namespace := strings.TrimSpace(r.URL.Query().Get("namespace"))
+	if namespace == "" {
+		namespace, err = client.VeleroNamespace(ctx)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, "Failed to resolve the Velero namespace: "+err.Error())
+			return
+		}
+	}
+	if err := client.DeleteVeleroBackup(ctx, namespace, name); err != nil {
+		if apierrors.IsNotFound(err) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("Backup %q not found in namespace %q", name, namespace))
+			return
+		}
+		writeError(w, http.StatusBadGateway, "Failed to delete the Velero backup: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted", "name": name, "namespace": namespace})
 }
 
 // createRestoreRequest is POST /api/clusters/{id}/restores: restore an

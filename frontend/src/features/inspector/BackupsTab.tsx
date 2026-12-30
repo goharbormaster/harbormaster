@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, RotateCcw, TriangleAlert } from "lucide-react";
+import { Archive, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -215,6 +215,19 @@ export function BackupsTab({
     onError: (err) => toast.error(errText(err, t("backups.restore.failed.to.start"))),
   });
 
+  const remove = useMutation({
+    mutationFn: (b: VeleroBackup) =>
+      api.del(
+        `/api/clusters/${encodeURIComponent(refLabel)}/backups/${encodeURIComponent(b.name)}` +
+          (b.namespace ? `?namespace=${encodeURIComponent(b.namespace)}` : ""),
+      ),
+    onSuccess: () => {
+      toast.success(t("backups.deleted"));
+      void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
+    },
+    onError: (err) => toast.error(errText(err, t("backups.failed.to.delete"))),
+  });
+
   const schedule = useMutation({
     mutationFn: (intervalMinutes: number) =>
       api.post(`/api/clusters/${encodeURIComponent(refLabel)}/backups/schedule`, {
@@ -398,23 +411,38 @@ export function BackupsTab({
                   <TableCell className="text-muted-foreground">{ttl(b.expiration)}</TableCell>
                   <TableCell className="text-right">
                     {canWrite ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={
-                          polling !== null ||
-                          restore.isPending ||
-                          !["Completed", "PartiallyFailed"].includes(b.phase ?? "")
-                        }
-                        onClick={() => {
-                          setRestoreTarget(b);
-                          setRestoreNamespaces("");
-                          setRestorePVs(false);
-                        }}
-                      >
-                        <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                        {t("backups.restore")}
-                      </Button>
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={
+                            polling !== null ||
+                            restore.isPending ||
+                            !["Completed", "PartiallyFailed"].includes(b.phase ?? "")
+                          }
+                          onClick={() => {
+                            setRestoreTarget(b);
+                            setRestoreNamespaces("");
+                            setRestorePVs(false);
+                          }}
+                        >
+                          <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                          {t("backups.restore")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={polling !== null || remove.isPending}
+                          onClick={() => {
+                            if (window.confirm(t("backups.delete.confirm", { name: b.name }))) {
+                              remove.mutate(b);
+                            }
+                          }}
+                        >
+                          <Trash2 className="mr-1 h-3.5 w-3.5" />
+                          {t("backups.delete")}
+                        </Button>
+                      </div>
                     ) : null}
                   </TableCell>
                 </TableRow>

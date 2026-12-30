@@ -41,9 +41,12 @@ the Backups tab says so and points at the Apps tab.
   comma-separated namespaces and optionally include persistent
   volumes. Restores are tracked jobs too; cancelling stops tracking
   only.
+- **Delete** removes a backup (after a confirmation). The `Backup` CR
+  is deleted, and Velero then removes the backup's stored data, so the
+  bucket space is freed too.
 
 Backups list with `resources:read`; starting a backup, changing the
-schedule and restoring need `resources:write`.
+schedule, restoring and deleting need `resources:write`.
 
 ## API
 
@@ -51,12 +54,14 @@ schedule and restoring need `resources:write`.
 | --- | --- | --- |
 | `GET` | `/api/clusters/{id}/backups` | `resources:read` |
 | `POST` | `/api/clusters/{id}/backups` | `resources:write` |
+| `DELETE` | `/api/clusters/{id}/backups/{name}` | `resources:write` |
 | `POST` | `/api/clusters/{id}/backups/schedule` | `resources:write` |
 | `POST` | `/api/clusters/{id}/restores` | `resources:write` |
 
-`{id}` accepts a cluster ID or unique name. The restore body needs
-`backupName` and accepts optional `includedNamespaces` (array) and
-`restorePVs` (bool).
+`{id}` accepts a cluster ID or unique name. The delete call accepts an
+optional `namespace` query (defaults to Velero's namespace). The restore
+body needs `backupName` and accepts optional `includedNamespaces` (array)
+and `restorePVs` (bool).
 
 ## As code
 
