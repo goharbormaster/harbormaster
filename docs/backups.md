@@ -21,8 +21,10 @@ Apps tab.
 - Lists backups with phase, item counts, errors/warnings, start time
   and expiry, plus storage location health.
 - **Backup now** creates a Velero `Backup` CR labeled by
-  HarborMaster and tracks it as a per-cluster job. Cancelling the job
-  stops tracking; Velero keeps running.
+  HarborMaster and tracks it as a per-cluster job. The retention
+  selector sets the backup TTL (1, 7, 30, 90 or 365 days; 30 days is
+  Velero's default). Cancelling the job stops tracking; Velero keeps
+  running.
 - **Auto-backup** saves a per-cluster cadence (off, 30m, 1h, 6h,
   24h). A background ticker starts a backup when the last one it
   started is older than the interval. The cadence is stored on the

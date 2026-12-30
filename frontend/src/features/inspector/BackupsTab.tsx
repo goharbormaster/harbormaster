@@ -75,6 +75,18 @@ const AUTO_BACKUP_OPTIONS = [
   { value: "1440", labelKey: "vuln.24.hours" },
 ] as const;
 
+// Retention (hours) sent as the Velero Backup TTL when starting a
+// backup; 720h is Velero's own default.
+// ponytail: fixed presets, add a custom-hours input when someone needs
+// an arbitrary TTL.
+const BACKUP_RETENTION_OPTIONS = [
+  { value: "24", labelKey: "backups.retention.1.day" },
+  { value: "168", labelKey: "backups.retention.7.days" },
+  { value: "720", labelKey: "backups.retention.30.days" },
+  { value: "2160", labelKey: "backups.retention.90.days" },
+  { value: "8760", labelKey: "backups.retention.365.days" },
+] as const;
+
 // Shape of GET /api/status?cluster= (cluster job snapshot).
 interface JobStatus {
   state?: string;
@@ -137,6 +149,7 @@ export function BackupsTab({
   const canWrite = usePermission(PERMS.resourcesWrite);
   const queryClient = useQueryClient();
   const [polling, setPolling] = useState<"backup" | "restore" | null>(null);
+  const [retentionHours, setRetentionHours] = useState("720");
   const [restoreTarget, setRestoreTarget] = useState<VeleroBackup | null>(null);
   const [restoreNamespaces, setRestoreNamespaces] = useState("");
   const [restorePVs, setRestorePVs] = useState(false);
@@ -174,7 +187,9 @@ export function BackupsTab({
 
   const backupNow = useMutation({
     mutationFn: () =>
-      api.post<{ jobId?: string }>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`, {}),
+      api.post<{ jobId?: string }>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`, {
+        ttl: `${retentionHours}h`,
+      }),
     onSuccess: () => {
       toast.success(t("backups.job.started"));
       setPolling("backup");
@@ -248,6 +263,22 @@ export function BackupsTab({
                 </SelectTrigger>
                 <SelectContent>
                   {AUTO_BACKUP_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {t(o.labelKey)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={retentionHours}
+                onValueChange={(v) => setRetentionHours(v ?? "720")}
+                disabled={!data?.installed}
+              >
+                <SelectTrigger className="w-36" aria-label={t("backups.retention")}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {BACKUP_RETENTION_OPTIONS.map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {t(o.labelKey)}
                     </SelectItem>
