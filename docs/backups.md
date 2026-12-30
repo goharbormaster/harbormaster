@@ -13,8 +13,8 @@ a `BackupStorageLocation` that is available. HarborMaster reads the
 storage location status but never handles the bucket or credentials -
 those live in the Velero install values.
 
-If Velero is not installed, the Backups tab says so and points at the
-Apps tab.
+If Velero is not installed, or has no `BackupStorageLocation`,
+the Backups tab says so and points at the Apps tab.
 
 ## Backups tab
 

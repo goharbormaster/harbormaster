@@ -199,7 +199,7 @@ export const STRINGS = {
   "backups.loading": "Loading backups...",
   "backups.name": "Name",
   "backups.no.locations": "No backup storage location configured.",
-  "backups.not.installed": "Velero is not installed on this cluster. Install it from the Apps tab to back up and restore cluster resources and volumes.",
+  "backups.not.installed": "Velero is not installed or not ready on this cluster. Install it and configure a backup storage location from the Apps tab to back up and restore cluster resources and volumes.",
   "backups.now": "Backup now",
   "backups.open.apps": "Open Apps",
   "backups.phase": "Phase",

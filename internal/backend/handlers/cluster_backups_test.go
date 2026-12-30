@@ -4,7 +4,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/goharbormaster/harbormaster/internal/k8s"
 )
+
+func TestVeleroReady(t *testing.T) {
+	if veleroReady(nil) {
+		t.Error("no backup storage location must mean not ready")
+	}
+	if !veleroReady([]k8s.VeleroBackupLocation{{Name: "default", Phase: "Unavailable"}}) {
+		t.Error("an unhealthy location is still shown so it can be fixed")
+	}
+}
 
 func TestBackupDue(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)

@@ -41,8 +41,9 @@ type backupsResponse struct {
 
 // HandleListBackups serves GET /api/clusters/{id}/backups. Read-only
 // over velero.io/v1 Backup and BackupStorageLocation objects; a
-// cluster without the Velero CRDs answers installed=false instead of
-// an error so the tab can offer the catalog install.
+// cluster without the Velero CRDs (or without any backup storage
+// location) answers installed=false instead of an error so the tab can
+// offer the catalog install.
 func (s *Server) HandleListBackups(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.getClusterWithKubeconfig(w, r)
 	if !ok {
@@ -66,13 +67,32 @@ func (s *Server) HandleListBackups(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "Failed to list Velero backups: "+err.Error())
 		return
 	}
-	res.Installed = true
-	if res.Locations, err = client.ListVeleroBackupLocations(ctx); err != nil && !errors.Is(err, k8s.ErrVeleroNotInstalled) {
+	locations, err := client.ListVeleroBackupLocations(ctx)
+	if errors.Is(err, k8s.ErrVeleroNotInstalled) {
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusBadGateway, "Failed to list Velero backup storage locations: "+err.Error())
 		return
 	}
+	// CRDs can exist after a failed Helm install. Without a storage
+	// location Velero cannot back anything up, so treat it as not ready.
+	if !veleroReady(locations) {
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	res.Installed = true
+	res.Locations = locations
 	res.Backups = backups
 	writeJSON(w, http.StatusOK, res)
+}
+
+// veleroReady reports whether Velero has somewhere to store backups.
+// A BackupStorageLocation with an unhealthy phase still counts: the
+// tab shows its status so the operator can fix it.
+func veleroReady(locations []k8s.VeleroBackupLocation) bool {
+	return len(locations) > 0
 }
 
 // createBackupRequest is POST /api/clusters/{id}/backups. Zero fields
