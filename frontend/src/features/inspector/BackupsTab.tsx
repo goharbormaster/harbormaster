@@ -386,17 +386,6 @@ export function BackupsTab({
                 <Archive className="mr-1 h-4 w-4" />
                 {t("backups.now")}
               </Button>
-              {selected.size > 0 ? (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="gap-1"
-                  onClick={() => setDeleteTargets(selectedBackups)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {t("backups.delete.selected", { count: selected.size })}
-                </Button>
-              ) : null}
             </>
           ) : null}
         </div>
@@ -418,7 +407,7 @@ export function BackupsTab({
         </p>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
         {(data?.locations || []).length ? (
           data!.locations.map((l) => (
             <span
@@ -433,6 +422,17 @@ export function BackupsTab({
           ))
         ) : data ? (
           <span className="text-xs text-muted-foreground">{t("backups.no.locations")}</span>
+        ) : null}
+        {canWrite && selected.size > 0 ? (
+          <Button
+            variant="destructive"
+            size="sm"
+            className="ml-auto gap-1"
+            onClick={() => setDeleteTargets(selectedBackups)}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {t("backups.delete.selected", { count: selected.size })}
+          </Button>
         ) : null}
       </div>
 
