@@ -150,6 +150,24 @@ func (s *Server) recordJob(rec model.JobRecord) {
 			})
 		}
 	}
+	// Semantic Velero events for completed/failed backup and restore jobs.
+	if (rec.State == "completed" || rec.State == "failed") && (rec.Action == "backup" || rec.Action == "restore") {
+		severity := "info"
+		if rec.State == "failed" {
+			severity = "critical"
+		}
+		title := fmt.Sprintf("Velero %s %s", rec.Action, rec.State)
+		if rec.Cluster != "" {
+			title += " on " + rec.Cluster
+		}
+		go s.h.DispatchAlert(model.Alert{
+			ID: rec.ID, Event: rec.Action + "." + rec.State, Severity: severity,
+			Title: title, Body: rec.Error, ClusterID: rec.ClusterID,
+			ClusterName: rec.Cluster, JobID: rec.ID, Action: rec.Action,
+			Error: rec.Error, Timestamp: time.Now().UTC(),
+			Labels: map[string]string{"state": rec.State, "action": rec.Action},
+		})
+	}
 	s.maybePruneJobs()
 }
 
