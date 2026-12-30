@@ -120,8 +120,9 @@ func (s *Server) routes() []route {
 		{pattern: "GET /api/clusters/{id}/garbage", permission: auth.PermResourcesRead, handler: h.HandleScanGarbage, query: []querySpec{{"minAgeHours", "integer", false}, {"minAgeMinutes", "integer", false}}},
 		{pattern: "POST /api/clusters/{id}/garbage", permission: auth.PermResourcesWrite, handler: h.HandleDeleteGarbage, body: explicitBody(objSchema(map[string]any{"items": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}}, "items"), true)},
 		{pattern: "PUT /api/clusters/{id}/garbage/settings", permission: auth.PermClustersSettings, handler: h.HandlePutGarbageSettings, body: explicitBody(objSchema(map[string]any{"enabled": boolProp(), "intervalMinutes": intProp()}, "enabled"), true)},
-		// Backups tab (Velero): read-only Backup + storage location listing.
+		// Backups tab (Velero): read-only listing + on-demand backup job.
 		{pattern: "GET /api/clusters/{id}/backups", permission: auth.PermResourcesRead, handler: h.HandleListBackups},
+		{pattern: "POST /api/clusters/{id}/backups", permission: auth.PermResourcesWrite, handler: h.HandleCreateBackup, body: explicitBody(objSchema(map[string]any{"includedNamespaces": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "ttl": strProp(), "storageLocation": strProp()}), false)},
 		{pattern: "GET /api/clusters/{id}/pods/{namespace}/{pod}/logs", permission: auth.PermResourcesRead, handler: h.HandleGetPodLogs, query: []querySpec{{"container", "string", false}, {"tail", "integer", false}}},
 		{pattern: "POST /api/clusters/{id}/nodes/{node}/{action}", permission: auth.PermNodesManage, handler: h.HandleNodeAction},
 		{pattern: "PUT /api/clusters/{id}/resources", permission: auth.PermResourcesWrite, handler: h.HandleUpdateK8sResource, body: explicitBody(map[string]any{"type": "object", "additionalProperties": true}, true)},

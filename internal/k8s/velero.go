@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -60,30 +61,130 @@ func (c *Client) ListVeleroBackups(ctx context.Context) ([]VeleroBackup, error) 
 	}
 	out := make([]VeleroBackup, 0, len(list.Items))
 	for i := range list.Items {
-		obj := &list.Items[i]
-		b := VeleroBackup{
-			Name:                obj.GetName(),
-			Namespace:           obj.GetNamespace(),
-			Phase:               nestedString(obj, "status", "phase"),
-			StorageLocation:     nestedString(obj, "spec", "storageLocation"),
-			IncludedNamespaces:  nestedStrings(obj, "spec", "includedNamespaces"),
-			TotalItems:          nestedInt(obj, "status", "progress", "totalItems"),
-			ItemsBackedUp:       nestedInt(obj, "status", "progress", "itemsBackedUp"),
-			Errors:              nestedInt(obj, "status", "errors"),
-			Warnings:            nestedInt(obj, "status", "warnings"),
-			FailureReason:       nestedString(obj, "status", "failureReason"),
-			StartTimestamp:      nestedString(obj, "status", "startTimestamp"),
-			CompletionTimestamp: nestedString(obj, "status", "completionTimestamp"),
-			Expiration:          nestedString(obj, "spec", "expiration"),
-		}
-		b.startSort = obj.GetCreationTimestamp().Time
-		if t, err := time.Parse(time.RFC3339, b.StartTimestamp); err == nil {
-			b.startSort = t
-		}
-		out = append(out, b)
+		out = append(out, flattenVeleroBackup(&list.Items[i]))
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].startSort.After(out[j].startSort) })
 	return out, nil
+}
+
+func flattenVeleroBackup(obj *unstructured.Unstructured) VeleroBackup {
+	b := VeleroBackup{
+		Name:                obj.GetName(),
+		Namespace:           obj.GetNamespace(),
+		Phase:               nestedString(obj, "status", "phase"),
+		StorageLocation:     nestedString(obj, "spec", "storageLocation"),
+		IncludedNamespaces:  nestedStrings(obj, "spec", "includedNamespaces"),
+		TotalItems:          nestedInt(obj, "status", "progress", "totalItems"),
+		ItemsBackedUp:       nestedInt(obj, "status", "progress", "itemsBackedUp"),
+		Errors:              nestedInt(obj, "status", "errors"),
+		Warnings:            nestedInt(obj, "status", "warnings"),
+		FailureReason:       nestedString(obj, "status", "failureReason"),
+		StartTimestamp:      nestedString(obj, "status", "startTimestamp"),
+		CompletionTimestamp: nestedString(obj, "status", "completionTimestamp"),
+		Expiration:          nestedString(obj, "spec", "expiration"),
+	}
+	b.startSort = obj.GetCreationTimestamp().Time
+	if t, err := time.Parse(time.RFC3339, b.StartTimestamp); err == nil {
+		b.startSort = t
+	}
+	return b
+}
+
+// VeleroBackupSpec is the subset of a Backup spec HarborMaster sets.
+// Empty fields keep Velero's own defaults (all namespaces, 720h TTL,
+// the default storage location).
+type VeleroBackupSpec struct {
+	Name            string
+	Namespace       string
+	ClusterID       string
+	TTL             string
+	StorageLocation string
+	IncludeNS       []string
+}
+
+// VeleroNamespace resolves the namespace Velero's CRs live in: the
+// namespace of the existing BackupStorageLocation (else of any Backup),
+// falling back to the catalog default "velero".
+func (c *Client) VeleroNamespace(ctx context.Context) (string, error) {
+	locs, err := c.DynamicClient.Resource(veleroLocationsGVR).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", veleroListErr(err)
+	}
+	if len(locs.Items) > 0 {
+		return locs.Items[0].GetNamespace(), nil
+	}
+	backups, err := c.DynamicClient.Resource(veleroBackupsGVR).List(ctx, metav1.ListOptions{Limit: 1})
+	if err != nil {
+		return "", veleroListErr(err)
+	}
+	if len(backups.Items) > 0 {
+		return backups.Items[0].GetNamespace(), nil
+	}
+	return "velero", nil
+}
+
+// CreateVeleroBackup creates a labeled Backup CR and returns it
+// flattened (the created object's status is empty until Velero
+// reconciles it).
+func (c *Client) CreateVeleroBackup(ctx context.Context, spec VeleroBackupSpec) (VeleroBackup, error) {
+	backupSpec := map[string]any{}
+	if spec.TTL != "" {
+		backupSpec["ttl"] = spec.TTL
+	}
+	if spec.StorageLocation != "" {
+		backupSpec["storageLocation"] = spec.StorageLocation
+	}
+	if len(spec.IncludeNS) > 0 {
+		ns := make([]any, 0, len(spec.IncludeNS))
+		for _, n := range spec.IncludeNS {
+			ns = append(ns, n)
+		}
+		backupSpec["includedNamespaces"] = ns
+	}
+	labels := map[string]any{"harbormaster.io/managed": "true"}
+	if id := labelValue(spec.ClusterID); id != "" {
+		labels["harbormaster.io/cluster"] = id
+	}
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "velero.io/v1",
+		"kind":       "Backup",
+		"metadata": map[string]any{
+			"name":      spec.Name,
+			"namespace": spec.Namespace,
+			"labels":    labels,
+		},
+		"spec": backupSpec,
+	}}
+	created, err := c.DynamicClient.Resource(veleroBackupsGVR).Namespace(spec.Namespace).Create(ctx, obj, metav1.CreateOptions{})
+	if err != nil {
+		return VeleroBackup{}, err
+	}
+	return flattenVeleroBackup(created), nil
+}
+
+// GetVeleroBackup reads one Backup (polled while a backup job runs).
+func (c *Client) GetVeleroBackup(ctx context.Context, namespace, name string) (VeleroBackup, error) {
+	obj, err := c.DynamicClient.Resource(veleroBackupsGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return VeleroBackup{}, err
+	}
+	return flattenVeleroBackup(obj), nil
+}
+
+// labelValue trims a value to the Kubernetes label-value limits
+// (63 chars, alphanumeric/-/_/. at the edges).
+func labelValue(v string) string {
+	v = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
+			return r
+		}
+		return '-'
+	}, v)
+	if len(v) > 63 {
+		v = v[:63]
+	}
+	return strings.Trim(v, "-_.")
 }
 
 // ListVeleroBackupLocations lists every BackupStorageLocation (the

@@ -2,14 +2,29 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/goharbormaster/harbormaster/internal/jobs"
 	"github.com/goharbormaster/harbormaster/internal/k8s"
+	"github.com/goharbormaster/harbormaster/internal/model"
 )
 
 const backupsListTimeout = 30 * time.Second
+
+const (
+	// defaultBackupTTL matches Velero's own default.
+	defaultBackupTTL = "720h0m0s"
+	// backupPollInterval / backupPollTimeout pace status reads while a
+	// backup job runs (a backup can take hours; polling is cheap).
+	backupPollInterval = 5 * time.Second
+	backupPollTimeout  = 15 * time.Second
+)
 
 // backupsResponse is GET /api/clusters/{id}/backups: Velero
 // presence, backup storage location health and the Backup list.
@@ -53,4 +68,160 @@ func (s *Server) HandleListBackups(w http.ResponseWriter, r *http.Request) {
 	}
 	res.Backups = backups
 	writeJSON(w, http.StatusOK, res)
+}
+
+// createBackupRequest is POST /api/clusters/{id}/backups. Zero fields
+// mean "everything, Velero defaults" (all namespaces, 720h TTL,
+// default storage location).
+type createBackupRequest struct {
+	IncludedNamespaces []string `json:"includedNamespaces,omitempty"`
+	TTL                string   `json:"ttl,omitempty"`
+	StorageLocation    string   `json:"storageLocation,omitempty"`
+}
+
+// HandleCreateBackup serves POST /api/clusters/{id}/backups: creates a
+// Velero Backup CR and tracks it as a per-cluster job that mirrors the
+// CR's progress until it reaches a terminal phase. Cancelling the job
+// stops tracking only - Velero keeps executing the backup.
+func (s *Server) HandleCreateBackup(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	var req createBackupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	if req.TTL != "" {
+		if d, err := time.ParseDuration(req.TTL); err != nil || d < time.Hour {
+			writeError(w, http.StatusBadRequest, "ttl must be a duration of at least 1h, e.g. 720h")
+			return
+		}
+	}
+	namespaces := make([]string, 0, len(req.IncludedNamespaces))
+	for _, ns := range req.IncludedNamespaces {
+		if ns = strings.TrimSpace(ns); ns != "" {
+			namespaces = append(namespaces, ns)
+		}
+	}
+	req.IncludedNamespaces = namespaces
+
+	job, jobCtx, cancel, started := s.tryBeginClusterJob(r.Context(), rec,
+		"backup", 0, "Starting Velero backup...",
+		fmt.Sprintf("=== Starting Velero backup of cluster %q ===", rec.Name), 0)
+	if !started {
+		writeError(w, http.StatusConflict, fmt.Sprintf("A job is already running for cluster %q", rec.Name))
+		return
+	}
+	go s.runBackupJob(jobCtx, cancel, job, rec, req)
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "backup-started", "jobId": job.Snapshot().ID})
+}
+
+// backupCRName builds a DNS-1123 Backup name: hm-<cluster slug>-<UTC
+// timestamp>. The per-cluster job lock keeps names unique.
+func backupCRName(clusterName string, now time.Time) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(clusterName) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "cluster"
+	}
+	if len(slug) > 40 {
+		slug = strings.Trim(slug[:40], "-")
+	}
+	return fmt.Sprintf("hm-%s-%s", slug, now.UTC().Format("20060102-150405"))
+}
+
+// runBackupJob creates the Backup CR and mirrors its phase/progress into
+// the job until the CR is terminal or the job is cancelled.
+func (s *Server) runBackupJob(ctx context.Context, cancel context.CancelFunc, job *jobs.Job, rec model.ClusterRecord, req createBackupRequest) {
+	defer cancel()
+
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, defaultConnectTimeout)
+	if err != nil {
+		job.Fail("Failed to connect to cluster: " + err.Error())
+		return
+	}
+	nsCtx, nsCancel := context.WithTimeout(ctx, backupsListTimeout)
+	namespace, err := client.VeleroNamespace(nsCtx)
+	nsCancel()
+	if errors.Is(err, k8s.ErrVeleroNotInstalled) {
+		job.Fail("Velero is not installed on this cluster - install it from the Apps tab first.")
+		return
+	}
+	if err != nil {
+		job.Fail("Failed to resolve the Velero namespace: " + err.Error())
+		return
+	}
+
+	name := backupCRName(rec.Name, time.Now())
+	ttl := req.TTL
+	if ttl == "" {
+		ttl = defaultBackupTTL
+	}
+	job.SetStage(5, fmt.Sprintf("Creating Velero backup %s...", name))
+	if _, err := client.CreateVeleroBackup(ctx, k8s.VeleroBackupSpec{
+		Name:            name,
+		Namespace:       namespace,
+		ClusterID:       rec.ID,
+		TTL:             ttl,
+		StorageLocation: req.StorageLocation,
+		IncludeNS:       req.IncludedNamespaces,
+	}); err != nil {
+		job.Fail("Failed to create the Velero backup: " + err.Error())
+		return
+	}
+	job.Log(fmt.Sprintf("Velero backup %q created in namespace %q (ttl %s)", name, namespace, ttl))
+
+	ticker := time.NewTicker(backupPollInterval)
+	defer ticker.Stop()
+	lastPhase, lastErrors := "", -1
+	for {
+		select {
+		case <-ctx.Done():
+			job.Log("Job cancelled - Velero keeps running the backup in the cluster.")
+			return
+		case <-ticker.C:
+		}
+
+		pollCtx, pollCancel := context.WithTimeout(ctx, backupPollTimeout)
+		b, err := client.GetVeleroBackup(pollCtx, namespace, name)
+		pollCancel()
+		if err != nil {
+			job.Log("Failed to read backup status: " + err.Error())
+			continue
+		}
+		if b.TotalItems > 0 {
+			job.SetStage(b.ItemsBackedUp*100/b.TotalItems,
+				fmt.Sprintf("Backing up %d/%d items...", b.ItemsBackedUp, b.TotalItems))
+		}
+		if b.Phase != lastPhase {
+			job.Log("Velero backup phase: " + b.Phase)
+			lastPhase = b.Phase
+		}
+		if b.Errors != lastErrors && b.Errors > 0 {
+			job.Log(fmt.Sprintf("Velero reported %d errors so far", b.Errors))
+			lastErrors = b.Errors
+		}
+
+		switch b.Phase {
+		case "Completed":
+			job.Complete(nil, "")
+			return
+		case "PartiallyFailed", "Failed", "Invalid", "FinalizingPartiallyFailed":
+			reason := b.FailureReason
+			if reason == "" {
+				reason = b.Phase
+			}
+			job.Fail(fmt.Sprintf("Velero backup %s: %s", b.Phase, reason))
+			return
+		}
+	}
 }

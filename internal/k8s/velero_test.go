@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -93,5 +94,44 @@ func TestVeleroListErr(t *testing.T) {
 	forbidden := apierrors.NewForbidden(gr, "", errors.New("rbac"))
 	if !errors.Is(veleroListErr(forbidden), forbidden) {
 		t.Error("RBAC errors must pass through unchanged")
+	}
+}
+
+func TestVeleroCreateAndGet(t *testing.T) {
+	backupsGVR := schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
+	locationsGVR := schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backupstoragelocations"}
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{backupsGVR: "BackupList", locationsGVR: "BackupStorageLocationList"},
+		veleroObj("BackupStorageLocation", "velero-system", "default", map[string]any{"provider": "aws"}, nil),
+	)
+	c := &Client{DynamicClient: dyn}
+
+	ns, err := c.VeleroNamespace(context.Background())
+	if err != nil || ns != "velero-system" {
+		t.Fatalf("VeleroNamespace = %q, %v; want the storage location's namespace", ns, err)
+	}
+
+	created, err := c.CreateVeleroBackup(context.Background(), VeleroBackupSpec{
+		Name: "hm-demo-1", Namespace: ns, ClusterID: "clu_1", TTL: "720h0m0s", IncludeNS: []string{"demo"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Name != "hm-demo-1" || created.Namespace != ns {
+		t.Errorf("created = %+v", created)
+	}
+
+	obj, err := dyn.Resource(backupsGVR).Namespace(ns).Get(context.Background(), "hm-demo-1", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nestedString(obj, "metadata", "labels", "harbormaster.io/managed"); got != "true" {
+		t.Errorf("managed label = %q", got)
+	}
+	if got := nestedStrings(obj, "spec", "includedNamespaces"); len(got) != 1 || got[0] != "demo" {
+		t.Errorf("includedNamespaces = %v", got)
+	}
+	if _, err := c.GetVeleroBackup(context.Background(), ns, "hm-demo-1"); err != nil {
+		t.Errorf("GetVeleroBackup: %v", err)
 	}
 }
