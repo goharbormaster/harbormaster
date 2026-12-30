@@ -100,8 +100,9 @@ func TestVeleroListErr(t *testing.T) {
 func TestVeleroCreateAndGet(t *testing.T) {
 	backupsGVR := schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
 	locationsGVR := schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backupstoragelocations"}
+	restoresGVR := schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "restores"}
 	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{backupsGVR: "BackupList", locationsGVR: "BackupStorageLocationList"},
+		map[schema.GroupVersionResource]string{backupsGVR: "BackupList", locationsGVR: "BackupStorageLocationList", restoresGVR: "RestoreList"},
 		veleroObj("BackupStorageLocation", "velero-system", "default", map[string]any{"provider": "aws"}, nil),
 	)
 	c := &Client{DynamicClient: dyn}
@@ -133,5 +134,25 @@ func TestVeleroCreateAndGet(t *testing.T) {
 	}
 	if _, err := c.GetVeleroBackup(context.Background(), ns, "hm-demo-1"); err != nil {
 		t.Errorf("GetVeleroBackup: %v", err)
+	}
+
+	restore, err := c.CreateVeleroRestore(context.Background(), VeleroRestoreSpec{
+		Name: "hm-restore-1", Namespace: ns, Backup: "hm-demo-1", IncludeNS: []string{"demo"}, RestorePV: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restore.Name != "hm-restore-1" || restore.BackupName != "hm-demo-1" {
+		t.Errorf("restore = %+v", restore)
+	}
+	robj, err := dyn.Resource(restoresGVR).Namespace(ns).Get(context.Background(), "hm-restore-1", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _, _ := unstructured.NestedBool(robj.Object, "spec", "restorePVs"); !got {
+		t.Error("restorePVs must be set")
+	}
+	if _, err := c.GetVeleroRestore(context.Background(), ns, "hm-restore-1"); err != nil {
+		t.Errorf("GetVeleroRestore: %v", err)
 	}
 }

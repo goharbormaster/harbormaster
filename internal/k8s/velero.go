@@ -20,6 +20,7 @@ var ErrVeleroNotInstalled = errors.New("velero is not installed")
 var (
 	veleroBackupsGVR   = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
 	veleroLocationsGVR = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backupstoragelocations"}
+	veleroRestoresGVR  = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "restores"}
 )
 
 // VeleroBackup is a flattened velero.io/v1 Backup. Backups are
@@ -169,6 +170,86 @@ func (c *Client) GetVeleroBackup(ctx context.Context, namespace, name string) (V
 		return VeleroBackup{}, err
 	}
 	return flattenVeleroBackup(obj), nil
+}
+
+// VeleroRestore is a flattened velero.io/v1 Restore.
+type VeleroRestore struct {
+	Name                string `json:"name"`
+	Namespace           string `json:"namespace"`
+	BackupName          string `json:"backupName"`
+	Phase               string `json:"phase"`
+	TotalItems          int    `json:"totalItems"`
+	ItemsRestored       int    `json:"itemsRestored"`
+	Errors              int    `json:"errors"`
+	Warnings            int    `json:"warnings"`
+	FailureReason       string `json:"failureReason,omitempty"`
+	StartTimestamp      string `json:"startTimestamp,omitempty"`
+	CompletionTimestamp string `json:"completionTimestamp,omitempty"`
+}
+
+func flattenVeleroRestore(obj *unstructured.Unstructured) VeleroRestore {
+	return VeleroRestore{
+		Name:                obj.GetName(),
+		Namespace:           obj.GetNamespace(),
+		BackupName:          nestedString(obj, "spec", "backupName"),
+		Phase:               nestedString(obj, "status", "phase"),
+		TotalItems:          nestedInt(obj, "status", "progress", "totalItems"),
+		ItemsRestored:       nestedInt(obj, "status", "progress", "itemsRestored"),
+		Errors:              nestedInt(obj, "status", "errors"),
+		Warnings:            nestedInt(obj, "status", "warnings"),
+		FailureReason:       nestedString(obj, "status", "failureReason"),
+		StartTimestamp:      nestedString(obj, "status", "startTimestamp"),
+		CompletionTimestamp: nestedString(obj, "status", "completionTimestamp"),
+	}
+}
+
+// VeleroRestoreSpec is the subset of a Restore spec HarborMaster sets.
+// Restoring into the same cluster keeps Velero's defaults unless the
+// operator narrows namespaces or asks for volumes.
+type VeleroRestoreSpec struct {
+	Name      string
+	Namespace string
+	Backup    string
+	IncludeNS []string
+	RestorePV bool
+}
+
+// CreateVeleroRestore creates a Restore CR for an existing Backup.
+func (c *Client) CreateVeleroRestore(ctx context.Context, spec VeleroRestoreSpec) (VeleroRestore, error) {
+	restoreSpec := map[string]any{"backupName": spec.Backup}
+	if len(spec.IncludeNS) > 0 {
+		ns := make([]any, 0, len(spec.IncludeNS))
+		for _, n := range spec.IncludeNS {
+			ns = append(ns, n)
+		}
+		restoreSpec["includedNamespaces"] = ns
+	}
+	if spec.RestorePV {
+		restoreSpec["restorePVs"] = true
+	}
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "velero.io/v1",
+		"kind":       "Restore",
+		"metadata": map[string]any{
+			"name":      spec.Name,
+			"namespace": spec.Namespace,
+		},
+		"spec": restoreSpec,
+	}}
+	created, err := c.DynamicClient.Resource(veleroRestoresGVR).Namespace(spec.Namespace).Create(ctx, obj, metav1.CreateOptions{})
+	if err != nil {
+		return VeleroRestore{}, err
+	}
+	return flattenVeleroRestore(created), nil
+}
+
+// GetVeleroRestore reads one Restore (polled while a restore job runs).
+func (c *Client) GetVeleroRestore(ctx context.Context, namespace, name string) (VeleroRestore, error) {
+	obj, err := c.DynamicClient.Resource(veleroRestoresGVR).Namespace(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return VeleroRestore{}, err
+	}
+	return flattenVeleroRestore(obj), nil
 }
 
 // labelValue trims a value to the Kubernetes label-value limits

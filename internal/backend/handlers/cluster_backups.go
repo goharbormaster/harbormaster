@@ -226,11 +226,155 @@ func (s *Server) runBackupScheduleTick() {
 	}
 }
 
+// createRestoreRequest is POST /api/clusters/{id}/restores: restore an
+// existing Velero Backup into this cluster.
+type createRestoreRequest struct {
+	BackupName         string   `json:"backupName"`
+	IncludedNamespaces []string `json:"includedNamespaces,omitempty"`
+	RestorePVs         bool     `json:"restorePVs,omitempty"`
+}
+
+// HandleCreateRestore serves POST /api/clusters/{id}/restores: creates
+// a Velero Restore CR for an existing backup and tracks it as a
+// per-cluster job until the CR reaches a terminal phase.
+func (s *Server) HandleCreateRestore(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	var req createRestoreRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
+		return
+	}
+	req.BackupName = strings.TrimSpace(req.BackupName)
+	if req.BackupName == "" {
+		writeError(w, http.StatusBadRequest, "backupName is required")
+		return
+	}
+	namespaces := make([]string, 0, len(req.IncludedNamespaces))
+	for _, ns := range req.IncludedNamespaces {
+		if ns = strings.TrimSpace(ns); ns != "" {
+			namespaces = append(namespaces, ns)
+		}
+	}
+	req.IncludedNamespaces = namespaces
+
+	if job := s.launchRestoreJob(r.Context(), rec, req); job != nil {
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "restore-started", "jobId": job.Snapshot().ID})
+		return
+	}
+	writeError(w, http.StatusConflict, fmt.Sprintf("A job is already running for cluster %q", rec.Name))
+}
+
+func (s *Server) launchRestoreJob(ctx context.Context, rec model.ClusterRecord, req createRestoreRequest) *jobs.Job {
+	job, jobCtx, cancel, started := s.tryBeginClusterJob(ctx, rec,
+		"restore", 0, "Starting Velero restore...",
+		fmt.Sprintf("=== Starting Velero restore of %q into cluster %q ===", req.BackupName, rec.Name), 0)
+	if !started {
+		return nil
+	}
+	go s.runRestoreJob(jobCtx, cancel, job, rec, req)
+	return job
+}
+
+// runRestoreJob creates the Restore CR and mirrors its phase/progress
+// into the job until the CR is terminal or the job is cancelled.
+func (s *Server) runRestoreJob(ctx context.Context, cancel context.CancelFunc, job *jobs.Job, rec model.ClusterRecord, req createRestoreRequest) {
+	defer cancel()
+
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, defaultConnectTimeout)
+	if err != nil {
+		job.Fail("Failed to connect to cluster: " + err.Error())
+		return
+	}
+	nsCtx, nsCancel := context.WithTimeout(ctx, backupsListTimeout)
+	namespace, err := client.VeleroNamespace(nsCtx)
+	nsCancel()
+	if errors.Is(err, k8s.ErrVeleroNotInstalled) {
+		job.Fail("Velero is not installed on this cluster - install it from the Apps tab first.")
+		return
+	}
+	if err != nil {
+		job.Fail("Failed to resolve the Velero namespace: " + err.Error())
+		return
+	}
+
+	name := restoreCRName(req.BackupName, time.Now())
+	job.SetStage(5, fmt.Sprintf("Creating Velero restore %s...", name))
+	if _, err := client.CreateVeleroRestore(ctx, k8s.VeleroRestoreSpec{
+		Name:      name,
+		Namespace: namespace,
+		Backup:    req.BackupName,
+		IncludeNS: req.IncludedNamespaces,
+		RestorePV: req.RestorePVs,
+	}); err != nil {
+		job.Fail("Failed to create the Velero restore: " + err.Error())
+		return
+	}
+	job.Log(fmt.Sprintf("Velero restore %q created in namespace %q from backup %q", name, namespace, req.BackupName))
+
+	ticker := time.NewTicker(backupPollInterval)
+	defer ticker.Stop()
+	lastPhase, lastErrors := "", -1
+	for {
+		select {
+		case <-ctx.Done():
+			job.Log("Job cancelled - Velero keeps running the restore in the cluster.")
+			return
+		case <-ticker.C:
+		}
+
+		pollCtx, pollCancel := context.WithTimeout(ctx, backupPollTimeout)
+		rs, err := client.GetVeleroRestore(pollCtx, namespace, name)
+		pollCancel()
+		if err != nil {
+			job.Log("Failed to read restore status: " + err.Error())
+			continue
+		}
+		if rs.TotalItems > 0 {
+			job.SetStage(rs.ItemsRestored*100/rs.TotalItems,
+				fmt.Sprintf("Restoring %d/%d items...", rs.ItemsRestored, rs.TotalItems))
+		}
+		if rs.Phase != lastPhase {
+			job.Log("Velero restore phase: " + rs.Phase)
+			lastPhase = rs.Phase
+		}
+		if rs.Errors != lastErrors && rs.Errors > 0 {
+			job.Log(fmt.Sprintf("Velero reported %d errors so far", rs.Errors))
+			lastErrors = rs.Errors
+		}
+
+		switch rs.Phase {
+		case "Completed":
+			job.Complete(nil, "")
+			return
+		case "PartiallyFailed", "Failed", "Invalid", "FinalizingPartiallyFailed":
+			reason := rs.FailureReason
+			if reason == "" {
+				reason = rs.Phase
+			}
+			job.Fail(fmt.Sprintf("Velero restore %s: %s", rs.Phase, reason))
+			return
+		}
+	}
+}
+
 // backupCRName builds a DNS-1123 Backup name: hm-<cluster slug>-<UTC
 // timestamp>. The per-cluster job lock keeps names unique.
 func backupCRName(clusterName string, now time.Time) string {
+	return fmt.Sprintf("hm-%s-%s", dnsSlug(clusterName, 40, "cluster"), now.UTC().Format("20060102-150405"))
+}
+
+// restoreCRName builds a DNS-1123 Restore name from the backup name.
+func restoreCRName(backupName string, now time.Time) string {
+	return fmt.Sprintf("hm-restore-%s-%s", dnsSlug(backupName, 40, "backup"), now.UTC().Format("20060102-150405"))
+}
+
+// dnsSlug lowercases and keeps [a-z0-9-], trimming to max chars.
+func dnsSlug(v string, max int, fallback string) string {
 	var b strings.Builder
-	for _, r := range strings.ToLower(clusterName) {
+	for _, r := range strings.ToLower(v) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
 			b.WriteRune(r)
 		} else {
@@ -239,12 +383,12 @@ func backupCRName(clusterName string, now time.Time) string {
 	}
 	slug := strings.Trim(b.String(), "-")
 	if slug == "" {
-		slug = "cluster"
+		slug = fallback
 	}
-	if len(slug) > 40 {
-		slug = strings.Trim(slug[:40], "-")
+	if len(slug) > max {
+		slug = strings.Trim(slug[:max], "-")
 	}
-	return fmt.Sprintf("hm-%s-%s", slug, now.UTC().Format("20060102-150405"))
+	return slug
 }
 
 // runBackupJob creates the Backup CR and mirrors its phase/progress into

@@ -22,6 +22,16 @@ func TestBackupDue(t *testing.T) {
 	}
 }
 
+func TestRestoreCRName(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 34, 56, 0, time.UTC)
+	if got, want := restoreCRName("hm-demo-20261230-120000", now), "hm-restore-hm-demo-20261230-120000-20261230-123456"; got != want {
+		t.Errorf("restoreCRName = %q, want %q", got, want)
+	}
+	if got, want := restoreCRName("!!!", now), "hm-restore-backup-20261230-123456"; got != want {
+		t.Errorf("restoreCRName fallback = %q, want %q", got, want)
+	}
+}
+
 func TestBackupCRName(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 34, 56, 0, time.UTC)
 	cases := []struct {
