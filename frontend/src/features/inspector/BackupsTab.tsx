@@ -656,7 +656,7 @@ export function BackupsTab({
           if (!open) setDetailTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle className="break-all">{detailTarget?.name}</DialogTitle>
             <DialogDescription>{t("backups.details.title")}</DialogDescription>
@@ -836,7 +836,7 @@ export function BackupsTab({
                             <TableCell className="text-muted-foreground">
                               {res.apiVersion}
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
+                            <TableCell className="whitespace-normal break-words text-xs text-muted-foreground">
                               {Object.entries(res.namespaces)
                                 .sort(([a], [b]) => a.localeCompare(b))
                                 .map(
