@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -126,7 +127,7 @@ export function ScopedBarrelmenSection({
           <Button
             disabled={saveMutation.isPending || form === null}
             onClick={() => form && saveMutation.mutate(form)}
-          >
+          ><Save />
             {t("barrelmen.saveScope")}
           </Button>
         </div>

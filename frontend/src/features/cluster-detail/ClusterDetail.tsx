@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -431,7 +432,7 @@ export function ClusterDetail() {
                 variant="ghost"
                 className="self-center"
                 onClick={() => void cancelMutation.mutateAsync()}
-              >
+              ><X />
                 {t("settings.cancel")}
               </Button>
             ) : null}

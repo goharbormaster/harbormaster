@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Camera } from "lucide-react";
+import { Camera, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -137,7 +137,7 @@ export function ProfileDialog({
                   setBusy(true);
                   deleteMutation.mutate();
                 }}
-              >
+              ><Trash2 />
                 {t("ui.avatar.remove")}
               </Button>
             ) : null}
@@ -166,7 +166,7 @@ export function ProfileDialog({
         </dl>
         </div>
         <DialogFooter className="shrink-0">
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("jobs.close")}
           </Button>
         </DialogFooter>

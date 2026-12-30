@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { X, Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -496,10 +497,10 @@ function CreateClusterModalInner({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={submitting || nameDuplicate} onClick={onSubmit}>
+          <Button disabled={submitting || nameDuplicate} onClick={onSubmit}><Plus />
             {submitting ? "Registering..." : t("common.register.cluster")}
           </Button>
         </DialogFooter>

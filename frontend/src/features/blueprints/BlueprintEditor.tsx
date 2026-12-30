@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { X, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -535,7 +536,7 @@ export function BlueprintEditor({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {readOnly ? t("common.close") : t("settings.cancel")}
           </Button>
           {readOnly ? null : (
@@ -552,7 +553,7 @@ export function BlueprintEditor({
                   save.isPending || !name.trim() || missingRequiredApps.length > 0
                 }
                 onClick={() => save.mutate()}
-              >
+              ><Save />
                 {t("blueprints.save")}
               </Button>
             </>

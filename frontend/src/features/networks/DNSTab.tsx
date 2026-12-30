@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download, Eye, Globe, Plus, Server, Trash2 } from "lucide-react";
+import { Download, Eye, Globe, Plus, Server, Trash2, X, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -244,10 +244,10 @@ function CreateZoneDialog({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={!domain.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}>
+          <Button disabled={!domain.trim() || createMutation.isPending} onClick={() => createMutation.mutate()}><Save />
             {t("networks.save")}
           </Button>
         </DialogFooter>

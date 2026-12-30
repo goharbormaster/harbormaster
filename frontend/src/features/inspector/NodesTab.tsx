@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Ban, LockOpen, ArrowDownToLine, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -431,11 +432,11 @@ export function NodesTab({
 
       {canManageNodes && !isExternal ? (
         <div className="mb-3 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setBmOpen(true)}>
+          <Button variant="outline" onClick={() => setBmOpen(true)}><Plus />
             {t("nodes.add.baremetal")}
           </Button>
           {cluster?.platform !== "existing" ? (
-            <Button onClick={openAddNode}>{t("nodes.add.node.3")}</Button>
+            <Button onClick={openAddNode}><Plus />{t("nodes.add.node.3")}</Button>
           ) : null}
         </div>
       ) : null}
@@ -451,12 +452,12 @@ export function NodesTab({
           </span>
           <div className="flex flex-wrap gap-2">
             {hasSchedulable && !hasCordoned ? (
-              <Button variant="outline" size="sm" onClick={() => askBulk("cordon")}>
+              <Button variant="outline" size="sm" onClick={() => askBulk("cordon")}><Ban />
                 {t("nodes.cordon.selected")}
               </Button>
             ) : null}
             {hasCordoned && !hasSchedulable ? (
-              <Button variant="outline" size="sm" onClick={() => askBulk("uncordon")}>
+              <Button variant="outline" size="sm" onClick={() => askBulk("uncordon")}><LockOpen />
                 {t("nodes.uncordon.selected")}
               </Button>
             ) : null}
@@ -464,11 +465,11 @@ export function NodesTab({
               variant="destructive"
               size="sm"
               onClick={() => askBulk("drain")}
-            >
+            ><ArrowDownToLine />
               {t("nodes.drain.selected")}
             </Button>
             {!isExternal ? (
-              <Button variant="destructive" size="sm" onClick={askBulkDelete}>
+              <Button variant="destructive" size="sm" onClick={askBulkDelete}><Trash2 />
                 {t("nodes.remove.selected")}
               </Button>
             ) : null}
@@ -583,7 +584,7 @@ export function NodesTab({
                           variant="destructive"
                           size="sm"
                           onClick={() => askNodeAction(n, "drain")}
-                        >
+                        ><ArrowDownToLine />
                           Drain
                         </Button>
                         {!isExternal ? (
@@ -596,7 +597,7 @@ export function NodesTab({
                                 : "Delete VM via drydock plugin"
                             }
                             onClick={() => askDeleteNode(n)}
-                          >
+                          ><Trash2 />
                             Delete
                           </Button>
                         ) : null}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Anchor, BookOpen, Package, Plus, Trash2 } from "lucide-react";
+import { Anchor, BookOpen, Package, Plus, Trash2, ListChecks, X, Upload } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -257,7 +257,7 @@ export function DrydocksView() {
                           setFieldsName(d.name);
                           setFieldsOpen(true);
                         }}
-                      >
+                      ><ListChecks />
                         {t("drydocks.fields.count", { count: allFields.length })}
                       </Button>
                     ) : null}
@@ -265,7 +265,7 @@ export function DrydocksView() {
                       <Button variant="outline" size="sm" onClick={() => {
                         setReadmeName(d.name);
                         setReadmeOpen(true);
-                      }}>
+                      }}><BookOpen />
                         README
                       </Button>
                     ) : null}
@@ -510,10 +510,10 @@ function InstallDrydockModal({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => { reset(); onClose(); }}>
+          <Button variant="outline" onClick={() => { reset(); onClose(); }}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={submitting || !binary} onClick={() => void onSubmit()}>
+          <Button disabled={submitting || !binary} onClick={() => void onSubmit()}><Upload />
             {submitting ? "Validating & Installing..." : t("common.upload.install")}
           </Button>
         </DialogFooter>

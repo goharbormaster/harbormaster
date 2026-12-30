@@ -4,7 +4,7 @@ import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
 import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Layers, ListTree, Network, Package, Rocket } from "lucide-react";
+import { ChevronDown, Layers, ListTree, Network, Package, Rocket, X, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -453,11 +453,11 @@ export function InstallAppModal({
               {t("bundles.install.step", { index: step.index + 1, count: step.count })}
             </span>
           ) : null}
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
           {step && step.index > 0 ? (
-            <Button variant="outline" onClick={() => step.onPrevious(form)}>
+            <Button variant="outline" onClick={() => step.onPrevious(form)}><ChevronLeft />
               {t("apps.wizard.previous")}
             </Button>
           ) : null}

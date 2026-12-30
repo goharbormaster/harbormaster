@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, X, FlaskConical } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -251,7 +251,7 @@ export function BarrelmanScopeEditor({
                       size="sm"
                       disabled={!canWrite || !value.enabled || testingName === b.name}
                       onClick={() => onTest(b.name)}
-                    >
+                    ><FlaskConical />
                       {t("settings.barrelmen.test")}
                     </Button>
                   ) : null}

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { LogLines } from "@/components/LogLines";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -88,10 +89,10 @@ export function JobLogModal({ jobId, onClose }: { jobId: string | null; onClose:
           emptyText={jobQuery.isPending ? "…" : t("jobs.no.logs.recorded")}
         />
         <DialogFooter>
-          <Button variant="outline" onClick={() => void copyLogs()}>
+          <Button variant="outline" onClick={() => void copyLogs()}><Copy />
             {t("jobs.copy.logs")}
           </Button>
-          <Button onClick={onClose}>{t("jobs.close")}</Button>
+          <Button onClick={onClose}><X />{t("jobs.close")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

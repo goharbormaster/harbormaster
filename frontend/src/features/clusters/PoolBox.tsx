@@ -154,7 +154,7 @@ function DiskField({
                   aria-label={t("cluster.disk.mountpoint.remove")}
                   disabled={disabled}
                   onClick={() => removeMount(i)}
-                >
+                ><X />
                   ×
                 </Button>
               </div>
@@ -167,7 +167,7 @@ function DiskField({
             className="w-fit"
             disabled={disabled}
             onClick={() => onChange({ ...disk, mountPoints: [...disk.mountPoints, ""] })}
-          >
+          ><Plus />
             {t("cluster.disk.mountpoint.add")}
           </Button>
         </div>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Filter, RefreshCw, Trash2 } from "lucide-react";
+import { Filter, RefreshCw, Trash2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -338,7 +338,7 @@ export function BilgeTab({
             className="ml-auto"
             disabled={!dirty || saveSettings.isPending}
             onClick={() => saveSettings.mutate()}
-          >
+          ><Save />
             {t("bilge.save")}
           </Button>
         ) : null}

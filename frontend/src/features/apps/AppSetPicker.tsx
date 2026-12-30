@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Search, Trash2, X, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -222,11 +222,11 @@ export function AppSetPicker({
             </div>
           ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={closeEdit}>
+            <Button variant="outline" onClick={closeEdit}><X />
               {draftReadOnly ? t("common.close") : t("settings.cancel")}
             </Button>
             {draftReadOnly ? null : (
-              <Button disabled={draftMissingKeys.size > 0} onClick={saveDraft}>
+              <Button disabled={draftMissingKeys.size > 0} onClick={saveDraft}><Save />
                 {t("blueprints.save")}
               </Button>
             )}

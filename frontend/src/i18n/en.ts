@@ -125,6 +125,7 @@ export const STRINGS = {
   "baremetal.description": "Physical hosts that can be added to a cluster manually as bare-metal worker nodes (Nodes tab \u2192 Add bare-metal host). A host is renamed to its inventory hostname and kubeadm-joined over SSH; deleting the node cleans it and returns it to the free pool. Bare-metal hosts are fixed capacity \u2014 the node autoscaler never adds or removes them.",
   "baremetal.empty": "No bare-metal hosts registered yet. Add a host to make it available for bare-metal autoscaling.",
   "baremetal.hostname": "Hostname (planned node name)",
+  "baremetal.hosts": "Registered hosts",
   "baremetal.labels": "Labels",
   "baremetal.labels.hint": "key=value, comma-separated",
   "baremetal.maintenance": "Maintenance",

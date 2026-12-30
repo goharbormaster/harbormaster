@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, FolderOpen } from "lucide-react";
+import { Eye, EyeOff, FolderOpen, Save, X } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -529,7 +529,7 @@ export function ClusterSettingsTab({
           />
           {t("common.reset.re.apply.configuration.to.cluster")}
         </label>
-        <Button disabled={saveMutation.isPending} onClick={onApply}>
+        <Button disabled={saveMutation.isPending} onClick={onApply}><Save />
           {saveMutation.isPending
             ? form.applyNow
               ? t("cluster.applying")
@@ -565,10 +565,10 @@ export function ClusterSettingsTab({
                   size="sm"
                   disabled={!blueprintForm.name.trim() || saveBlueprintMutation.isPending}
                   onClick={() => saveBlueprintMutation.mutate(blueprintForm)}
-                >
+                ><Save />
                   {t("blueprints.save")}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}>
+                <Button size="sm" variant="outline" onClick={() => setBlueprintForm(null)}><X />
                   {t("settings.cancel")}
                 </Button>
               </div>
@@ -582,7 +582,7 @@ export function ClusterSettingsTab({
                 onClick={() =>
                   setBlueprintForm({ name: `${displayName} blueprint`, description: "" })
                 }
-              >
+              ><Save />
                 {t("blueprints.save.as")}
               </Button>
             </div>

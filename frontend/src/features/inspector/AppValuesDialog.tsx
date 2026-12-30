@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -93,13 +94,13 @@ export function AppValuesDialog({
           />
         )}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
           <Button
             disabled={saveMutation.isPending || valuesQuery.isError || !target}
             onClick={() => saveMutation.mutate()}
-          >
+          ><Save />
             {t("networks.save")}
           </Button>
         </DialogFooter>

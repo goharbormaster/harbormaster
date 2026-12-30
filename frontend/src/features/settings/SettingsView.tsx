@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -547,7 +548,7 @@ export function SettingsView({ onNavigate }: { onNavigate: (view: string) => voi
         ) : null}
 
         <div className="mt-5 flex justify-end border-t pt-4">
-          <Button disabled={!canWrite || saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+          <Button disabled={!canWrite || saveMutation.isPending} onClick={() => saveMutation.mutate()}><Save />
             {saveMutation.isPending ? t("cluster.saving") : t("settings.save.settings")}
           </Button>
         </div>

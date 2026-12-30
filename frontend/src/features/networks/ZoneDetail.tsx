@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Globe, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Globe, Pencil, Plus, Trash2, Save, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -306,7 +306,7 @@ export function ZoneDetail({
           </div>
           {canWrite ? (
             <div className="mt-3 flex justify-end">
-              <Button size="sm" disabled={saveSOA.isPending} onClick={() => saveSOA.mutate()}>
+              <Button size="sm" disabled={saveSOA.isPending} onClick={() => saveSOA.mutate()}><Save />
                 {t("networks.save")}
               </Button>
             </div>
@@ -662,10 +662,10 @@ function RecordDialog({
           ) : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}><X />
             {t("settings.cancel")}
           </Button>
-          <Button disabled={!form.value.trim() || !!valueError} onClick={submit}>
+          <Button disabled={!form.value.trim() || !!valueError} onClick={submit}><Save />
             {t("networks.save")}
           </Button>
         </DialogFooter>

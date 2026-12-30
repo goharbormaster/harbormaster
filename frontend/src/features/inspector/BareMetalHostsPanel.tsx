@@ -1,8 +1,17 @@
 import { useRef, useState } from "react";
-import { Eye, EyeOff, FolderOpen, KeyRound, Trash2, Wrench, Undo2 } from "lucide-react";
+import { Check, Eye, EyeOff, FolderOpen, KeyRound, Plus, Trash2, Wrench, Undo2, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -241,18 +250,20 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
 
   return (
     <div className="grid gap-4">
-      <section className="rounded-lg border p-4">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-semibold text-[var(--accent-blue-light)]">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
             {t("baremetal.title")}
-          </h3>
-          <span className="rounded-full border border-[color-mix(in_oklch,var(--warn)_45%,transparent)] bg-[color-mix(in_oklch,var(--warn)_18%,transparent)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warn)]">
-            {t("autoscaler.experimental")}
-          </span>
-        </div>
-        <p className="text-sm text-muted-foreground">{t("baremetal.description")}</p>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <Badge
+              variant="outline"
+              className="border-[color-mix(in_oklch,var(--warn)_45%,transparent)] bg-[color-mix(in_oklch,var(--warn)_18%,transparent)] text-[var(--warn)]"
+            >
+              {t("autoscaler.experimental")}
+            </Badge>
+          </CardTitle>
+          <CardDescription>{t("baremetal.description")}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label>{t("baremetal.hostname")}</Label>
             <Input
@@ -352,9 +363,8 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
               {t("baremetal.labels.hint")}
             </p>
           </div>
-        </div>
         {sshSource === "host" ? (
-        <div className="mt-3 grid gap-1.5">
+        <div className="grid gap-1.5 sm:col-span-2">
           <div className="flex items-center justify-between gap-2">
             <Label>{t("baremetal.ssh.key")}</Label>
             <Button
@@ -399,7 +409,7 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
           />
         </div>
         ) : null}
-        <div className="mt-3 grid gap-1.5">
+        <div className="grid gap-1.5 sm:col-span-2">
           <Label>{t("baremetal.notes")}</Label>
           <Textarea
             rows={2}
@@ -409,14 +419,23 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>
-        <div className="mt-3 flex justify-end">
-          <Button disabled={!canSubmit} onClick={() => createMutation.mutate()}>
+        </CardContent>
+        <CardFooter className="justify-end">
+          <Button className="gap-1" disabled={!canSubmit} onClick={() => createMutation.mutate()}>
+            <Plus className="h-4 w-4" />
             {t("baremetal.add.host")}
           </Button>
-        </div>
-      </section>
+        </CardFooter>
+      </Card>
 
-      <section className="rounded-lg border p-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            {t("baremetal.hosts")}
+            <Badge variant="secondary">{hosts.length}</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
         {hostsQuery.isPending ? (
           <p className="text-sm text-muted-foreground">…</p>
         ) : hostsQuery.isError ? (
@@ -432,7 +451,7 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
             {hosts.map((host) => (
               <div
                 key={host.id}
-                className="rounded-md border p-3"
+                className="rounded-lg border bg-muted/20 p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -441,7 +460,7 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
                     {host.address}
                     {host.sshUser ? ` · ssh:${host.sshUser}` : ""}
                     {host.sshPassword || host.sshKey || host.sshPasswordQuartermasterId || host.sshKeyQuartermasterId ? (
-                      <span className="ml-1 inline-flex items-center gap-1 align-[-2px]">
+                      <span className="ml-1 inline-flex items-center gap-1 align-middle">
                         <KeyRound className="h-3 w-3" />
                         {t("baremetal.ssh.credentials")}
                       </span>
@@ -652,15 +671,19 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
                       <Button
                         variant="outline"
                         size="sm"
+                        className="gap-1"
                         onClick={() => setCredHostId(null)}
                       >
+                        <X className="h-3.5 w-3.5" />
                         {t("settings.cancel")}
                       </Button>
                       <Button
                         size="sm"
+                        className="gap-1"
                         disabled={credsMutation.isPending}
                         onClick={() => credsMutation.mutate(host.id)}
                       >
+                        <Check className="h-3.5 w-3.5" />
                         {t("baremetal.ssh.save")}
                       </Button>
                     </div>
@@ -671,7 +694,8 @@ export function BareMetalHostsPanel({ readOnly }: { readOnly?: boolean }) {
             ))}
           </div>
         )}
-      </section>
+        </CardContent>
+      </Card>
 
       <ConfirmDialog options={confirm} onCancel={() => setConfirm(null)} />
     </div>

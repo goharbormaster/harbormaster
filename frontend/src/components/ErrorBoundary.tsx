@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { RefreshCw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 
@@ -10,10 +11,10 @@ function ErrorFallback({ error, onRetry }: { error: Error; onRetry: () => void }
       <h1 className="text-lg font-semibold">{t("error.boundary.title")}</h1>
       <p className="text-sm break-words text-muted-foreground">{error.message || String(error)}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button variant="outline" onClick={onRetry}>
+        <Button variant="outline" onClick={onRetry}><RefreshCw />
           {t("error.boundary.retry")}
         </Button>
-        <Button onClick={() => window.location.reload()}>{t("error.boundary.reload")}</Button>
+        <Button onClick={() => window.location.reload()}><RotateCw />{t("error.boundary.reload")}</Button>
       </div>
     </div>
   );

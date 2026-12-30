@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import {
@@ -109,7 +110,7 @@ export function UserInfoModal({ job, onClose }: { job: JobRecord | null; onClose
           </p>
         ) : null}
         <DialogFooter>
-          <Button onClick={onClose}>{t("jobs.close")}</Button>
+          <Button onClick={onClose}><X />{t("jobs.close")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

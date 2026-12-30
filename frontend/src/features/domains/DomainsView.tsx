@@ -1,5 +1,5 @@
-import {useState} from "react";
-import {Eye, Globe, Plus, Settings, Trash2} from "lucide-react";
+import { useState} from "react";
+import {Eye, Globe, Plus, Settings, Trash2, X, Save } from "lucide-react";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
 import {Button} from "@/components/ui/button";
@@ -370,13 +370,13 @@ export function DomainsView({
             ) : null}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}><X />
               {t("settings.cancel")}
             </Button>
             <Button
               disabled={!newName.trim() || createMutation.isPending}
               onClick={() => createMutation.mutate()}
-            >
+            ><Plus />
               {t("domains.create")}
             </Button>
           </DialogFooter>
@@ -485,13 +485,13 @@ export function DomainsView({
           ) : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => setSettingsTarget(null)}>
+          <Button variant="outline" onClick={() => setSettingsTarget(null)}><X />
             {t("settings.cancel")}
           </Button>
           <Button
             disabled={updateMutation.isPending}
             onClick={() => updateMutation.mutate()}
-          >
+          ><Save />
             {t("domains.settings.save")}
           </Button>
         </DialogFooter>
