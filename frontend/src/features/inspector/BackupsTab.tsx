@@ -1,5 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -13,6 +15,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
+import { usePermission, PERMS } from "@/lib/perms";
 import { cn } from "@/lib/utils";
 
 interface VeleroBackup {
@@ -42,6 +45,14 @@ interface BackupsResponse {
   installed: boolean;
   locations: VeleroLocation[];
   backups: VeleroBackup[];
+}
+
+// Shape of GET /api/status?cluster= (cluster job snapshot).
+interface JobStatus {
+  state?: string;
+  action?: string;
+  stage?: string;
+  error?: string;
 }
 
 const PHASE_STYLE: Record<string, string> = {
@@ -94,12 +105,42 @@ export function BackupsTab({
   onOpenApps?: () => void;
 }) {
   const { t } = useT();
+  const canWrite = usePermission(PERMS.resourcesWrite);
+  const queryClient = useQueryClient();
+  const [polling, setPolling] = useState(false);
   const query = useQuery({
     queryKey: ["backups", refLabel],
     queryFn: () =>
       api.get<BackupsResponse>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`),
   });
   const data = query.data;
+
+  // While a backup job runs, follow the cluster job snapshot and refresh
+  // the list once it reaches a terminal state.
+  const job = useQuery({
+    queryKey: ["backup-job", refLabel],
+    queryFn: () => api.get<JobStatus>(`/api/status?cluster=${encodeURIComponent(refLabel)}`),
+    enabled: polling,
+    refetchInterval: 2000,
+  });
+  useEffect(() => {
+    const state = job.data?.state;
+    if (!polling || !state || state === "running") return;
+    setPolling(false);
+    void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
+    if (state === "completed") toast.success(t("backups.completed"));
+    else toast.error(t("backups.failed", { message: job.data?.error || job.data?.stage || "" }));
+  }, [polling, job.data, queryClient, refLabel, t]);
+
+  const backupNow = useMutation({
+    mutationFn: () =>
+      api.post<{ jobId?: string }>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`, {}),
+    onSuccess: () => {
+      toast.success(t("backups.job.started"));
+      setPolling(true);
+    },
+    onError: (err) => toast.error(errText(err, t("backups.failed.to.start"))),
+  });
 
   if (data && !data.installed) {
     return (
@@ -124,8 +165,22 @@ export function BackupsTab({
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold">{t("backups.title")}</h3>
-        <p className="text-xs text-muted-foreground">{t("backups.read.only")}</p>
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-muted-foreground">{t("backups.read.only")}</p>
+          {canWrite ? (
+            <Button
+              disabled={polling || backupNow.isPending}
+              onClick={() => backupNow.mutate()}
+            >
+              <Archive className="mr-1 h-4 w-4" />
+              {t("backups.now")}
+            </Button>
+          ) : null}
+        </div>
       </div>
+      {polling && job.data?.stage ? (
+        <p className="mb-2 text-sm text-muted-foreground">{job.data.stage}</p>
+      ) : null}
 
       {badLocation ? (
         <p className="mb-2 flex items-start gap-1.5 text-sm" style={{ color: "var(--warn)" }}>
