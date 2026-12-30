@@ -166,7 +166,7 @@ type Server struct {
 	// XID error code for gpu.health-degraded/recovered barrelman
 	// alerts (transition-only, in-memory only).
 	gpuHealthMu      sync.Mutex
-	gpuHealthAlerted map[string]int
+	gpuHealthAlerted map[string]string
 
 	// jobStallMu guards jobStall: per-cluster progress marks for the
 	// job.stalled watchdog in the metric history tick.

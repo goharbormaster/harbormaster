@@ -64,8 +64,8 @@ which lists plugins and their schemas but installs nothing).
 | `cluster.recovered` | info | a degraded cluster's nodes are all Ready again |
 | `cluster.unreachable` | warning | the cluster apiserver cannot be contacted or queried |
 | `cluster.reachable` | info | an unreachable cluster answers again |
-| `gpu.health-degraded` | critical | the GPU metrics exporter reports an NVIDIA XID error (`reason`/`code` labels); other vendors expose no standard equivalent yet |
-| `gpu.health-recovered` | info | the GPU XID error clears |
+| `gpu.health-degraded` | critical | the GPU metrics exporter reports an NVIDIA XID error (`reason`/`code` labels), an AMD `gpu_health` failure or an Intel `hw_status` problem (`reason`/`issue` labels) |
+| `gpu.health-recovered` | info | the GPU XID error or vendor health problem clears |
 | `app.uninstalled` | info | an app is uninstalled (Helm release or manifest app) |
 | `node.cordon` / `node.uncordon` / `node.drain` / `node.remove` | info | the corresponding node action succeeds |
 | `node.added` | info | a node is added to a cluster (VM created and joined) |

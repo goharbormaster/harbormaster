@@ -121,11 +121,12 @@ vendor-neutral parser reads NVIDIA DCGM (`DCGM_FI_DEV_*`,
 Devices are keyed per exporter pod, so multi-node clusters aggregate
 correctly.
 
-NVIDIA XID errors (`DCGM_FI_DEV_XID_ERRORS`) raise the
-`gpu.health-degraded` barrelman event (critical) with the highest reported
-code, and `gpu.health-recovered` when it clears - transition only, once per
-change. AMD and Intel exporters expose no standard health metric yet, and
-temperature/VRAM thresholds are not alerted on.
+NVIDIA XID errors (`DCGM_FI_DEV_XID_ERRORS`), the AMD `gpu_health`
+flag (`0` = unhealthy) and Intel `hw_status` problem states
+(`hw_state` other than `ok`) raise the `gpu.health-degraded` barrelman
+event (critical) with the highest XID code or the reported issue, and
+`gpu.health-recovered` when they clear - transition only, once per
+change. Temperature/VRAM thresholds are not alerted on.
 
 The exporter comes with the GPU operator selected when the cluster is
 created: the NVIDIA GPU Operator deploys DCGM exporter, the AMD GPU

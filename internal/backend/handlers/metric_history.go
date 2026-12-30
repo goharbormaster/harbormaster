@@ -116,30 +116,48 @@ func (s *Server) runMetricHistoryTick() {
 }
 
 // noteGPUHealth dispatches gpu.health-degraded / gpu.health-recovered on
-// XID transitions of the GPU telemetry snapshot. In-memory state only,
-// like noteClusterHealth: a restart re-reports a still-failing GPU once.
+// health transitions of the GPU telemetry snapshot (NVIDIA XID, AMD
+// gpu_health, Intel hw_status). In-memory state only, like
+// noteClusterHealth: a restart re-reports a still-failing GPU once.
 func (s *Server) noteGPUHealth(rec model.ClusterRecord, g *k8s.GPUDeviceMetrics) {
 	if g == nil {
 		return
 	}
-	code := g.XIDErrorCode
+	key := ""
+	switch {
+	case g.XIDErrorCode > 0:
+		key = "xid:" + strconv.Itoa(g.XIDErrorCode)
+	case g.HealthIssue != "":
+		key = "health:" + g.HealthIssue
+	}
 	s.gpuHealthMu.Lock()
 	if s.gpuHealthAlerted == nil {
-		s.gpuHealthAlerted = map[string]int{}
+		s.gpuHealthAlerted = map[string]string{}
 	}
 	prev := s.gpuHealthAlerted[rec.ID]
-	s.gpuHealthAlerted[rec.ID] = code
+	s.gpuHealthAlerted[rec.ID] = key
 	s.gpuHealthMu.Unlock()
 	switch {
-	case code > 0 && code != prev:
+	case key != "" && key != prev:
+		if g.XIDErrorCode > 0 {
+			s.dispatchEvent("gpu.health-degraded", "critical",
+				fmt.Sprintf("GPU unhealthy on cluster %q (XID %d)", rec.Name, g.XIDErrorCode),
+				"An NVIDIA XID error was reported by the GPU metrics exporter.",
+				"health", &rec, map[string]string{"reason": "xid", "code": strconv.Itoa(g.XIDErrorCode)})
+			return
+		}
 		s.dispatchEvent("gpu.health-degraded", "critical",
-			fmt.Sprintf("GPU unhealthy on cluster %q (XID %d)", rec.Name, code),
-			"An NVIDIA XID error was reported by the GPU metrics exporter.",
-			"health", &rec, map[string]string{"reason": "xid", "code": strconv.Itoa(code)})
-	case code == 0 && prev > 0:
+			fmt.Sprintf("GPU unhealthy on cluster %q (%s)", rec.Name, g.HealthIssue),
+			"A GPU health problem was reported by the GPU metrics exporter.",
+			"health", &rec, map[string]string{"reason": "health", "issue": g.HealthIssue})
+	case key == "" && prev != "":
+		reason := "health"
+		if strings.HasPrefix(prev, "xid:") {
+			reason = "xid"
+		}
 		s.dispatchEvent("gpu.health-recovered", "info",
 			fmt.Sprintf("GPU healthy again on cluster %q", rec.Name),
-			"", "health", &rec, map[string]string{"reason": "xid"})
+			"", "health", &rec, map[string]string{"reason": reason})
 	}
 }
 

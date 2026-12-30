@@ -165,6 +165,17 @@ func TestNoteGPUHealthTransitionsOnly(t *testing.T) {
 	// Clearing the XID recovers.
 	s.noteGPUHealth(rec, &k8s.GPUDeviceMetrics{XIDErrorCode: 0})
 	waitForLogLines(t, logPath, `"event":"gpu.health-recovered"`, 1)
+	// A non-NVIDIA health issue degrades, and clearing it recovers.
+	s.noteGPUHealth(rec, &k8s.GPUDeviceMetrics{HealthIssue: "intel:gpu=critical"})
+	waitForLogLines(t, logPath, `"event":"gpu.health-degraded"`, 2)
+	s.noteGPUHealth(rec, &k8s.GPUDeviceMetrics{HealthIssue: "intel:gpu=critical"})
+	time.Sleep(150 * time.Millisecond)
+	data, _ = os.ReadFile(logPath)
+	if got := strings.Count(string(data), `"event":"gpu.health-degraded"`); got != 2 {
+		t.Fatalf("gpu.health-degraded dispatched %d times, want 2:\n%s", got, data)
+	}
+	s.noteGPUHealth(rec, &k8s.GPUDeviceMetrics{})
+	waitForLogLines(t, logPath, `"event":"gpu.health-recovered"`, 2)
 }
 
 func TestJobStallMarkObserve(t *testing.T) {

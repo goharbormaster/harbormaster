@@ -31,11 +31,11 @@ gpu_package_power{gpu_id="0",hostname="amd-1"} 90.5
 `
 
 const intelSample = `# HELP hw_gpu_utilization_ratio GPU engine utilization ratio.
-hw_gpu_utilization_ratio{hw.id="gpu0",pci.bdf="0000:03:00.0"} 0.2
-hw_memory_usage_bytes{hw.id="gpu0",pci.bdf="0000:03:00.0"} 1073741824
-hw_memory_size_bytes{hw.id="gpu0",pci.bdf="0000:03:00.0"} 2147483648
-hw_temperature_celsius{hw.id="gpu0",pci.bdf="0000:03:00.0"} 50
-hw_power_watts{hw.id="gpu0",pci.bdf="0000:03:00.0"} 75
+hw_gpu_utilization_ratio{hw_id="gpu0",pci_bdf="0000:03:00.0"} 0.2
+hw_memory_usage_bytes{hw_id="gpu0",pci_bdf="0000:03:00.0"} 1073741824
+hw_memory_size_bytes{hw_id="gpu0",pci_bdf="0000:03:00.0"} 2147483648
+hw_temperature_celsius{hw_id="gpu0",pci_bdf="0000:03:00.0"} 50
+hw_power_watts{hw_id="gpu0",pci_bdf="0000:03:00.0"} 75
 `
 
 const dcgm4Sample = `# TYPE DCGM_FI_DEV_GPU_UTIL_RATIO gauge
@@ -103,6 +103,28 @@ func TestParseGPUTelemetryAllVendors(t *testing.T) {
 	}
 	if m.XIDErrorCode != 79 { // highest code across devices
 		t.Errorf("xid error code = %v, want 79", m.XIDErrorCode)
+	}
+}
+
+func TestParseGPUTelemetryHealth(t *testing.T) {
+	var acc gpuTelemetryAccumulator
+	acc.addText("ns/amd", `gpu_health{gpu_id="0",hostname="amd-1"} 0
+`)
+	acc.addText("ns/intel", `hw_status{hw_id="gpu0",hw_type="memory",hw_state="critical"} 1
+hw_status{hw_id="gpu0",hw_type="gpu",hw_state="ok"} 1
+`)
+	m := acc.result()
+	if m == nil {
+		t.Fatal("expected metrics")
+	}
+	if want := "amd:ecc; intel:memory=critical"; m.HealthIssue != want {
+		t.Fatalf("health issue = %q, want %q", m.HealthIssue, want)
+	}
+	// A healthy AMD flag clears the issue.
+	var ok gpuTelemetryAccumulator
+	ok.addText("ns/amd", `gpu_health{gpu_id="0"} 1`)
+	if m := ok.result(); m == nil || m.HealthIssue != "" {
+		t.Fatalf("healthy flag = %+v, want no health issue", m)
 	}
 }
 

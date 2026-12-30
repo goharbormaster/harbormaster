@@ -119,9 +119,12 @@ type GPUDeviceMetrics struct {
 	SMActivePercent     float64 `json:"smActivePercent"`
 	TensorActivePercent float64 `json:"tensorActivePercent"`
 	// XIDErrorCode is the highest NVIDIA XID error code reported by the
-	// exporter (0 = healthy). Other vendors expose no standard
-	// equivalent yet, so it stays 0 for them.
+	// exporter (0 = healthy).
 	XIDErrorCode int `json:"xidErrorCode"`
+	// HealthIssue is a short description of an active non-NVIDIA health
+	// problem (AMD gpu_health flag, Intel hw_status state), empty when
+	// healthy or when the vendor exposes no health signal.
+	HealthIssue string `json:"healthIssue,omitempty"`
 }
 
 type kubeletNodeStats struct {

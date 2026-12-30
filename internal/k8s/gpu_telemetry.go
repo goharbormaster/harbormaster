@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -93,6 +94,7 @@ const (
 	gpuMetricSM
 	gpuMetricTensor
 	gpuMetricXID
+	gpuMetricHealth
 )
 
 type gpuMetricAlias struct {
@@ -139,6 +141,7 @@ var gpuMetricAliases = map[string]gpuMetricAlias{
 	"gpu_average_package_power":      {gpuMetricPower, 1},
 	"gpu_prof_sm_active":             {gpuMetricSM, 1},
 	"gpu_prof_tensor_active_percent": {gpuMetricTensor, 1},
+	"gpu_health":                     {gpuMetricHealth, 1},
 	// Intel XPUM daemon (OTel semantic names) and older xpu-smi exporters.
 	"hw_gpu_utilization":              {gpuMetricUtil, 100},
 	"hw_gpu_utilization_ratio":        {gpuMetricUtil, 100},
@@ -147,6 +150,7 @@ var gpuMetricAliases = map[string]gpuMetricAlias{
 	"hw_memory_free_bytes":            {gpuMetricMemFree, 1.0 / (1024 * 1024)},
 	"hw_temperature_celsius":          {gpuMetricTemp, 1},
 	"hw_power_watts":                  {gpuMetricPower, 1},
+	"hw_status":                       {gpuMetricHealth, 1},
 	"xpu_smi_gpu_utilization":         {gpuMetricUtil, 1},
 	"xpu_smi_memory_used_bytes":       {gpuMetricMemUsed, 1.0 / (1024 * 1024)},
 	"xpu_smi_memory_total_bytes":      {gpuMetricMemTotal, 1.0 / (1024 * 1024)},
@@ -159,6 +163,38 @@ type gpuDeviceSample struct {
 	util, memUsed, memFree, memTotal, temp, power, sm, tensor, xid float64
 	hasUtil, hasMemUsed, hasMemFree, hasMemTotal                   bool
 	hasTemp, hasPower, hasSM, hasTensor, hasXID                    bool
+	// health collects vendor health problems (empty = healthy).
+	health map[string]bool
+}
+
+func (d *gpuDeviceSample) addHealth(issue string) {
+	if d.health == nil {
+		d.health = map[string]bool{}
+	}
+	d.health[issue] = true
+}
+
+// noteHealth records a vendor health metric. AMD's gpu_health is a flag
+// (1 healthy, 0 unhealthy, driven by ECC thresholds); Intel XPUM's
+// hw_status carries the problem state in hw_state (ok/warning/critical,
+// wedged, ...) with hw_type naming the component.
+func (d *gpuDeviceSample) noteHealth(name string, labels map[string]string, v float64) {
+	switch name {
+	case "gpu_health":
+		if v == 0 {
+			d.addHealth("amd:ecc")
+		}
+	case "hw_status":
+		state := strings.ToLower(labels["hw_state"])
+		if state == "" || state == "ok" {
+			return
+		}
+		kind := strings.ToLower(labels["hw_type"])
+		if kind == "" {
+			kind = "gpu"
+		}
+		d.addHealth("intel:" + kind + "=" + state)
+	}
 }
 
 // gpuTelemetryAccumulator folds any number of vendor scrapes into one
@@ -189,7 +225,8 @@ func (a *gpuTelemetryAccumulator) addText(source, text string) {
 			}
 			name, valueText = line[:space], line[space+1:]
 		}
-		alias, ok := gpuMetricAliases[strings.ToLower(name)]
+		lname := strings.ToLower(name)
+		alias, ok := gpuMetricAliases[lname]
 		if !ok {
 			continue
 		}
@@ -198,7 +235,8 @@ func (a *gpuTelemetryAccumulator) addText(source, text string) {
 			continue
 		}
 		v *= alias.scale
-		key := source + "/" + deviceKey(parseLabels(labelText))
+		labels := parseLabels(labelText)
+		key := source + "/" + deviceKey(labels)
 		if a.devices == nil {
 			a.devices = map[string]*gpuDeviceSample{}
 		}
@@ -230,6 +268,8 @@ func (a *gpuTelemetryAccumulator) addText(source, text string) {
 			if !d.hasXID || v > d.xid {
 				d.xid, d.hasXID = v, true
 			}
+		case gpuMetricHealth:
+			d.noteHealth(lname, labels, v)
 		}
 	}
 }
@@ -284,7 +324,50 @@ func (a *gpuTelemetryAccumulator) result() *GPUDeviceMetrics {
 	m.MemTotalMB = round1(m.MemTotalMB)
 	m.TempC = round1(m.TempC)
 	m.PowerW = round1(m.PowerW)
+	m.HealthIssue = healthIssueSummary(a.devices)
 	return m
+}
+
+// healthIssueSummary merges active health problems across devices into one
+// short, deterministic string (empty when every device is healthy).
+func healthIssueSummary(devices map[string]*gpuDeviceSample) string {
+	unique := map[string]bool{}
+	for _, d := range devices {
+		for issue := range d.health {
+			issue = sanitizeHealthIssue(issue)
+			if len(issue) > 48 {
+				issue = issue[:48]
+			}
+			unique[issue] = true
+		}
+	}
+	if len(unique) == 0 {
+		return ""
+	}
+	issues := make([]string, 0, len(unique))
+	for issue := range unique {
+		issues = append(issues, issue)
+	}
+	sort.Strings(issues)
+	out := strings.Join(issues, "; ")
+	if len(out) > 200 {
+		out = out[:200]
+	}
+	return out
+}
+
+// sanitizeHealthIssue keeps exporter-supplied state labels safe for event
+// labels: lowercase, short alphabet only.
+func sanitizeHealthIssue(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9',
+			r == ':', r == '=', r == '_', r == '-', r == '.':
+			return r
+		default:
+			return '_'
+		}
+	}, strings.ToLower(s))
 }
 
 // parseLabels parses `a="b",c="d"` into a map, honoring quoted commas.
@@ -324,7 +407,7 @@ func parseLabels(s string) map[string]string {
 
 // deviceKey picks the most specific device label a vendor exporter emits.
 func deviceKey(labels map[string]string) string {
-	for _, k := range []string{"gpu", "gpu_id", "hw.id", "pci.bdf", "device", "UUID"} {
+	for _, k := range []string{"gpu", "gpu_id", "hw_id", "hw.id", "pci_bdf", "pci.bdf", "device", "UUID"} {
 		if v := labels[k]; v != "" {
 			return v
 		}
