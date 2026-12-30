@@ -12,6 +12,7 @@ deployment live next to their deployment mode instead:
 | [`cluster.gpu.example.yaml`](cluster.gpu.example.yaml) | GPU variant: 2 GPUs per worker node, NVIDIA vendor operator install, untainted workers. See [`docs/gpu.md`](../docs/gpu.md). |
 | [`harbor.example.yaml`](harbor.example.yaml) | HarborMaster-as-Code fleet spec - `validate` / `plan` / `apply` starting point. See [`docs/as-code.md`](../docs/as-code.md). |
 | [`harbor.minimal.example.yaml`](harbor.minimal.example.yaml) | Minimal As-Code spec: one imported cluster + one app. |
+| [`harbor.gpu.example.yaml`](harbor.gpu.example.yaml) | As-Code GPU fleet: worker pool with 2 GPUs per node, NVIDIA vendor operator, GPU-aware autoscaler. See [`docs/gpu.md`](../docs/gpu.md). |
 
 All `cluster*.example.yaml` files are loaded by
 `TestLoadClusterExampleYAML` (internal/model) and every

@@ -1,0 +1,49 @@
+# HarborMaster-as-Code GPU fleet example.
+# Usage:
+#   harbormaster validate -f examples/harbor.gpu.example.yaml
+#   harbormaster plan     -f examples/harbor.gpu.example.yaml
+#   VSPHERE_PASSWORD=... SSH_PASSWORD=... harbormaster apply -f examples/harbor.gpu.example.yaml
+# Full format: docs/as-code.md (schema: schemas/harbor.schema.json)
+# GPU details: docs/gpu.md
+
+version: 1
+
+clusters:
+  - name: gpu-prod
+    platform: vsphere
+    conn: # secrets by ${ENV} reference only - never values
+      baseURL: "https://vcenter.example.com"
+      username: "administrator@vsphere.local"
+      password: "${VSPHERE_PASSWORD}"
+    pools:
+      controlPlane: { count: 1, cpu: 4, ram: 4096 }
+      # GPU is worker-only. count is GPUs PER NODE: 2 nodes x 2 = 4 GPUs.
+      worker:
+        count: 2
+        cpu: 8
+        ram: 16384
+        gpu:
+          count: 2
+          vendor: nvidia # nvidia | amd | intel | other
+          type: A100 # free-form model name, display only
+          taint: false # default true: NoSchedule taint keeps non-GPU pods off
+          # device: # drydock Target "gpu" fields, keyed by field key
+          #   pciDeviceIDs: "0000:3b:00.0"
+          #   vgpuProfile: "grid_a100-10c"
+      lb: { count: 0 }
+    provision:
+      kubernetesVersion: "v1.35"
+      cni: calico
+      cri: containerd
+      # GPU operator / device plugin from the catalog (empty = none). The
+      # matching metrics exporter ships with it (DCGM for NVIDIA, the AMD
+      # device-metrics-exporter, Intel XPUM).
+      gpu: nvidia-gpu-operator
+      gpuFields: {} # values for that app's declared fields
+      # gpuValues: "" # raw Helm values override (YAML string)
+      sshUser: admin
+      sshPassword: "${SSH_PASSWORD}" # used when apply creates the cluster
+    nodeAutoscaler:
+      enabled: true
+      minWorkers: 1
+      maxWorkers: 6
