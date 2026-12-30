@@ -153,7 +153,11 @@ website, rulesets) use the SHA-256 Git object format
    (step 5), which ends by creating the GitHub Release with:
    - binaries for linux/darwin/windows × amd64/arm64
      (`dist/harbormaster-<os>-<arch>[.exe]`),
-   - `checksums.txt` (SHA-256 over `dist/*`),
+   - one SPDX JSON SBOM per installable artifact
+     (`dist/<artifact>.sbom.spdx.json`),
+   - `checksums.txt` (SHA-256 over `dist/*`, SBOMs included),
+   - a build-provenance attestation over `dist/*`
+     (`actions/attest-build-provenance`),
    - a GitHub Release whose body is `changelogs/<version>.md`.
 5. **Publish image/chart/release** - one ordered pipeline,
     `publish.yml`, runs on the tag push and chains the stages with
@@ -163,17 +167,36 @@ website, rulesets) use the SHA-256 Git object format
       multi-arch amd64/arm64). The image bundles kubectl, Helm,
       Pluto, Trivy, kubelogin and aws-iam-authenticator. Pluto and
       Trivy are SHA-256-verified at build time; kubectl and Helm
-      are pinned-version downloads only.
-    - `helm.yml` next: lints/renders/packages the chart and pushes to
+      are pinned-version downloads only. BuildKit embeds SBOM and
+      provenance attestations in the image manifest, and the image
+      digest is attested with `actions/attest-build-provenance`.
+    - `helm.yml` next: lints/renders/packages the chart, generates its
+      SPDX SBOM, attests provenance for both, and pushes the chart to
       `oci://ghcr.io/goharbormaster/charts` (the chart name from
       `Chart.yaml` resolves to `.../charts/harbormaster`).
-    - `release.yml` last: publishes the binaries, `checksums.txt` and the
-      GitHub Release (marked pre-release with the RC banner when the tag
-      contains `-`).
+    - `release.yml` last: publishes the binaries, SBOMs, `checksums.txt`
+      and the GitHub Release (marked pre-release with the RC banner when
+      the tag contains `-`), then attests the release assets.
     Each stage is still re-runnable on its own
     (`gh workflow run <stage>.yml --ref <tag>`).
 6. **Smoke-test the artifacts** (download the binary or pull the
    image, serve on loopback, open the UI).
+
+## Verifying a release
+
+Each artifact is attested with the workflow that built it, so `gh`
+can check it against this repository:
+
+```bash
+gh attestation verify dist/harbormaster-linux-amd64 --repo goharbormaster/harbormaster
+gh attestation verify harbormaster-1.3.0.tgz --repo goharbormaster/harbormaster
+gh attestation verify oci://ghcr.io/goharbormaster/harbormaster:1.3.0 --repo goharbormaster/harbormaster
+```
+
+The image also carries in-manifest SBOM and provenance attestations
+from BuildKit (`docker buildx imagetools inspect ghcr.io/goharbormaster/harbormaster:1.3.0`).
+The release SBOMs (`dist/*.sbom.spdx.json`) are part of the attested
+assets and of `checksums.txt`.
 
 ## Release candidates
 

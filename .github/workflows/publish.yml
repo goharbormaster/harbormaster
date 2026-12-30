@@ -29,6 +29,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
   helm:
     needs: docker
@@ -37,6 +39,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
 
   release:
     needs: helm
@@ -44,3 +48,5 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+      id-token: write
+      attestations: write

@@ -27,6 +27,8 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -65,6 +67,7 @@ jobs:
             type=sha,prefix=,format=short
             type=semver,pattern={{version}}
       - name: Build (publish only on release tags)
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -73,5 +76,14 @@ jobs:
           push: ${{ startsWith(github.ref, 'refs/tags/') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Attest image provenance
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/goharbormaster/harbormaster
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
