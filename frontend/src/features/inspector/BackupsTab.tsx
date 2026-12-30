@@ -144,6 +144,7 @@ export function BackupsTab({
   const [polling, setPolling] = useState<"backup" | "restore" | null>(null);
   const [retentionHours, setRetentionHours] = useState("720");
   const [restoreTarget, setRestoreTarget] = useState<VeleroBackup | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<VeleroBackup | null>(null);
   const [restoreNamespaces, setRestoreNamespaces] = useState("");
   const [restorePVs, setRestorePVs] = useState(false);
   const query = useQuery({
@@ -216,6 +217,7 @@ export function BackupsTab({
       ),
     onSuccess: () => {
       toast.success(t("backups.deleted"));
+      setDeleteTarget(null);
       void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
     },
     onError: (err) => toast.error(errText(err, t("backups.failed.to.delete"))),
@@ -426,11 +428,7 @@ export function BackupsTab({
                           variant="destructive"
                           size="sm"
                           disabled={polling !== null || remove.isPending}
-                          onClick={() => {
-                            if (window.confirm(t("backups.delete.confirm", { name: b.name }))) {
-                              remove.mutate(b);
-                            }
-                          }}
+                          onClick={() => setDeleteTarget(b)}
                         >
                           <Trash2 />
                           {t("backups.delete")}
@@ -444,6 +442,35 @@ export function BackupsTab({
           </TableBody>
         </Table>
       </div>
+
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("backups.delete.title")}</DialogTitle>
+            <DialogDescription>
+              {t("backups.delete.confirm", { name: deleteTarget?.name ?? "" })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => deleteTarget && remove.mutate(deleteTarget)}
+            >
+              <Trash2 />
+              {t("backups.delete")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={restoreTarget !== null}

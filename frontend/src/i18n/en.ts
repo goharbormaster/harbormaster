@@ -191,6 +191,7 @@ export const STRINGS = {
   "backups.completed": "Backup completed",
   "backups.delete": "Delete",
   "backups.delete.confirm": "Delete backup {name}? Velero also removes its stored data.",
+  "backups.delete.title": "Delete backup",
   "backups.deleted": "Backup deleted",
   "backups.empty": "No backups yet.",
   "backups.errors.warnings": "Errors / warnings",
