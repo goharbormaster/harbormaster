@@ -46,9 +46,11 @@ them, and patches ship fixes on the supported lines (see
     secret managers / Kubernetes Secrets), transparently alongside
     internal entries.
 
-- **SBOM & provenance** for release artifacts (core binaries, image,
-  Helm chart and plugin index entries) so operators can audit what a
-  tag actually contains.
+- **Plugin index artifact digests** - record each plugin release
+  asset's SHA-256 in the signed index, so an operator can pin and
+  verify a plugin binary (and its SBOM/provenance) from the index
+  entry. Core release artifacts (binaries, image, Helm chart) already
+  ship SBOMs and build provenance.
 
 - **GPU node pools**: device-plugin catalog bundle + sizing fields
   in the deploy forms; per-node schemas already pass fields
