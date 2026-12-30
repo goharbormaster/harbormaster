@@ -12,13 +12,14 @@ import (
 // BundleInstallStep is one app of a bundle install with the form the
 // operator filled in the wizard.
 type BundleInstallStep struct {
-	AppID      string            `json:"appId"`
-	Namespace  string            `json:"namespace,omitempty"`
-	Release    string            `json:"release,omitempty"`
-	Version    string            `json:"version,omitempty"`
-	ValuesYAML string            `json:"valuesYaml,omitempty"`
-	Force      bool              `json:"force,omitempty"`
-	Fields     map[string]string `json:"fields,omitempty"`
+	AppID          string            `json:"appId"`
+	Namespace      string            `json:"namespace,omitempty"`
+	Release        string            `json:"release,omitempty"`
+	Version        string            `json:"version,omitempty"`
+	ValuesYAML     string            `json:"valuesYaml,omitempty"`
+	Force          bool              `json:"force,omitempty"`
+	Fields         map[string]string `json:"fields,omitempty"`
+	RequiresChoice map[string]string `json:"requiresChoice,omitempty"`
 }
 
 // bundleReadyPoll is how often a freshly installed release's workloads are
@@ -51,14 +52,15 @@ func (m *Manager) InstallBundleStream(
 		appID := step.AppID
 		logFn(fmt.Sprintf("Bundle step %d/%d: installing %s...", i+1, len(steps), appID))
 		req := InstallRequest{
-			AppID:      appID,
-			Cluster:    rec.Name,
-			Namespace:  step.Namespace,
-			Release:    step.Release,
-			ValuesYAML: step.ValuesYAML,
-			Version:    step.Version,
-			Force:      step.Force,
-			Fields:     step.Fields,
+			AppID:          appID,
+			Cluster:        rec.Name,
+			Namespace:      step.Namespace,
+			Release:        step.Release,
+			ValuesYAML:     step.ValuesYAML,
+			Version:        step.Version,
+			Force:          step.Force,
+			Fields:         step.Fields,
+			RequiresChoice: step.RequiresChoice,
 		}
 		if err := m.InstallAppStream(ctx, kubeconfigPath, req, rec, logFn); err != nil {
 			return fmt.Errorf("%s: %w", appID, err)

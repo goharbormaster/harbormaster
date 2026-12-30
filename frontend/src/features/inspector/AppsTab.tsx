@@ -334,6 +334,7 @@ function AppsTabInner({
         valuesYaml: form.valuesYaml,
         force: form.force,
         fields: form.fields,
+        requiresChoice: form.requiresChoice,
       }),
     onSuccess: (_data, vars) => {
       setInstallingIds((prev) => new Set(prev).add(vars.app.id));
@@ -870,6 +871,7 @@ function AppsTabInner({
                       valuesYaml: step.form!.valuesYaml,
                       force: step.form!.force,
                       fields: step.form!.fields,
+                      requiresChoice: step.form!.requiresChoice,
                     })),
                 })
                 .then(() => {

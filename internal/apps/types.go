@@ -181,6 +181,11 @@ type InstallRequest struct {
 	Version string `json:"version,omitempty"`
 	// Force skips auto-installing required dependencies.
 	Force bool `json:"force,omitempty"`
+	// RequiresChoice picks one app of a multi-alternative requires
+	// entry, keyed by the entry's alternatives joined with "|"
+	// (e.g. "longhorn|openebs"). Unknown keys or choices fall back to
+	// the first alternative.
+	RequiresChoice map[string]string `json:"requiresChoice,omitempty"`
 }
 
 // AppChartVersions is the published chart version list of one catalog
