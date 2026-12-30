@@ -1,8 +1,12 @@
 package k8s
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -104,6 +108,67 @@ func TestVeleroListing(t *testing.T) {
 	}
 	if len(locs) != 1 || locs[0].Phase != "Unavailable" || locs[0].Provider != "aws" || locs[0].Message != "bucket missing" {
 		t.Errorf("locations = %+v", locs)
+	}
+}
+
+func TestParseVeleroBackupContents(t *testing.T) {
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	items := []struct{ name, body string }{
+		{"resources/pods/default/a.json", `{"apiVersion":"v1","kind":"Pod","metadata":{"namespace":"default"}}`},
+		{"resources/pods/default/b.json", `{"apiVersion":"v1","kind":"Pod","metadata":{"namespace":"default"}}`},
+		{"resources/pods/kube-system/c.json", `{"apiVersion":"v1","kind":"Pod","metadata":{"namespace":"kube-system"}}`},
+		{"resources/deployments.apps/default/d.json", `{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"namespace":"default"}}`},
+		{"resources/nodes/n1.json", `{"apiVersion":"v1","kind":"Node","metadata":{}}`},
+		{"resources/pods/default/broken.json", `not json`},
+		{"metadata/version", "v1"},
+	}
+	for _, it := range items {
+		if err := tw.WriteHeader(&tar.Header{Name: it.name, Mode: 0o644, Size: int64(len(it.body)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(it.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := parseVeleroBackupContents(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("got %d resource types, want 3: %+v", len(got), got)
+	}
+	// Sorted by kind: Deployment, Node, Pod.
+	if got[0].Kind != "Deployment" || got[0].APIVersion != "apps/v1" || got[0].Count != 1 {
+		t.Errorf("deployment row = %+v", got[0])
+	}
+	if got[1].Kind != "Node" || got[1].Namespaces[""] != 1 {
+		t.Errorf("node row = %+v", got[1])
+	}
+	if got[2].Kind != "Pod" || got[2].Count != 3 || got[2].Namespaces["default"] != 2 || got[2].Namespaces["kube-system"] != 1 {
+		t.Errorf("pod row = %+v", got[2])
+	}
+}
+
+func TestExtractVeleroLogIssues(t *testing.T) {
+	log := `time="2026-12-30T10:00:00Z" level=info msg="Starting backup"
+time="2026-12-30T10:00:01Z" level=error msg="Error backing up item" backup=velero/b error="pod not found"
+time="2026-12-30T10:00:02Z" level=warning msg="Skipping item" item=pods/x
+`
+	errs, warnings := extractVeleroLogIssues(log)
+	if len(errs) != 1 || !strings.HasPrefix(errs[0], "level=error") || !strings.Contains(errs[0], "pod not found") {
+		t.Errorf("errors = %v", errs)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "Skipping item") {
+		t.Errorf("warnings = %v", warnings)
 	}
 }
 

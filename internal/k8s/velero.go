@@ -1,8 +1,14 @@
 package k8s
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -21,6 +27,9 @@ var (
 	veleroBackupsGVR   = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backups"}
 	veleroLocationsGVR = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "backupstoragelocations"}
 	veleroRestoresGVR  = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "restores"}
+	// DownloadRequests ask the Velero server for a pre-signed URL to a
+	// backup artifact, so HarborMaster never needs the bucket credentials.
+	veleroDownloadRequestsGVR = schema.GroupVersionResource{Group: "velero.io", Version: "v1", Resource: "downloadrequests"}
 )
 
 // VeleroBackup is a flattened velero.io/v1 Backup. Backups are
@@ -188,6 +197,210 @@ func (c *Client) GetVeleroBackup(ctx context.Context, namespace, name string) (V
 // backup data when the CR goes away, so the bucket space is freed too.
 func (c *Client) DeleteVeleroBackup(ctx context.Context, namespace, name string) error {
 	return c.DynamicClient.Resource(veleroBackupsGVR).Namespace(namespace).Delete(ctx, name, metav1.DeleteOptions{})
+}
+
+// VeleroBackupResource aggregates the items of one Kubernetes type
+// found inside a stored backup.
+type VeleroBackupResource struct {
+	Kind       string         `json:"kind"`
+	APIVersion string         `json:"apiVersion"`
+	Count      int            `json:"count"`
+	Namespaces map[string]int `json:"namespaces"`
+}
+
+const (
+	// veleroDownloadWait bounds how long a DownloadRequest may take to
+	// produce its pre-signed URL (Velero has to reach the bucket first).
+	veleroDownloadWait = 60 * time.Second
+	veleroDownloadPoll = 2 * time.Second
+	// veleroLogLimit caps how much of the backup log is read.
+	veleroLogLimit = 8 << 20
+)
+
+// VeleroBackupContents lists what a stored backup contains: the
+// Kubernetes objects are aggregated per kind, with a per-namespace
+// count. The archive is streamed through Velero's DownloadRequest, so
+// no bucket credentials are needed.
+func (c *Client) VeleroBackupContents(ctx context.Context, namespace, name string) ([]VeleroBackupResource, error) {
+	body, err := c.downloadVeleroArtifact(ctx, namespace, name, "BackupContents")
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	return parseVeleroBackupContents(body)
+}
+
+// VeleroBackupLogIssues returns the error and warning lines of a stored
+// backup's log (the per-item failures the Backup CR only counts).
+func (c *Client) VeleroBackupLogIssues(ctx context.Context, namespace, name string) (errs, warnings []string, err error) {
+	body, err := c.downloadVeleroArtifact(ctx, namespace, name, "BackupLog")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer body.Close()
+	data, err := io.ReadAll(io.LimitReader(body, veleroLogLimit))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read backup log: %w", err)
+	}
+	errs, warnings = extractVeleroLogIssues(string(data))
+	return errs, warnings, nil
+}
+
+// downloadVeleroArtifact creates a DownloadRequest for one backup
+// artifact type, waits for Velero to fill in the pre-signed URL and
+// returns the downloaded body. The request is deleted afterwards.
+func (c *Client) downloadVeleroArtifact(ctx context.Context, namespace, backupName, artifact string) (io.ReadCloser, error) {
+	req := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "velero.io/v1",
+		"kind":       "DownloadRequest",
+		"metadata": map[string]any{
+			"generateName": "hm-download-",
+			"namespace":    namespace,
+		},
+		"spec": map[string]any{
+			"type":   artifact,
+			"target": map[string]any{"kind": "Backup", "name": backupName},
+		},
+	}}
+	created, err := c.DynamicClient.Resource(veleroDownloadRequestsGVR).Namespace(namespace).Create(ctx, req, metav1.CreateOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("create download request: %w", err)
+	}
+	dr := c.DynamicClient.Resource(veleroDownloadRequestsGVR).Namespace(namespace)
+	defer func() {
+		// Best effort - Velero expires download requests on its own.
+		delCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = dr.Delete(delCtx, created.GetName(), metav1.DeleteOptions{})
+	}()
+
+	deadline := time.Now().Add(veleroDownloadWait)
+	for {
+		obj, err := dr.Get(ctx, created.GetName(), metav1.GetOptions{})
+		if err != nil {
+			return nil, fmt.Errorf("read download request: %w", err)
+		}
+		if url := nestedString(obj, "status", "downloadURL"); url != "" {
+			httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+			if err != nil {
+				return nil, err
+			}
+			resp, err := http.DefaultClient.Do(httpReq)
+			if err != nil {
+				return nil, fmt.Errorf("download %s: %w", artifact, err)
+			}
+			if resp.StatusCode != http.StatusOK {
+				resp.Body.Close()
+				return nil, fmt.Errorf("download %s: %s", artifact, resp.Status)
+			}
+			return resp.Body, nil
+		}
+		if phase := nestedString(obj, "status", "phase"); phase == "Processed" {
+			msg := nestedString(obj, "status", "message")
+			if msg == "" {
+				msg = "no download URL"
+			}
+			return nil, fmt.Errorf("velero could not prepare %s: %s", artifact, msg)
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("timed out waiting for Velero to prepare %s", artifact)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(veleroDownloadPoll):
+		}
+	}
+}
+
+// parseVeleroBackupContents walks the backup tarball and aggregates each
+// item's kind/apiVersion/namespace. One unreadable item is skipped so a
+// single bad object cannot hide the rest of the inventory.
+func parseVeleroBackupContents(r io.Reader) ([]VeleroBackupResource, error) {
+	gz, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, fmt.Errorf("open backup archive: %w", err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	byType := map[string]*VeleroBackupResource{}
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read backup archive: %w", err)
+		}
+		if hdr.Typeflag != tar.TypeReg || !strings.HasPrefix(hdr.Name, "resources/") || !strings.HasSuffix(hdr.Name, ".json") {
+			continue
+		}
+		var obj struct {
+			Kind       string `json:"kind"`
+			APIVersion string `json:"apiVersion"`
+			Metadata   struct {
+				Namespace string `json:"namespace"`
+			} `json:"metadata"`
+		}
+		if err := json.NewDecoder(tr).Decode(&obj); err != nil || obj.Kind == "" {
+			continue
+		}
+		key := obj.APIVersion + "/" + obj.Kind
+		row := byType[key]
+		if row == nil {
+			row = &VeleroBackupResource{Kind: obj.Kind, APIVersion: obj.APIVersion, Namespaces: map[string]int{}}
+			byType[key] = row
+		}
+		row.Count++
+		row.Namespaces[obj.Metadata.Namespace]++
+	}
+	out := make([]VeleroBackupResource, 0, len(byType))
+	for _, row := range byType {
+		out = append(out, *row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Kind != out[j].Kind {
+			return out[i].Kind < out[j].Kind
+		}
+		return out[i].APIVersion < out[j].APIVersion
+	})
+	return out, nil
+}
+
+// extractVeleroLogIssues pulls the error/warning lines out of a Velero
+// backup log. Velero logs with logrus, so the level is a plain field.
+func extractVeleroLogIssues(log string) (errs, warnings []string) {
+	for _, line := range strings.Split(log, "\n") {
+		switch {
+		case strings.Contains(line, "level=error"):
+			errs = append(errs, trimVeleroLogLine(line))
+		case strings.Contains(line, "level=warning"):
+			warnings = append(warnings, trimVeleroLogLine(line))
+		}
+	}
+	return capIssues(errs), capIssues(warnings)
+}
+
+// trimVeleroLogLine drops the leading timestamp field so the message
+// starts with the level and the useful key/value context.
+func trimVeleroLogLine(line string) string {
+	line = strings.TrimSpace(line)
+	if strings.HasPrefix(line, "time=") {
+		if i := strings.Index(line, " level="); i > 0 {
+			return line[i+1:]
+		}
+	}
+	return line
+}
+
+// capIssues keeps a response bounded: at most 100 lines plus a note.
+func capIssues(lines []string) []string {
+	const max = 100
+	if len(lines) <= max {
+		return lines
+	}
+	out := append([]string{}, lines[:max]...)
+	return append(out, fmt.Sprintf("... %d more", len(lines)-max))
 }
 
 // VeleroRestore is a flattened velero.io/v1 Restore.

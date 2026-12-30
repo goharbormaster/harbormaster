@@ -85,6 +85,29 @@ interface BackupsResponse {
   backups: VeleroBackup[];
 }
 
+// GET /api/clusters/{id}/backups/{name}/contents
+interface BackupResource {
+  kind: string;
+  apiVersion: string;
+  count: number;
+  namespaces: Record<string, number>;
+}
+
+interface BackupContents {
+  resources: BackupResource[];
+  errors: string[];
+  warnings: string[];
+  logError?: string;
+}
+
+type ContentsSortKey = "kind" | "apiVersion" | "count";
+
+const CONTENTS_SORT_VALUE: Record<ContentsSortKey, (r: BackupResource) => string | number> = {
+  kind: (r) => r.kind,
+  apiVersion: (r) => r.apiVersion,
+  count: (r) => r.count,
+};
+
 // Auto-backup cadences (minutes) accepted by the schedule endpoint.
 const AUTO_BACKUP_OPTIONS = [
   { value: "0", labelKey: "settings.off" },
@@ -204,6 +227,7 @@ export function BackupsTab({
   const [restoreNamespaces, setRestoreNamespaces] = useState("");
   const [restorePVs, setRestorePVs] = useState(false);
   const backupSort = useTableSort<BackupSortKey>("started", "desc");
+  const contentsSort = useTableSort<ContentsSortKey>("kind", "asc");
   const query = useQuery({
     queryKey: ["backups", refLabel],
     queryFn: () =>
@@ -254,6 +278,18 @@ export function BackupsTab({
       );
     }
   }, [polling, job.data, queryClient, refLabel, t]);
+
+  // Backup contents + log issues are loaded only while the details
+  // dialog is open; the backend caches them per backup.
+  const contents = useQuery({
+    queryKey: ["backup-contents", refLabel, detailTarget?.namespace, detailTarget?.name],
+    queryFn: () =>
+      api.get<BackupContents>(
+        `/api/clusters/${encodeURIComponent(refLabel)}/backups/${encodeURIComponent(detailTarget!.name)}/contents` +
+          (detailTarget!.namespace ? `?namespace=${encodeURIComponent(detailTarget!.namespace)}` : ""),
+      ),
+    enabled: detailTarget !== null,
+  });
 
   const backupNow = useMutation({
     mutationFn: () =>
@@ -703,6 +739,120 @@ export function BackupsTab({
                   </ul>
                 </div>
               ) : null}
+              {contents.data?.errors?.length ? (
+                <div
+                  className="rounded-md border p-2 text-sm"
+                  style={{ borderColor: "var(--danger)", color: "var(--danger)" }}
+                >
+                  <div className="font-semibold">
+                    {t("backups.errors")} ({contents.data.errors.length})
+                  </div>
+                  <ul className="max-h-32 space-y-1 overflow-y-auto font-mono text-xs">
+                    {contents.data.errors.map((e, i) => (
+                      <li key={`${i}-${e}`} className="break-words">
+                        {e}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {contents.data?.warnings?.length ? (
+                <div
+                  className="rounded-md border p-2 text-sm"
+                  style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
+                >
+                  <div className="font-semibold">
+                    {t("backups.warnings")} ({contents.data.warnings.length})
+                  </div>
+                  <ul className="max-h-32 space-y-1 overflow-y-auto font-mono text-xs">
+                    {contents.data.warnings.map((e, i) => (
+                      <li key={`${i}-${e}`} className="break-words">
+                        {e}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {contents.data?.logError ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("backups.log.unavailable", { message: contents.data.logError })}
+                </p>
+              ) : null}
+              <div className="pt-2">
+                <div className="mb-1.5 text-sm font-semibold">
+                  {t("backups.contents.title")}
+                </div>
+                {contents.isPending ? (
+                  <p className="text-xs text-muted-foreground">{t("backups.contents.loading")}</p>
+                ) : contents.isError ? (
+                  <p className="text-xs" style={{ color: "var(--danger)" }}>
+                    {errText(contents.error, t("backups.contents.failed"))}
+                  </p>
+                ) : !contents.data?.resources.length ? (
+                  <p className="text-xs text-muted-foreground">{t("backups.contents.empty")}</p>
+                ) : (
+                  <div className="max-h-60 overflow-auto rounded-md border">
+                    <Table>
+                      <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
+                        <TableRow>
+                          <TableHead>
+                            <SortHeader
+                              label={t("backups.resource")}
+                              sortKey="kind"
+                              activeKey={contentsSort.sortKey}
+                              dir={contentsSort.sortDir}
+                              onSort={contentsSort.toggleSort}
+                            />
+                          </TableHead>
+                          <TableHead>
+                            <SortHeader
+                              label={t("backups.api.version")}
+                              sortKey="apiVersion"
+                              activeKey={contentsSort.sortKey}
+                              dir={contentsSort.sortDir}
+                              onSort={contentsSort.toggleSort}
+                            />
+                          </TableHead>
+                          <TableHead>{t("backups.namespaces")}</TableHead>
+                          <TableHead className="text-right">
+                            <SortHeader
+                              label={t("backups.items")}
+                              sortKey="count"
+                              activeKey={contentsSort.sortKey}
+                              dir={contentsSort.sortDir}
+                              onSort={contentsSort.toggleSort}
+                            />
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {sortRows(
+                          contents.data.resources,
+                          contentsSort.sortDir,
+                          CONTENTS_SORT_VALUE[contentsSort.sortKey],
+                        ).map((res) => (
+                          <TableRow key={`${res.apiVersion}/${res.kind}`}>
+                            <TableCell className="font-medium">{res.kind}</TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {res.apiVersion}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {Object.entries(res.namespaces)
+                                .sort(([a], [b]) => a.localeCompare(b))
+                                .map(
+                                  ([ns, count]) =>
+                                    `${ns || t("backups.cluster.scoped")} (${count})`,
+                                )
+                                .join(", ")}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{res.count}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </div>
             </div>
           ) : null}
           <DialogFooter>

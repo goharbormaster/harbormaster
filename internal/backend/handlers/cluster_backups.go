@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/goharbormaster/harbormaster/internal/jobs"
@@ -17,6 +18,10 @@ import (
 )
 
 const backupsListTimeout = 30 * time.Second
+
+// backupContentsTimeout bounds downloading and parsing one backup's
+// archive plus its log; the tarball grows with the cluster.
+const backupContentsTimeout = 3 * time.Minute
 
 const (
 	// defaultBackupTTL matches Velero's own default.
@@ -283,6 +288,105 @@ func (s *Server) HandleDeleteBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted", "name": name, "namespace": namespace})
+}
+
+// backupContentsResponse is GET /api/clusters/{id}/backups/{name}/contents:
+// the stored backup's resource inventory plus its log's error/warning
+// lines. LogError is set when only the log could not be read.
+type backupContentsResponse struct {
+	Resources []k8s.VeleroBackupResource `json:"resources"`
+	Errors    []string                   `json:"errors"`
+	Warnings  []string                   `json:"warnings"`
+	LogError  string                     `json:"logError,omitempty"`
+}
+
+// ponytail: short in-memory cache so reopening the dialog does not
+// re-download a backup archive; backups are immutable once completed.
+// Move it to the store if several server instances must share it.
+const backupContentsCacheTTL = 5 * time.Minute
+
+type backupContentsCacheEntry struct {
+	at   time.Time
+	data backupContentsResponse
+}
+
+var (
+	backupContentsCacheMu sync.Mutex
+	backupContentsCache   = map[string]backupContentsCacheEntry{}
+)
+
+func loadBackupContents(key string) (backupContentsResponse, bool) {
+	backupContentsCacheMu.Lock()
+	defer backupContentsCacheMu.Unlock()
+	entry, ok := backupContentsCache[key]
+	if !ok || time.Since(entry.at) > backupContentsCacheTTL {
+		delete(backupContentsCache, key)
+		return backupContentsResponse{}, false
+	}
+	return entry.data, true
+}
+
+func storeBackupContents(key string, data backupContentsResponse) {
+	backupContentsCacheMu.Lock()
+	defer backupContentsCacheMu.Unlock()
+	backupContentsCache[key] = backupContentsCacheEntry{at: time.Now(), data: data}
+}
+
+// HandleBackupContents serves GET /api/clusters/{id}/backups/{name}/contents:
+// streams the stored backup through a Velero DownloadRequest and returns
+// a per-kind resource table plus the log's error/warning lines. The
+// namespace query is optional (defaults to Velero's namespace).
+func (s *Server) HandleBackupContents(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.getClusterWithKubeconfig(w, r)
+	if !ok {
+		return
+	}
+	name := strings.TrimSpace(r.PathValue("name"))
+	if name == "" {
+		writeError(w, http.StatusBadRequest, "Backup name is required")
+		return
+	}
+	client, err := k8s.ConnectFromKubeconfig(rec.Kubeconfig, rec, defaultConnectTimeout)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Failed to connect to cluster: "+err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), backupContentsTimeout)
+	defer cancel()
+
+	namespace := strings.TrimSpace(r.URL.Query().Get("namespace"))
+	if namespace == "" {
+		namespace, err = client.VeleroNamespace(ctx)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, "Failed to resolve the Velero namespace: "+err.Error())
+			return
+		}
+	}
+	key := rec.ID + "/" + namespace + "/" + name
+	if cached, ok := loadBackupContents(key); ok {
+		writeJSON(w, http.StatusOK, cached)
+		return
+	}
+
+	res := backupContentsResponse{
+		Resources: []k8s.VeleroBackupResource{},
+		Errors:    []string{},
+		Warnings:  []string{},
+	}
+	resources, err := client.VeleroBackupContents(ctx, namespace, name)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, "Failed to read the backup contents: "+err.Error())
+		return
+	}
+	res.Resources = resources
+	// The log is best effort: the inventory is still useful without it.
+	if errs, warnings, err := client.VeleroBackupLogIssues(ctx, namespace, name); err != nil {
+		res.LogError = err.Error()
+	} else {
+		res.Errors, res.Warnings = errs, warnings
+	}
+	storeBackupContents(key, res)
+	writeJSON(w, http.StatusOK, res)
 }
 
 // createRestoreRequest is POST /api/clusters/{id}/restores: restore an

@@ -53,13 +53,18 @@ schedule, restoring and deleting need `resources:write`.
 | Method | Path | Permission |
 | --- | --- | --- |
 | `GET` | `/api/clusters/{id}/backups` | `resources:read` |
+| `GET` | `/api/clusters/{id}/backups/{name}/contents` | `resources:read` |
 | `POST` | `/api/clusters/{id}/backups` | `resources:write` |
 | `DELETE` | `/api/clusters/{id}/backups/{name}` | `resources:write` |
 | `POST` | `/api/clusters/{id}/backups/schedule` | `resources:write` |
 | `POST` | `/api/clusters/{id}/restores` | `resources:write` |
 
-`{id}` accepts a cluster ID or unique name. The delete call accepts an
-optional `namespace` query (defaults to Velero's namespace). The restore
+`{id}` accepts a cluster ID or unique name. The delete and contents
+calls accept an optional `namespace` query (defaults to Velero's
+namespace). The contents call streams the stored backup through a
+Velero `DownloadRequest` (so HarborMaster never holds bucket
+credentials) and returns the items aggregated per kind with per-namespace
+counts, plus the error/warning lines from the backup log. The restore
 body needs `backupName` and accepts optional `includedNamespaces` (array)
 and `restorePVs` (bool).
 
