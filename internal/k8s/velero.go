@@ -27,19 +27,25 @@ var (
 // namespaced but listed across all namespaces so Velero's install
 // namespace does not need to be known.
 type VeleroBackup struct {
-	Name                string   `json:"name"`
-	Namespace           string   `json:"namespace"`
-	Phase               string   `json:"phase"`
-	StorageLocation     string   `json:"storageLocation,omitempty"`
-	IncludedNamespaces  []string `json:"includedNamespaces,omitempty"`
-	TotalItems          int      `json:"totalItems"`
-	ItemsBackedUp       int      `json:"itemsBackedUp"`
-	Errors              int      `json:"errors"`
-	Warnings            int      `json:"warnings"`
-	FailureReason       string   `json:"failureReason,omitempty"`
-	StartTimestamp      string   `json:"startTimestamp,omitempty"`
-	CompletionTimestamp string   `json:"completionTimestamp,omitempty"`
-	Expiration          string   `json:"expiration,omitempty"`
+	Name                     string   `json:"name"`
+	Namespace                string   `json:"namespace"`
+	Phase                    string   `json:"phase"`
+	StorageLocation          string   `json:"storageLocation,omitempty"`
+	IncludedNamespaces       []string `json:"includedNamespaces,omitempty"`
+	ExcludedNamespaces       []string `json:"excludedNamespaces,omitempty"`
+	IncludedResources        []string `json:"includedResources,omitempty"`
+	ExcludedResources        []string `json:"excludedResources,omitempty"`
+	TotalItems               int      `json:"totalItems"`
+	ItemsBackedUp            int      `json:"itemsBackedUp"`
+	Errors                   int      `json:"errors"`
+	Warnings                 int      `json:"warnings"`
+	ValidationErrors         []string `json:"validationErrors,omitempty"`
+	VolumeSnapshotsAttempted int      `json:"volumeSnapshotsAttempted,omitempty"`
+	VolumeSnapshotsCompleted int      `json:"volumeSnapshotsCompleted,omitempty"`
+	FailureReason            string   `json:"failureReason,omitempty"`
+	StartTimestamp           string   `json:"startTimestamp,omitempty"`
+	CompletionTimestamp      string   `json:"completionTimestamp,omitempty"`
+	Expiration               string   `json:"expiration,omitempty"`
 
 	// startSort orders the list: start time, else creation time.
 	startSort time.Time
@@ -70,19 +76,25 @@ func (c *Client) ListVeleroBackups(ctx context.Context) ([]VeleroBackup, error) 
 
 func flattenVeleroBackup(obj *unstructured.Unstructured) VeleroBackup {
 	b := VeleroBackup{
-		Name:                obj.GetName(),
-		Namespace:           obj.GetNamespace(),
-		Phase:               nestedString(obj, "status", "phase"),
-		StorageLocation:     nestedString(obj, "spec", "storageLocation"),
-		IncludedNamespaces:  nestedStrings(obj, "spec", "includedNamespaces"),
-		TotalItems:          nestedInt(obj, "status", "progress", "totalItems"),
-		ItemsBackedUp:       nestedInt(obj, "status", "progress", "itemsBackedUp"),
-		Errors:              nestedInt(obj, "status", "errors"),
-		Warnings:            nestedInt(obj, "status", "warnings"),
-		FailureReason:       nestedString(obj, "status", "failureReason"),
-		StartTimestamp:      nestedString(obj, "status", "startTimestamp"),
-		CompletionTimestamp: nestedString(obj, "status", "completionTimestamp"),
-		Expiration:          nestedString(obj, "spec", "expiration"),
+		Name:                     obj.GetName(),
+		Namespace:                obj.GetNamespace(),
+		Phase:                    nestedString(obj, "status", "phase"),
+		StorageLocation:          nestedString(obj, "spec", "storageLocation"),
+		IncludedNamespaces:       nestedStrings(obj, "spec", "includedNamespaces"),
+		ExcludedNamespaces:       nestedStrings(obj, "spec", "excludedNamespaces"),
+		IncludedResources:        nestedStrings(obj, "spec", "includedResources"),
+		ExcludedResources:        nestedStrings(obj, "spec", "excludedResources"),
+		TotalItems:               nestedInt(obj, "status", "progress", "totalItems"),
+		ItemsBackedUp:            nestedInt(obj, "status", "progress", "itemsBackedUp"),
+		Errors:                   nestedInt(obj, "status", "errors"),
+		Warnings:                 nestedInt(obj, "status", "warnings"),
+		ValidationErrors:         nestedStrings(obj, "status", "validationErrors"),
+		VolumeSnapshotsAttempted: nestedInt(obj, "status", "volumeSnapshotsAttempted"),
+		VolumeSnapshotsCompleted: nestedInt(obj, "status", "volumeSnapshotsCompleted"),
+		FailureReason:            nestedString(obj, "status", "failureReason"),
+		StartTimestamp:           nestedString(obj, "status", "startTimestamp"),
+		CompletionTimestamp:      nestedString(obj, "status", "completionTimestamp"),
+		Expiration:               nestedString(obj, "spec", "expiration"),
 	}
 	b.startSort = obj.GetCreationTimestamp().Time
 	if t, err := time.Parse(time.RFC3339, b.StartTimestamp); err == nil {

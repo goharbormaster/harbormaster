@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, RotateCcw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/EmptyState";
 import { StatusBadge } from "@/components/StatusBadge";
+import { SortHeader, sortRows, useTableSort } from "@/components/TableSort";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
@@ -41,15 +42,33 @@ interface VeleroBackup {
   namespace?: string;
   phase?: string;
   storageLocation?: string;
+  includedNamespaces?: string[];
+  excludedNamespaces?: string[];
+  includedResources?: string[];
+  excludedResources?: string[];
   totalItems?: number;
   itemsBackedUp?: number;
   errors?: number;
   warnings?: number;
+  validationErrors?: string[];
+  volumeSnapshotsAttempted?: number;
+  volumeSnapshotsCompleted?: number;
   failureReason?: string;
   startTimestamp?: string;
   completionTimestamp?: string;
   expiration?: string;
 }
+
+type BackupSortKey = "name" | "phase" | "items" | "errors" | "started" | "expires";
+
+const BACKUP_SORT_VALUE: Record<BackupSortKey, (b: VeleroBackup) => string | number> = {
+  name: (b) => b.name,
+  phase: (b) => b.phase ?? "",
+  items: (b) => b.itemsBackedUp ?? 0,
+  errors: (b) => b.errors ?? 0,
+  started: (b) => b.startTimestamp ?? "",
+  expires: (b) => b.expiration ?? "",
+};
 
 interface VeleroLocation {
   name: string;
@@ -119,6 +138,41 @@ function PhaseBadge({ phase }: { phase?: string }) {
 const when = (ts?: string) =>
   ts && new Date(ts).getFullYear() > 1 ? new Date(ts).toLocaleString() : "—";
 
+function Detail({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right">{value}</span>
+    </div>
+  );
+}
+
+function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  onCheckedChange,
+  label,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  onCheckedChange: (v: boolean | "indeterminate") => void;
+  label: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <Checkbox
+      ref={ref as never}
+      checked={checked}
+      aria-label={label}
+      title={label}
+      onCheckedChange={onCheckedChange}
+    />
+  );
+}
+
 // Velero stores expiration as a Go duration ("720h0m0s"); show the hour part.
 function ttl(exp?: string): string {
   const hours = exp?.match(/^(\d+)h/)?.[1];
@@ -143,16 +197,38 @@ export function BackupsTab({
   const queryClient = useQueryClient();
   const [polling, setPolling] = useState<"backup" | "restore" | null>(null);
   const [retentionHours, setRetentionHours] = useState("720");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [detailTarget, setDetailTarget] = useState<VeleroBackup | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<VeleroBackup | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<VeleroBackup | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<VeleroBackup[]>([]);
   const [restoreNamespaces, setRestoreNamespaces] = useState("");
   const [restorePVs, setRestorePVs] = useState(false);
+  const backupSort = useTableSort<BackupSortKey>("started", "desc");
   const query = useQuery({
     queryKey: ["backups", refLabel],
     queryFn: () =>
       api.get<BackupsResponse>(`/api/clusters/${encodeURIComponent(refLabel)}/backups`),
   });
   const data = query.data;
+
+  const backups = data?.backups ?? [];
+  const keyOf = (b: VeleroBackup) => `${b.namespace ?? ""}/${b.name}`;
+  const sortedBackups = sortRows(
+    backups,
+    backupSort.sortDir,
+    BACKUP_SORT_VALUE[backupSort.sortKey],
+  );
+  const selectedBackups = backups.filter((b) => selected.has(keyOf(b)));
+  const allChecked = backups.length > 0 && selectedBackups.length === backups.length;
+  const toggleBackup = (key: string, checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  const toggleAll = (checked: boolean) =>
+    setSelected(checked ? new Set(backups.map(keyOf)) : new Set());
 
   // While a backup/restore job runs, follow the cluster job snapshot and
   // refresh the list once it reaches a terminal state.
@@ -210,14 +286,22 @@ export function BackupsTab({
   });
 
   const remove = useMutation({
-    mutationFn: (b: VeleroBackup) =>
-      api.del(
-        `/api/clusters/${encodeURIComponent(refLabel)}/backups/${encodeURIComponent(b.name)}` +
-          (b.namespace ? `?namespace=${encodeURIComponent(b.namespace)}` : ""),
-      ),
-    onSuccess: () => {
-      toast.success(t("backups.deleted"));
-      setDeleteTarget(null);
+    mutationFn: async (targets: VeleroBackup[]) => {
+      for (const b of targets) {
+        await api.del(
+          `/api/clusters/${encodeURIComponent(refLabel)}/backups/${encodeURIComponent(b.name)}` +
+            (b.namespace ? `?namespace=${encodeURIComponent(b.namespace)}` : ""),
+        );
+      }
+    },
+    onSuccess: (_data, targets) => {
+      toast.success(
+        targets.length > 1
+          ? t("backups.deleted.many", { count: targets.length })
+          : t("backups.deleted"),
+      );
+      setDeleteTargets([]);
+      setSelected(new Set());
       void queryClient.invalidateQueries({ queryKey: ["backups", refLabel] });
     },
     onError: (err) => toast.error(errText(err, t("backups.failed.to.delete"))),
@@ -341,129 +425,322 @@ export function BackupsTab({
         ) : null}
       </div>
 
+      {canWrite && selected.size > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
+          <span className="text-sm">
+            <strong>{selected.size}</strong> {t("backups.selected")}
+          </span>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => setDeleteTargets(selectedBackups)}
+          >
+            <Trash2 />
+            {t("backups.delete.selected")}
+          </Button>
+        </div>
+      ) : null}
+
       <div className="max-h-[60vh] overflow-auto rounded-lg border">
         <Table>
           <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-card">
             <TableRow>
-              <TableHead>{t("backups.name")}</TableHead>
-              <TableHead>{t("backups.phase")}</TableHead>
-              <TableHead className="text-right">{t("backups.items")}</TableHead>
-              <TableHead className="text-right">{t("backups.errors.warnings")}</TableHead>
-              <TableHead>{t("backups.started")}</TableHead>
-              <TableHead>{t("backups.expires")}</TableHead>
+              <TableHead className="w-9 text-center">
+                <SelectAllCheckbox
+                  checked={allChecked}
+                  indeterminate={selected.size > 0 && !allChecked}
+                  onCheckedChange={(v) => toggleAll(v === true)}
+                  label={t("backups.select.all")}
+                />
+              </TableHead>
+              <TableHead>
+                <SortHeader
+                  label={t("backups.name")}
+                  sortKey="name"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
+              <TableHead>
+                <SortHeader
+                  label={t("backups.phase")}
+                  sortKey="phase"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
+              <TableHead className="text-right">
+                <SortHeader
+                  label={t("backups.items")}
+                  sortKey="items"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
+              <TableHead className="text-right">
+                <SortHeader
+                  label={t("backups.errors.warnings")}
+                  sortKey="errors"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
+              <TableHead>
+                <SortHeader
+                  label={t("backups.started")}
+                  sortKey="started"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
+              <TableHead>
+                <SortHeader
+                  label={t("backups.expires")}
+                  sortKey="expires"
+                  activeKey={backupSort.sortKey}
+                  dir={backupSort.sortDir}
+                  onSort={backupSort.toggleSort}
+                />
+              </TableHead>
               <TableHead className="text-right">{t("backups.actions")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {query.isPending ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-muted-foreground">
+                <TableCell colSpan={8} className="text-muted-foreground">
                   {t("backups.loading")}
                 </TableCell>
               </TableRow>
             ) : query.isError ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-muted-foreground">
+                <TableCell colSpan={8} className="text-muted-foreground">
                   {errText(query.error, t("backups.failed.to.load"))}
                 </TableCell>
               </TableRow>
-            ) : !data?.backups.length ? (
+            ) : !backups.length ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-muted-foreground">
+                <TableCell colSpan={8} className="text-muted-foreground">
                   {t("backups.empty")}
                 </TableCell>
               </TableRow>
             ) : (
-              data.backups.map((b) => (
-                <TableRow key={`${b.namespace}/${b.name}`}>
-                  <TableCell>
-                    <strong>{b.name}</strong>
-                    {b.failureReason ? (
-                      <>
-                        <br />
-                        <span className="text-xs" style={{ color: "var(--danger)" }}>
-                          {b.failureReason}
-                        </span>
-                      </>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    <PhaseBadge phase={b.phase} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {b.itemsBackedUp ?? 0}/{b.totalItems ?? 0}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {b.errors ? (
-                      <strong style={{ color: "var(--danger)" }}>{b.errors}</strong>
-                    ) : (
-                      b.errors ?? 0
-                    )}
-                    {" / "}
-                    {b.warnings ?? 0}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">{when(b.startTimestamp)}</TableCell>
-                  <TableCell className="text-muted-foreground">{ttl(b.expiration)}</TableCell>
-                  <TableCell className="text-right">
-                    {canWrite ? (
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={
-                            polling !== null ||
-                            restore.isPending ||
-                            !["Completed", "PartiallyFailed"].includes(b.phase ?? "")
-                          }
-                          onClick={() => {
-                            setRestoreTarget(b);
-                            setRestoreNamespaces("");
-                            setRestorePVs(false);
-                          }}
-                        >
-                          <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                          {t("backups.restore")}
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          disabled={polling !== null || remove.isPending}
-                          onClick={() => setDeleteTarget(b)}
-                        >
-                          <Trash2 />
-                          {t("backups.delete")}
-                        </Button>
-                      </div>
-                    ) : null}
-                  </TableCell>
-                </TableRow>
-              ))
+              sortedBackups.map((b) => {
+                const key = keyOf(b);
+                return (
+                  <TableRow
+                    key={key}
+                    className="cursor-pointer"
+                    onClick={() => setDetailTarget(b)}
+                  >
+                    <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selected.has(key)}
+                        aria-label={b.name}
+                        onCheckedChange={(v) => toggleBackup(key, v === true)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <button
+                        type="button"
+                        className="text-left font-semibold hover:underline"
+                        onClick={() => setDetailTarget(b)}
+                      >
+                        {b.name}
+                      </button>
+                      {b.failureReason ? (
+                        <>
+                          <br />
+                          <span className="text-xs" style={{ color: "var(--danger)" }}>
+                            {b.failureReason}
+                          </span>
+                        </>
+                      ) : null}
+                    </TableCell>
+                    <TableCell>
+                      <PhaseBadge phase={b.phase} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {b.itemsBackedUp ?? 0}/{b.totalItems ?? 0}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {b.errors ? (
+                        <strong style={{ color: "var(--danger)" }}>{b.errors}</strong>
+                      ) : (
+                        b.errors ?? 0
+                      )}
+                      {" / "}
+                      {b.warnings ?? 0}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{when(b.startTimestamp)}</TableCell>
+                    <TableCell className="text-muted-foreground">{ttl(b.expiration)}</TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      {canWrite ? (
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={
+                              polling !== null ||
+                              restore.isPending ||
+                              !["Completed", "PartiallyFailed"].includes(b.phase ?? "")
+                            }
+                            onClick={() => {
+                              setRestoreTarget(b);
+                              setRestoreNamespaces("");
+                              setRestorePVs(false);
+                            }}
+                          >
+                            <RotateCcw className="mr-1 h-3.5 w-3.5" />
+                            {t("backups.restore")}
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={polling !== null || remove.isPending}
+                            onClick={() => setDeleteTargets([b])}
+                          >
+                            <Trash2 />
+                            {t("backups.delete")}
+                          </Button>
+                        </div>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
       </div>
 
       <Dialog
-        open={deleteTarget !== null}
+        open={detailTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) setDetailTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="break-all">{detailTarget?.name}</DialogTitle>
+            <DialogDescription>{t("backups.details.title")}</DialogDescription>
+          </DialogHeader>
+          {detailTarget ? (
+            <div className="max-h-[60vh] space-y-1.5 overflow-y-auto pr-1">
+              <Detail
+                label={t("backups.phase")}
+                value={<PhaseBadge phase={detailTarget.phase} />}
+              />
+              <Detail label={t("backups.namespace")} value={detailTarget.namespace || "—"} />
+              <Detail
+                label={t("backups.storage.location")}
+                value={detailTarget.storageLocation || "—"}
+              />
+              <Detail
+                label={t("backups.started")}
+                value={when(detailTarget.startTimestamp)}
+              />
+              <Detail
+                label={t("backups.completed.at")}
+                value={when(detailTarget.completionTimestamp)}
+              />
+              <Detail label={t("backups.expires")} value={ttl(detailTarget.expiration)} />
+              <Detail
+                label={t("backups.items")}
+                value={`${detailTarget.itemsBackedUp ?? 0}/${detailTarget.totalItems ?? 0}`}
+              />
+              <Detail
+                label={t("backups.errors.warnings")}
+                value={`${detailTarget.errors ?? 0} / ${detailTarget.warnings ?? 0}`}
+              />
+              <Detail
+                label={t("backups.volume.snapshots")}
+                value={`${detailTarget.volumeSnapshotsCompleted ?? 0}/${detailTarget.volumeSnapshotsAttempted ?? 0}`}
+              />
+              <Detail
+                label={t("backups.included.namespaces")}
+                value={
+                  detailTarget.includedNamespaces?.join(", ") || t("backups.all.namespaces")
+                }
+              />
+              {detailTarget.excludedNamespaces?.length ? (
+                <Detail
+                  label={t("backups.excluded.namespaces")}
+                  value={detailTarget.excludedNamespaces.join(", ")}
+                />
+              ) : null}
+              <Detail
+                label={t("backups.included.resources")}
+                value={detailTarget.includedResources?.join(", ") || t("backups.all.resources")}
+              />
+              {detailTarget.excludedResources?.length ? (
+                <Detail
+                  label={t("backups.excluded.resources")}
+                  value={detailTarget.excludedResources.join(", ")}
+                />
+              ) : null}
+              {detailTarget.failureReason ? (
+                <div
+                  className="rounded-md border p-2 text-sm"
+                  style={{ borderColor: "var(--danger)", color: "var(--danger)" }}
+                >
+                  <div className="font-semibold">{t("backups.failure.reason")}</div>
+                  <div className="break-words">{detailTarget.failureReason}</div>
+                </div>
+              ) : null}
+              {detailTarget.validationErrors?.length ? (
+                <div
+                  className="rounded-md border p-2 text-sm"
+                  style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
+                >
+                  <div className="font-semibold">{t("backups.validation.errors")}</div>
+                  <ul className="list-disc pl-4">
+                    {detailTarget.validationErrors.map((e) => (
+                      <li key={e} className="break-words">
+                        {e}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDetailTarget(null)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleteTargets.length > 0}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTargets([]);
         }}
       >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("backups.delete.title")}</DialogTitle>
             <DialogDescription>
-              {t("backups.delete.confirm", { name: deleteTarget?.name ?? "" })}
+              {deleteTargets.length > 1
+                ? t("backups.delete.selected.confirm", { count: deleteTargets.length })
+                : t("backups.delete.confirm", { name: deleteTargets[0]?.name ?? "" })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+            <Button variant="outline" onClick={() => setDeleteTargets([])}>
               {t("common.cancel")}
             </Button>
             <Button
               variant="destructive"
               disabled={remove.isPending}
-              onClick={() => deleteTarget && remove.mutate(deleteTarget)}
+              onClick={() => remove.mutate(deleteTargets)}
             >
               <Trash2 />
               {t("backups.delete")}

@@ -40,11 +40,17 @@ func TestVeleroListing(t *testing.T) {
 			"progress":            map[string]any{"totalItems": int64(120), "itemsBackedUp": int64(120)},
 		}),
 		veleroObj("Backup", "velero", "newer",
-			map[string]any{"storageLocation": "default", "includedNamespaces": []any{"demo"}, "expiration": "720h0m0s"},
+			map[string]any{"storageLocation": "default", "includedNamespaces": []any{"demo"},
+				"excludedNamespaces": []any{"kube-system"},
+				"includedResources":  []any{"pods", "deployments"},
+				"excludedResources":  []any{"secrets"},
+				"expiration":         "720h0m0s"},
 			map[string]any{
 				"phase": "PartiallyFailed", "startTimestamp": "2026-12-30T09:00:00Z",
 				"progress": map[string]any{"totalItems": int64(10), "itemsBackedUp": int64(9)},
 				"errors":   int64(1), "warnings": int64(2), "failureReason": "some item failed",
+				"validationErrors":         []any{"invalid hook"},
+				"volumeSnapshotsAttempted": int64(2), "volumeSnapshotsCompleted": int64(1),
 			}),
 		veleroObj("Backup", "velero", "never-started", nil, nil),
 		veleroObj("BackupStorageLocation", "velero", "default", map[string]any{"provider": "aws"},
@@ -72,6 +78,21 @@ func TestVeleroListing(t *testing.T) {
 	}
 	if len(n.IncludedNamespaces) != 1 || n.IncludedNamespaces[0] != "demo" {
 		t.Errorf("includedNamespaces = %v", n.IncludedNamespaces)
+	}
+	if len(n.ExcludedNamespaces) != 1 || n.ExcludedNamespaces[0] != "kube-system" {
+		t.Errorf("excludedNamespaces = %v", n.ExcludedNamespaces)
+	}
+	if len(n.IncludedResources) != 2 || n.IncludedResources[0] != "pods" {
+		t.Errorf("includedResources = %v", n.IncludedResources)
+	}
+	if len(n.ExcludedResources) != 1 || n.ExcludedResources[0] != "secrets" {
+		t.Errorf("excludedResources = %v", n.ExcludedResources)
+	}
+	if len(n.ValidationErrors) != 1 || n.ValidationErrors[0] != "invalid hook" {
+		t.Errorf("validationErrors = %v", n.ValidationErrors)
+	}
+	if n.VolumeSnapshotsAttempted != 2 || n.VolumeSnapshotsCompleted != 1 {
+		t.Errorf("volume snapshots = %d/%d", n.VolumeSnapshotsCompleted, n.VolumeSnapshotsAttempted)
 	}
 	if backups[2].Phase != "" || backups[2].TotalItems != 0 {
 		t.Errorf("empty status must flatten to zero values: %+v", backups[2])
