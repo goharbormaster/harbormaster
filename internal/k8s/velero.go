@@ -9,14 +9,20 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/tools/portforward"
+	"k8s.io/client-go/transport/spdy"
 )
 
 // ErrVeleroNotInstalled is returned when the velero.io/v1 CRDs are
@@ -258,8 +264,7 @@ func (c *Client) downloadVeleroArtifact(ctx context.Context, namespace, backupNa
 			"namespace":    namespace,
 		},
 		"spec": map[string]any{
-			"type":   artifact,
-			"target": map[string]any{"kind": "Backup", "name": backupName},
+			"target": map[string]any{"kind": artifact, "name": backupName},
 		},
 	}}
 	created, err := c.DynamicClient.Resource(veleroDownloadRequestsGVR).Namespace(namespace).Create(ctx, req, metav1.CreateOptions{})
@@ -280,20 +285,8 @@ func (c *Client) downloadVeleroArtifact(ctx context.Context, namespace, backupNa
 		if err != nil {
 			return nil, fmt.Errorf("read download request: %w", err)
 		}
-		if url := nestedString(obj, "status", "downloadURL"); url != "" {
-			httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			if err != nil {
-				return nil, err
-			}
-			resp, err := http.DefaultClient.Do(httpReq)
-			if err != nil {
-				return nil, fmt.Errorf("download %s: %w", artifact, err)
-			}
-			if resp.StatusCode != http.StatusOK {
-				resp.Body.Close()
-				return nil, fmt.Errorf("download %s: %s", artifact, resp.Status)
-			}
-			return resp.Body, nil
+		if rawURL := nestedString(obj, "status", "downloadURL"); rawURL != "" {
+			return c.downloadVeleroURL(ctx, artifact, rawURL)
 		}
 		if phase := nestedString(obj, "status", "phase"); phase == "Processed" {
 			msg := nestedString(obj, "status", "message")
@@ -311,6 +304,190 @@ func (c *Client) downloadVeleroArtifact(ctx context.Context, namespace, backupNa
 		case <-time.After(veleroDownloadPoll):
 		}
 	}
+}
+
+// downloadVeleroURL fetches a pre-signed artifact URL. The URL points at
+// the in-cluster object store (e.g. minio.minio.svc.cluster.local), which
+// HarborMaster cannot route to, so a cluster-service host is reached
+// through a port-forward to a backing pod. The Host header keeps the
+// original host because it is part of the S3 signature.
+func (c *Client) downloadVeleroURL(ctx context.Context, artifact, rawURL string) (io.ReadCloser, error) {
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	cleanup := func() {}
+	if target, ok := c.serviceHostTarget(httpReq.URL); ok {
+		localPort, closeTunnel, err := c.forwardServicePort(ctx, target.namespace, target.service, target.port)
+		if err != nil {
+			return nil, fmt.Errorf("reach the backup storage for %s: %w", artifact, err)
+		}
+		cleanup = closeTunnel
+		httpReq.Host = httpReq.URL.Host
+		httpReq.URL.Host = fmt.Sprintf("127.0.0.1:%d", localPort)
+	}
+	resp, err := http.DefaultClient.Do(httpReq)
+	if err != nil {
+		cleanup()
+		return nil, fmt.Errorf("download %s: %w", artifact, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		cleanup()
+		return nil, fmt.Errorf("download %s: %s", artifact, resp.Status)
+	}
+	return &tunneledBody{ReadCloser: resp.Body, cleanup: cleanup}, nil
+}
+
+// tunneledBody closes the port-forward when the download body closes.
+type tunneledBody struct {
+	io.ReadCloser
+	cleanup func()
+}
+
+func (b *tunneledBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.cleanup()
+	return err
+}
+
+type serviceHost struct {
+	service   string
+	namespace string
+	port      string
+}
+
+// serviceHostTarget recognizes in-cluster service hosts
+// (<service>.<namespace>.svc[.cluster.local]) so they can be tunneled.
+// Anything else (an externally reachable endpoint) is fetched directly.
+func (c *Client) serviceHostTarget(u *url.URL) (serviceHost, bool) {
+	if c.ClusterClient == nil || c.RestConfig == nil || u == nil {
+		return serviceHost{}, false
+	}
+	parts := strings.Split(u.Hostname(), ".")
+	if len(parts) < 3 || parts[2] != "svc" {
+		return serviceHost{}, false
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+	}
+	return serviceHost{service: parts[0], namespace: parts[1], port: port}, true
+}
+
+// forwardServicePort opens a local port tunneled to the service's target
+// port on a running backing pod and returns the local port plus a close
+// function.
+func (c *Client) forwardServicePort(ctx context.Context, namespace, service, port string) (int, func(), error) {
+	svc, err := c.ClusterClient.CoreV1().Services(namespace).Get(ctx, service, metav1.GetOptions{})
+	if err != nil {
+		return 0, nil, fmt.Errorf("get service %s/%s: %w", namespace, service, err)
+	}
+	if len(svc.Spec.Selector) == 0 {
+		return 0, nil, fmt.Errorf("service %s/%s has no selector", namespace, service)
+	}
+	target := intstr.FromInt32(0)
+	for _, p := range svc.Spec.Ports {
+		if strconv.Itoa(int(p.Port)) == port || p.Name == port {
+			target = p.TargetPort
+			break
+		}
+	}
+	if target.IntValue() == 0 && target.StrVal == "" {
+		if len(svc.Spec.Ports) != 1 {
+			return 0, nil, fmt.Errorf("service %s/%s has no port %s", namespace, service, port)
+		}
+		target = svc.Spec.Ports[0].TargetPort
+		if target.IntValue() == 0 && target.StrVal == "" {
+			target = intstr.FromInt32(svc.Spec.Ports[0].Port)
+		}
+	}
+
+	pods, err := c.ClusterClient.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: labelsFromMap(svc.Spec.Selector),
+	})
+	if err != nil {
+		return 0, nil, fmt.Errorf("list pods for service %s/%s: %w", namespace, service, err)
+	}
+	var pod *corev1.Pod
+	for i := range pods.Items {
+		if pods.Items[i].Status.Phase == corev1.PodRunning {
+			pod = &pods.Items[i]
+			break
+		}
+	}
+	if pod == nil {
+		return 0, nil, fmt.Errorf("no running pod backs service %s/%s", namespace, service)
+	}
+	podPort := target.IntValue()
+	if target.StrVal != "" {
+		podPort = namedContainerPort(pod, target.StrVal)
+		if podPort == 0 {
+			return 0, nil, fmt.Errorf("pod %s has no port named %q", pod.Name, target.StrVal)
+		}
+	}
+
+	req := c.ClusterClient.CoreV1().RESTClient().Post().
+		Resource("pods").Namespace(namespace).Name(pod.Name).SubResource("portforward")
+	transport, upgrader, err := spdy.RoundTripperFor(c.RestConfig)
+	if err != nil {
+		return 0, nil, fmt.Errorf("port-forward transport: %w", err)
+	}
+	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, req.URL())
+	stopChan := make(chan struct{})
+	readyChan := make(chan struct{})
+	fw, err := portforward.NewOnAddresses(dialer, []string{"127.0.0.1"},
+		[]string{fmt.Sprintf("0:%d", podPort)}, stopChan, readyChan, io.Discard, io.Discard)
+	if err != nil {
+		return 0, nil, fmt.Errorf("port-forward: %w", err)
+	}
+	go func() { _ = fw.ForwardPorts() }()
+	select {
+	case <-readyChan:
+	case <-ctx.Done():
+		close(stopChan)
+		return 0, nil, ctx.Err()
+	case <-time.After(30 * time.Second):
+		close(stopChan)
+		return 0, nil, errors.New("timed out opening the port-forward")
+	}
+	ports, err := fw.GetPorts()
+	if err != nil || len(ports) == 0 {
+		close(stopChan)
+		if err == nil {
+			err = errors.New("no forwarded port")
+		}
+		return 0, nil, err
+	}
+	return int(ports[0].Local), func() { close(stopChan) }, nil
+}
+
+// labelsFromMap renders a selector map as a label selector string.
+func labelsFromMap(sel map[string]string) string {
+	keys := make([]string, 0, len(sel))
+	for k := range sel {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+"="+sel[k])
+	}
+	return strings.Join(parts, ",")
+}
+
+// namedContainerPort resolves a named port against a pod's containers.
+func namedContainerPort(pod *corev1.Pod, name string) int {
+	for _, cs := range [][]corev1.Container{pod.Spec.Containers, pod.Spec.InitContainers} {
+		for _, ct := range cs {
+			for _, p := range ct.Ports {
+				if p.Name == name {
+					return int(p.ContainerPort)
+				}
+			}
+		}
+	}
+	return 0
 }
 
 // parseVeleroBackupContents walks the backup tarball and aggregates each

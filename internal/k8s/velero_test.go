@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -15,6 +16,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 )
 
 func veleroObj(kind, namespace, name string, spec, status map[string]any) *unstructured.Unstructured {
@@ -169,6 +172,34 @@ time="2026-12-30T10:00:02Z" level=warning msg="Skipping item" item=pods/x
 	}
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "Skipping item") {
 		t.Errorf("warnings = %v", warnings)
+	}
+}
+
+func TestServiceHostTarget(t *testing.T) {
+	c := &Client{RestConfig: &rest.Config{}}
+	if cs, err := kubernetes.NewForConfig(&rest.Config{Host: "https://127.0.0.1:6443"}); err == nil {
+		c.ClusterClient = cs
+	} else {
+		t.Fatal(err)
+	}
+	cases := map[string]struct {
+		ok   bool
+		want serviceHost
+	}{
+		"http://minio.minio.svc.cluster.local:9000/velero/b.tar.gz": {true, serviceHost{service: "minio", namespace: "minio", port: "9000"}},
+		"http://minio.minio.svc:9000/x":                             {true, serviceHost{service: "minio", namespace: "minio", port: "9000"}},
+		"https://s3.example.com:443/x":                              {false, serviceHost{}},
+		"http://minio.minio.svc.cluster.local/x":                    {true, serviceHost{service: "minio", namespace: "minio", port: "80"}},
+	}
+	for raw, tc := range cases {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatalf("%s: %v", raw, err)
+		}
+		got, ok := c.serviceHostTarget(u)
+		if ok != tc.ok || (ok && got != tc.want) {
+			t.Errorf("%s => %+v, %v; want %+v, %v", raw, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 
