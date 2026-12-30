@@ -30,11 +30,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyState } from "@/components/EmptyState";
+import { StatusBadge } from "@/components/StatusBadge";
 import { useT } from "@/i18n";
 import { api } from "@/lib/api";
 import { errText } from "@/lib/errors";
 import { usePermission, PERMS } from "@/lib/perms";
-import { cn } from "@/lib/utils";
 
 interface VeleroBackup {
   name: string;
@@ -95,32 +95,25 @@ interface JobStatus {
   error?: string;
 }
 
-const PHASE_STYLE: Record<string, string> = {
-  Completed: "var(--success)",
-  Failed: "var(--danger)",
-  PartiallyFailed: "var(--danger)",
-  Invalid: "var(--danger)",
-  InProgress: "var(--primary)",
-  Deleting: "var(--warn)",
+// Velero phases mapped to the job-result badge statuses so backup and
+// storage-location pills use the same styling as the Jobs view.
+const PHASE_BADGE: Record<string, string> = {
+  Available: "ready",
+  Completed: "ready",
+  InProgress: "running",
+  New: "unknown",
+  Deleting: "degraded",
+  Unavailable: "failed",
+  FailedValidation: "failed",
+  Failed: "failed",
+  Invalid: "failed",
+  PartiallyFailed: "degraded",
+  FinalizingPartiallyFailed: "degraded",
 };
 
 function PhaseBadge({ phase }: { phase?: string }) {
   const label = phase || "New";
-  const color = PHASE_STYLE[label] || "var(--muted-foreground)";
-  return (
-    <span
-      className={cn(
-        "inline-flex w-fit items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
-      )}
-      style={{
-        borderColor: `color-mix(in oklch, ${color} 45%, transparent)`,
-        color,
-      }}
-    >
-      <span className="size-1.5 rounded-full" style={{ background: color }} />
-      {label}
-    </span>
-  );
+  return <StatusBadge status={PHASE_BADGE[label] ?? "unknown"} label={label} />;
 }
 
 const when = (ts?: string) =>
@@ -430,7 +423,7 @@ export function BackupsTab({
                           {t("backups.restore")}
                         </Button>
                         <Button
-                          variant="outline"
+                          variant="destructive"
                           size="sm"
                           disabled={polling !== null || remove.isPending}
                           onClick={() => {
@@ -439,7 +432,7 @@ export function BackupsTab({
                             }
                           }}
                         >
-                          <Trash2 className="mr-1 h-3.5 w-3.5" />
+                          <Trash2 />
                           {t("backups.delete")}
                         </Button>
                       </div>
