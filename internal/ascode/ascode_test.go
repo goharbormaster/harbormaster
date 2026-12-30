@@ -19,6 +19,7 @@ func fixtureLive() LiveData {
 			"baseURL":  "http://127.0.0.1:8697",
 			"password": "hunter2",
 		}},
+		BackupIntervalMinutes: 60,
 		Config: model.ClusterConfig{
 			ClusterDomain: "prod",
 			ControlPlane:  model.NodePoolConfig{Count: 1, VMConfig: model.CreateVMArgs{CPU: 2, RAM: 2048}},
@@ -74,6 +75,9 @@ func TestBuildExportRedactsSecrets(t *testing.T) {
 	if got := spec.Clusters[0].Conn["password"]; got != "${PASSWORD}" {
 		t.Errorf("conn password = %q, want ${PASSWORD}", got)
 	}
+	if b := spec.Clusters[0].Backup; b == nil || b.IntervalMinutes != 60 {
+		t.Errorf("backup = %+v, want intervalMinutes 60", b)
+	}
 	// Derived-only domains are not exported.
 	for _, d := range spec.Domains {
 		if d.Name == "lab" {
@@ -124,6 +128,9 @@ func TestValidateFleetSpec(t *testing.T) {
 		},
 		"unknown gpu vendor": func(s *FleetSpec) {
 			s.Clusters[0].Pools = &PoolsSpec{Worker: PoolSpec{GPU: &plugins.GPUConfig{Count: 1, Vendor: "quantum"}}}
+		},
+		"bad backup interval": func(s *FleetSpec) {
+			s.Clusters[0].Backup = &BackupSpec{IntervalMinutes: 45}
 		},
 	}
 	for name, mutate := range cases {
@@ -230,6 +237,17 @@ func TestPlanClassifications(t *testing.T) {
 	res = Plan(empty, live)
 	if e := findEntry(t, res, "cluster", "edge-01"); e.Action != ActionRemoved {
 		t.Errorf("dropped cluster action = %s, want removed-from-file", e.Action)
+	}
+}
+
+func TestPlanBackupInterval(t *testing.T) {
+	live := BuildExport(fixtureLive())
+	want := BuildExport(fixtureLive())
+	want.Clusters[0].Backup.IntervalMinutes = 30
+	res := Plan(want, live)
+	e := findEntry(t, res, "cluster", "edge-01")
+	if e.Action != ActionUpdate || !strings.Contains(e.Detail, "backup interval differs") {
+		t.Fatalf("backup change = %s (%s), want update with backup interval differs", e.Action, e.Detail)
 	}
 }
 

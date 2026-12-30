@@ -566,6 +566,10 @@ type ClusterConfig struct {
 	GarbageCollector GarbageCollectorConfig `json:"garbageCollector,omitempty" yaml:"garbageCollector,omitempty"`
 }
 
+// AllowedBackupIntervals are the accepted Velero auto-backup cadences
+// (minutes); 0 disables scheduled backups.
+var AllowedBackupIntervals = map[int]bool{0: true, 30: true, 60: true, 360: true, 1440: true}
+
 type ClusterRecord struct {
 	// ID is the cluster's primary identity, assigned at creation.
 	// Names are display labels and need not be unique; every lookup

@@ -399,6 +399,11 @@ func clusterDiffs(want, live *ClusterSpec) (blocked []string, updates []string) 
 			updates = append(updates, "webhookAuth differs")
 		}
 	}
+	if want.Backup != nil {
+		if live.Backup == nil || want.Backup.IntervalMinutes != live.Backup.IntervalMinutes {
+			updates = append(updates, "backup interval differs")
+		}
+	}
 	return blocked, updates
 }
 

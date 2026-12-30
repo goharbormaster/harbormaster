@@ -29,6 +29,8 @@ type fakeFleetAPI struct {
 	deploys         []api.DeployRequest
 	settingsUpdates []api.ClusterSettingsRequest
 	settingsRefs    []string
+	backupRefs      []string
+	backupIntervals []int
 	installs        []api.InstallAppRequest
 	putRaw          map[string]any
 	watchCalls      []string
@@ -66,6 +68,12 @@ func (f *fakeFleetAPI) UpdateClusterSettings(ref string, req api.ClusterSettings
 	f.order = append(f.order, "settings")
 	f.settingsRefs = append(f.settingsRefs, ref)
 	f.settingsUpdates = append(f.settingsUpdates, req)
+	return nil
+}
+func (f *fakeFleetAPI) SetBackupSchedule(ref string, intervalMinutes int) error {
+	f.order = append(f.order, "backup-schedule")
+	f.backupRefs = append(f.backupRefs, ref)
+	f.backupIntervals = append(f.backupIntervals, intervalMinutes)
 	return nil
 }
 func (f *fakeFleetAPI) InstallApp(req api.InstallAppRequest) error {
@@ -114,6 +122,7 @@ func TestApplyCreatesDomainClusterAndApp(t *testing.T) {
 				SSHUser:           "admin",
 				SSHPassword:       "pw",
 			},
+			Backup: &ascode.BackupSpec{IntervalMinutes: 60},
 		}},
 		Apps: []ascode.AppSpec{{Cluster: "edge-01", App: "grafana", Namespace: "monitoring", Fields: map[string]string{"adminPassword": "x"}}},
 	}
@@ -123,8 +132,11 @@ func TestApplyCreatesDomainClusterAndApp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("apply: %v\n%s", err, out.String())
 	}
-	if len(fake.order) < 3 || fake.order[0] != "domain" || fake.order[1] != "deploy" || fake.order[2] != "app" {
-		t.Fatalf("call order = %v, want domain, deploy, app", fake.order)
+	if len(fake.order) < 4 || fake.order[0] != "domain" || fake.order[1] != "deploy" || fake.order[len(fake.order)-1] != "app" {
+		t.Fatalf("call order = %v, want domain, deploy, backup-schedule, app", fake.order)
+	}
+	if len(fake.backupIntervals) != 1 || fake.backupIntervals[0] != 60 || fake.backupRefs[0] != "edge-01" {
+		t.Fatalf("backup schedule = %v / %v", fake.backupRefs, fake.backupIntervals)
 	}
 	if len(fake.createdDomains) != 1 || fake.createdDomains[0].Name != "prod" {
 		t.Fatalf("createdDomains = %+v", fake.createdDomains)

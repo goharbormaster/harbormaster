@@ -29,10 +29,6 @@ const (
 	backupScheduleTickInterval = time.Minute
 )
 
-// allowedBackupIntervals are the per-cluster Velero auto-backup
-// cadences (minutes) offered by the Backups tab; 0 disables them.
-var allowedBackupIntervals = map[int]bool{0: true, 30: true, 60: true, 360: true, 1440: true}
-
 // backupsResponse is GET /api/clusters/{id}/backups: Velero
 // presence, backup storage location health, the Backup list and the
 // cluster's auto-backup interval.
@@ -154,7 +150,7 @@ func (s *Server) HandleSetBackupSchedule(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "Invalid JSON payload: "+err.Error())
 		return
 	}
-	if !allowedBackupIntervals[req.IntervalMinutes] {
+	if !model.AllowedBackupIntervals[req.IntervalMinutes] {
 		writeError(w, http.StatusBadRequest, "intervalMinutes must be one of 0 (off), 30, 60, 360, 1440")
 		return
 	}

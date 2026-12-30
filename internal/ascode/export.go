@@ -163,6 +163,9 @@ func BuildExport(live LiveData) *FleetSpec {
 				InsecureSkipTLSVerify: wh.InsecureSkipTLSVerify,
 			}
 		}
+		if rec.BackupIntervalMinutes > 0 {
+			cs.Backup = &BackupSpec{IntervalMinutes: rec.BackupIntervalMinutes}
+		}
 		spec.Clusters = append(spec.Clusters, cs)
 
 		for _, app := range live.AppsByCluster[rec.ID] {

@@ -34,6 +34,7 @@ type fleetAPI interface {
 	ImportCluster(name, kubeconfig string) (model.ClusterRecord, error)
 	CreateCluster(req api.DeployRequest) error
 	UpdateClusterSettings(clusterRef string, req api.ClusterSettingsRequest) error
+	SetBackupSchedule(clusterRef string, intervalMinutes int) error
 	InstallApp(req api.InstallAppRequest) error
 	GetSettingsRaw() (map[string]any, error)
 	PutSettingsRaw(settings map[string]any) error
@@ -254,6 +255,12 @@ func (a *fleetApplier) createCluster(want ascode.ClusterSpec) {
 				a.clusterOK[strings.ToLower(want.Name)] = false
 			}
 		}
+		if b := want.Backup; b != nil && b.IntervalMinutes > 0 {
+			if err := a.client.SetBackupSchedule(ref, b.IntervalMinutes); err != nil {
+				a.record("cluster", want.Name, "failed", "set backup schedule: "+err.Error())
+				a.clusterOK[strings.ToLower(want.Name)] = false
+			}
+		}
 		return
 	}
 
@@ -280,6 +287,13 @@ func (a *fleetApplier) createCluster(want ascode.ClusterSpec) {
 		return
 	}
 	a.registerCluster(want, want.Name, true)
+	if b := want.Backup; b != nil && b.IntervalMinutes > 0 {
+		if err := a.client.SetBackupSchedule(want.Name, b.IntervalMinutes); err != nil {
+			a.clusterOK[strings.ToLower(want.Name)] = false
+			a.record("cluster", want.Name, "failed", "set backup schedule: "+err.Error())
+			return
+		}
+	}
 	detail := "deploy started"
 	if a.wait && a.watch != nil {
 		if err := a.watch(want.Name); err != nil {
@@ -555,6 +569,13 @@ func (a *fleetApplier) updateCluster(want ascode.ClusterSpec, liveRec model.Clus
 		a.clusterOK[strings.ToLower(want.Name)] = false
 		a.record("cluster", want.Name, "failed", err.Error())
 		return
+	}
+	if b := want.Backup; b != nil && b.IntervalMinutes != liveRec.BackupIntervalMinutes {
+		if err := a.client.SetBackupSchedule(ref, b.IntervalMinutes); err != nil {
+			a.clusterOK[strings.ToLower(want.Name)] = false
+			a.record("cluster", want.Name, "failed", "set backup schedule: "+err.Error())
+			return
+		}
 	}
 	a.record("cluster", want.Name, "updated", detail)
 }
