@@ -256,6 +256,7 @@ export function BackupsTab({
               <Select
                 value={String(data?.intervalMinutes ?? 0)}
                 onValueChange={(v) => schedule.mutate(Number(v))}
+                items={AUTO_BACKUP_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
                 disabled={schedule.isPending || !data?.installed}
               >
                 <SelectTrigger className="w-40" aria-label={t("backups.schedule")}>
@@ -272,6 +273,7 @@ export function BackupsTab({
               <Select
                 value={retentionHours}
                 onValueChange={(v) => setRetentionHours(v ?? "720")}
+                items={BACKUP_RETENTION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
                 disabled={!data?.installed}
               >
                 <SelectTrigger className="w-36" aria-label={t("backups.retention")}>
