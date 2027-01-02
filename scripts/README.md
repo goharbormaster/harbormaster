@@ -6,9 +6,9 @@ Thin wrappers and source-of-truth YAML files for generated project assets. The r
 
 | File | Purpose |
 |---|---|
-| `apps/apps.yaml` | **Builtin app catalog source of truth** (71 apps; submodule `goharbormaster/apps`). Generates `apps/builtin/**` |
+| `apps/apps.yaml` | **Builtin app catalog source of truth** (82 apps; submodule `goharbormaster/apps`). Generates `apps/builtin/**` |
 | `apps/app_template.yaml` | Fully commented starting point for a new app catalog entry |
-| `bundles/bundles.yaml` | **Builtin app bundles source of truth** (16 bundles: base, observability, gitops, security, secrets, storage, data, messaging, service-mesh, homelab, autoscaling, backup, identity, policy, dev-platform, full; submodule `goharbormaster/bundles`) |
+| `bundles/bundles.yaml` | **Builtin app bundles source of truth** (18 bundles: base, observability, gitops, security, secrets, storage, data, messaging, service-mesh, homelab, autoscaling, gpu, gpu-sharing, backup, identity, policy, dev-platform, full; submodule `goharbormaster/bundles`) |
 | `bundles/bundle_template.yaml` | Commented starting point for a new bundle entry |
 | `make_builtin_apps.sh` / `.ps1` | Wrappers for `go run ./cmd/tools/makebuiltinapps` (`-input`, `-offline`, `-check`) |
 | `make_builtin_bundles.sh` / `.ps1` | Wrappers for `go run ./cmd/tools/makebuiltinbundles` (`-input`, `-check`) |

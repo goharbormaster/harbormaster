@@ -116,7 +116,8 @@ Helm readiness gate).
 ## Built-in bundles
 
 `base`, `observability`, `gitops`, `security`, `secrets`, `storage`,
-`data`, `messaging`, `service-mesh`, `homelab`, `autoscaling`, `backup`,
-`identity`, `policy`, `dev-platform`, `full`. See
+`data`, `messaging`, `service-mesh`, `homelab`, `autoscaling`, `gpu`,
+`gpu-sharing`, `backup`, `identity`, `policy`, `dev-platform`, `full`. See
 `scripts/bundles/bundles.yaml` for their definitions - each one is a single
-concern, and `full` extends all the others.
+concern, and `full` extends every workload bundle (the GPU bundles are
+hardware-specific and installed separately).
