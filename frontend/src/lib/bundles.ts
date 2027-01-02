@@ -13,6 +13,8 @@ export interface AppBundle {
   name: string;
   version?: string;
   description?: string;
+  /** Lucide icon name (kebab-case) for the card tile; see bundleIcons. */
+  icon?: string;
   extends?: string[];
   apps: BundleApp[];
   readme?: string;

@@ -79,6 +79,10 @@ and cycles or unknown parents are rejected.
 `a|b` entries are alternatives: the first installed, or catalog-available,
 alternative wins.
 
+A bundle may carry an `icon:` - a Lucide icon name in kebab-case (for
+example `database` or `git-branch`) shown in the bundle card tile. Unknown
+or missing names fall back to the generic layers glyph.
+
 ## API
 
 | Endpoint | Permission | Purpose |
