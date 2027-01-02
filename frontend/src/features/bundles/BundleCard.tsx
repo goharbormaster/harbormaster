@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Layers, Network } from "lucide-react";
+import { Network } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import remarkGfm from "remark-gfm";
@@ -15,6 +15,7 @@ import { useT } from "@/i18n";
 import type { CatalogApp } from "@/lib/apps";
 import { bundleGraph, type AppBundle } from "@/lib/bundles";
 import { UNSAFE_MD_ELEMENTS } from "@/lib/markdown";
+import { bundleIcon } from "@/lib/bundleIcons";
 import { ACCENT_BADGE, MUTED_BADGE } from "@/lib/styles";
 
 /**
@@ -40,12 +41,13 @@ export function BundleCard({
   const [readmeId, setReadmeId] = useState<string | null>(null);
   const graph = previewOpen && catalog ? bundleGraph(bundle, catalog) : null;
   const readmeApp = readmeId ? catalog?.get(readmeId) : undefined;
+  const Icon = bundleIcon(bundle.icon);
   return (
     <div className="flex flex-col justify-between gap-3 rounded-lg border bg-card p-4">
       <div>
         <div className="mb-2.5 flex items-center gap-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted">
-            <Layers className="h-6 w-6" />
+            <Icon className="h-6 w-6" />
           </span>
           <div className="min-w-0">
             <div className="truncate text-base font-bold">{bundle.name}</div>

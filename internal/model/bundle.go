@@ -15,6 +15,9 @@ type AppBundle struct {
 	Name        string      `json:"name" yaml:"name"`
 	Version     string      `json:"version,omitempty" yaml:"version,omitempty"`
 	Description string      `json:"description,omitempty" yaml:"description,omitempty"`
+	// Icon is a Lucide icon name (kebab-case, e.g. "database") rendered in
+	// the bundle card tile. Empty or unknown names fall back to "layers".
+	Icon        string      `json:"icon,omitempty" yaml:"icon,omitempty"`
 	Extends     []string    `json:"extends,omitempty" yaml:"extends,omitempty"`
 	Apps        []BundleApp `json:"apps" yaml:"apps"`
 	Readme      string      `json:"readme,omitempty" yaml:"readme,omitempty"`

@@ -27,6 +27,7 @@ type bundleSpec struct {
 	Name        string   `yaml:"name"`
 	Version     string   `yaml:"version,omitempty"`
 	Description string   `yaml:"description,omitempty"`
+	Icon        string   `yaml:"icon,omitempty"`
 	Extends     []string `yaml:"extends,omitempty"`
 	Apps        []struct {
 		ID    string `yaml:"id"`
