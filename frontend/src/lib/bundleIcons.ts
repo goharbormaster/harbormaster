@@ -1,3 +1,4 @@
+import { createElement, type ReactElement } from "react";
 import {
   Activity,
   Archive,
@@ -46,4 +47,18 @@ const BUNDLE_ICONS: Record<string, LucideIcon> = {
 
 export function bundleIcon(name?: string): LucideIcon {
   return BUNDLE_ICONS[(name ?? "").trim().toLowerCase()] ?? Layers;
+}
+
+/**
+ * Render the named bundle icon. Goes through createElement so callers do not
+ * assign a component variable during render (react-hooks/static-components).
+ */
+export function BundleIcon({
+  name,
+  className,
+}: {
+  name?: string;
+  className?: string;
+}): ReactElement {
+  return createElement(bundleIcon(name), { className });
 }
