@@ -216,6 +216,9 @@ export interface InstallForm {
   force: boolean;
   /** Values for the app's declared schema fields (.Fields.*). */
   fields: Record<string, string>;
+  /** Chosen app per multi-alternative requires entry, keyed by
+   *  alternatives joined with "|" (e.g. "longhorn|openebs"). */
+  requiresChoice: Record<string, string>;
 }
 
 /** GET /api/apps/{id}/versions response (newest first, [] + error on failure). */

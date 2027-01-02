@@ -111,6 +111,13 @@ type Server struct {
 	vulnDone     chan struct{}
 	vulnStopOnce sync.Once
 
+	// backupDone stops the Velero auto-backup ticker (closed by Close);
+	// backupStopOnce guards double-close in tests. backupLastAt holds the
+	// last time this server started a scheduled backup per cluster ID.
+	backupDone     chan struct{}
+	backupStopOnce sync.Once
+	backupLastAt   map[string]time.Time
+
 	// scaleDone stops the node-autoscaler reconcile loop (closed by
 	// Close); scaleStopOnce guards double-close in tests.
 	scaleDone     chan struct{}

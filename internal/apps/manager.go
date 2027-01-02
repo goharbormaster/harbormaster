@@ -393,6 +393,17 @@ func parseRequirementEntry(entry string) []string {
 	return out
 }
 
+// alternativeIndex returns the position of choice in altIDs, or 0 when
+// choice is empty or not one of the alternatives.
+func alternativeIndex(altIDs []string, choice string) int {
+	for i, id := range altIDs {
+		if id == choice {
+			return i
+		}
+	}
+	return 0
+}
+
 // requirementSatisfiedBy reports whether any alternative app has a Helm
 // release on the cluster (by release name or chart name+version prefix).
 func requirementSatisfiedBy(releases []InstalledHelmRelease, alternatives []AppPackage) bool {
@@ -482,8 +493,11 @@ func (m *Manager) installWithDependencies(ctx context.Context, kubeconfigPath st
 				continue
 			}
 
-			// None installed: auto-install the FIRST alternative (list order = preference).
-			depTarget, depNS, depRelease, err := m.resolveInstallTarget(InstallRequest{AppID: altTargets[0].ID})
+			// None installed: install the operator's pick when it names one
+			// of the alternatives, else the FIRST alternative (list order =
+			// preference).
+			depIdx := alternativeIndex(altIDs, req.RequiresChoice[strings.Join(altIDs, "|")])
+			depTarget, depNS, depRelease, err := m.resolveInstallTarget(InstallRequest{AppID: altTargets[depIdx].ID})
 			if err != nil {
 				return fmt.Errorf("required dependency %q for %q: %w", entry, target.ID, err)
 			}
@@ -492,7 +506,7 @@ func (m *Manager) installWithDependencies(ctx context.Context, kubeconfigPath st
 			} else {
 				emitLog(logFn, fmt.Sprintf("Installing required dependency %s (for %s)...", depTarget.ID, target.ID))
 			}
-			if err := m.installWithDependencies(ctx, kubeconfigPath, env, depTarget, depNS, depRelease, InstallRequest{AppID: depTarget.ID}, rec, logFn, visited); err != nil {
+			if err := m.installWithDependencies(ctx, kubeconfigPath, env, depTarget, depNS, depRelease, InstallRequest{AppID: depTarget.ID, RequiresChoice: req.RequiresChoice}, rec, logFn, visited); err != nil {
 				return fmt.Errorf("installing required dependency %q: %w", entry, err)
 			}
 		}

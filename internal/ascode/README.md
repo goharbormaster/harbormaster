@@ -15,7 +15,7 @@ reuses the same spec types.
 
 ## Exported API
 
-**Types:** `FleetSpec`, `SettingsSpec`, `GlobalAutoscalerSpec`, `AppRepositorySpec`, `UpdatesSpec`, `ToolSpec`, `DomainSpec`, `PoolSpec`, `PoolsSpec`, `ExistingNodeSpec`, `ProvisionSpec`, `AutoscalerSpec`, `OidcSpec`, `WebhookSpec`, `ClusterSpec`, `AppSpec`, `LiveDomain`, `LiveApp`, `LiveSettings`, `LiveData`, `PlanEntry`, `PlanResult`
+**Types:** `FleetSpec`, `SettingsSpec`, `GlobalAutoscalerSpec`, `AppRepositorySpec`, `UpdatesSpec`, `ToolSpec`, `DomainSpec`, `PoolSpec`, `PoolsSpec`, `ExistingNodeSpec`, `ProvisionSpec`, `AutoscalerSpec`, `OidcSpec`, `WebhookSpec`, `BackupSpec`, `ClusterSpec`, `AppSpec`, `LiveDomain`, `LiveApp`, `LiveSettings`, `LiveData`, `PlanEntry`, `PlanResult`
 
 **Constants and variables:** `ActionCreate`, `ActionUpdate`, `ActionNoop`, `ActionBlocked`, `ActionRemoved`
 

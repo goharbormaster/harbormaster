@@ -55,6 +55,8 @@ which lists plugins and their schemas but installs nothing).
 | `job.failed` | critical | a job fails (body carries the job error) |
 | `job.cancelled` | warning | a job is cancelled |
 | `job.stalled` | warning | a running job made no progress for 30 minutes (once per stall) |
+| `backup.completed` / `backup.failed` | info / critical | a Velero backup job finishes or fails (body carries the job error) |
+| `restore.completed` / `restore.failed` | info / critical | a Velero restore job finishes or fails (body carries the job error) |
 | `autoscaler.scale-up` | info | the node autoscaler launches a worker scale-up (Experimental) |
 | `autoscaler.scale-down` | info | the node autoscaler launches a worker scale-down |
 | `autoscaler.scale-failed` | warning | the autoscaler could not perform a scale action (once per failure streak; `reason` label) |

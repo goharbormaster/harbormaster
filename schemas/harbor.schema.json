@@ -189,6 +189,13 @@
             "url": { "type": "string" },
             "insecureSkipTlsVerify": { "type": "boolean" }
           }
+        },
+        "backup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "intervalMinutes": { "type": "integer", "enum": [0, 30, 60, 360, 1440] }
+          }
         }
       }
     }

@@ -132,6 +132,12 @@ type AutoscalerSpec struct {
 	ScaleDownUtilizationPercent int  `yaml:"scaleDownUtilizationPercent"`
 }
 
+// BackupSpec is a cluster's Velero auto-backup schedule
+// (intervalMinutes 0 = off; 30/60/360/1440 when on).
+type BackupSpec struct {
+	IntervalMinutes int `yaml:"intervalMinutes"`
+}
+
 type OidcSpec struct {
 	Enabled        bool              `yaml:"enabled"`
 	IssuerURL      string            `yaml:"issuerUrl,omitempty"`
@@ -162,6 +168,7 @@ type ClusterSpec struct {
 	NodeAutoscaler *AutoscalerSpec    `yaml:"nodeAutoscaler,omitempty"`
 	OIDC           *OidcSpec          `yaml:"oidc,omitempty"`
 	WebhookAuth    *WebhookSpec       `yaml:"webhookAuth,omitempty"`
+	Backup         *BackupSpec        `yaml:"backup,omitempty"`
 }
 
 type AppSpec struct {
@@ -438,6 +445,9 @@ func Validate(spec *FleetSpec) error {
 		checkSecretMap(c.Additional, where+".additional", fail)
 		if c.OIDC != nil {
 			checkSecretMap(c.OIDC.ProviderFields, where+".oidc.providerFields", fail)
+		}
+		if c.Backup != nil && !model.AllowedBackupIntervals[c.Backup.IntervalMinutes] {
+			fail("%s.backup.intervalMinutes must be one of 0 (off), 30, 60, 360, 1440", where)
 		}
 		if c.Provision != nil && c.Provision.SSHPassword != "" && !IsEnvRef(c.Provision.SSHPassword) {
 			fail("%s.provision.sshPassword: plaintext secret value — store a ${ENV} reference instead", where)

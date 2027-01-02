@@ -23,6 +23,7 @@
 - [App repositories](app-repositories.md) — external catalog sources (git/local) synced into the catalog, marked Remote
 - [Updates](updates.md) — cluster Update tab: app updates (Helm/manifest/Kustomize tagging), in-place kubeadm upgrades, Pluto scans
 - [Vulnerabilities](vulnerabilities.md) — cluster Vulnerabilities tab: Trivy scans, per-severity counts, CVE detail
+- [Backups](backups.md) — cluster Backups tab (Velero): backup list, on-demand and scheduled backups, restore dialog, `backup:` in harbor.yaml
 - [Node Autoscaling (Experimental)](node-autoscaling.md) - placeholder-Pod nodes, demand/load-driven scaling, global vs per-cluster settings, bare-metal inventory (manual, not autoscaled)
 - [GPU node pools](gpu.md) - worker-pool GPU requests (count per node, vendor, taint), join labels, GPU-aware autoscaling, drydock support
 - [Barrelmen](barrelmen.md) — alerting plugins (built-in log sink, Telegram, email, webhook): routing rules, message templates, writing a barrelman

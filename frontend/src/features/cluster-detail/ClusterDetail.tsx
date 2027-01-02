@@ -30,6 +30,7 @@ import { UpdateTab } from "@/features/inspector/UpdateTab";
 import { VulnsTab } from "@/features/inspector/VulnsTab";
 import { ResourcesTab } from "@/features/inspector/ResourcesTab";
 import { BilgeTab } from "@/features/inspector/BilgeTab";
+import { BackupsTab } from "@/features/inspector/BackupsTab";
 import { ClusterSettingsTab } from "@/features/inspector/ClusterSettingsTab";
 import { ClusterBarrelmenTab } from "@/features/inspector/ClusterBarrelmenTab";
 import { statusLabelKey } from "@/lib/cluster";
@@ -46,6 +47,7 @@ const INSPECTOR_TABS = [
   { id: "vulnerabilities", labelKey: "cluster.vulnerabilities" },
   { id: "resources", labelKey: "cluster.k8s.resources.crds" },
   { id: "garbage", labelKey: "bilge.title" },
+  { id: "backups", labelKey: "backups.title" },
   { id: "settings", labelKey: "settings.settings" },
   { id: "barrelmen", labelKey: "barrelmen.title" },
   { id: "logs", labelKey: "cluster.logs" },
@@ -337,6 +339,7 @@ export function ClusterDetail() {
     vulnerabilities: PERMS.resourcesRead,
     resources: PERMS.resourcesRead,
     garbage: PERMS.resourcesRead,
+    backups: PERMS.resourcesRead,
     barrelmen: PERMS.barrelmenClusterRead,
     logs: PERMS.resourcesRead,
   };
@@ -505,6 +508,8 @@ export function ClusterDetail() {
           />
         ) : tab === "garbage" ? (
           <BilgeTab refLabel={ref} clusterName={clusterName} inspectable={inspectable} onOpenNamespace={openNamespace} />
+        ) : tab === "backups" ? (
+          <BackupsTab refLabel={ref} onOpenApps={() => setTab("apps")} />
         ) : tab === "settings" ? (
           <ClusterSettingsTab
             refLabel={ref}

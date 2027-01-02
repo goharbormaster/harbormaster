@@ -43,6 +43,7 @@ clusters:
     pools: { controlPlane: { count: 1, cpu: 2, ram: 2048 }, worker: { count: 3, gpu: { count: 1, vendor: nvidia } } }  # gpu (worker only): count per node, vendor, optional type/taint/device
     provision: { kubernetesVersion: "v1.35", cni: calico, cri: containerd, csi: longhorn, gpu: nvidia-gpu-operator, sshUser: admin, sshPassword: "${SSH_PASSWORD}" }  # ssh* used when apply creates the cluster; csiFields/csiValues/gpuFields/gpuValues tune the driver/device plugin
     nodeAutoscaler: { enabled: true, minWorkers: 1, maxWorkers: 6 }
+    backup: { intervalMinutes: 60 }  # Velero auto-backup cadence: 0 off, else 30/60/360/1440
 
 apps:
   - { cluster: edge-01, app: grafana, namespace: monitoring, release: grafana }

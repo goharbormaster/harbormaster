@@ -153,6 +153,7 @@ export function InstallAppModal({
     valuesYaml: "",
     force: false,
     fields: {},
+    requiresChoice: {},
   });
 
   // Applied once per app/step change (the initial object is not
@@ -174,6 +175,15 @@ export function InstallAppModal({
         fields:
           seed?.fields ??
           Object.fromEntries((app.fields ?? []).map((f) => [f.key, f.default ?? ""])),
+        // Default each alternative group to its first (preferred) app;
+        // the operator can pick another below.
+        requiresChoice:
+          seed?.requiresChoice ??
+          Object.fromEntries(
+            requirementGroups(app)
+              .filter((group) => group.length > 1)
+              .map((group) => [group.join("|"), group[0]]),
+          ),
       });
     }
   }, [app, step?.index]);
@@ -289,6 +299,42 @@ export function InstallAppModal({
           {showRequirements ? (
             <div className="rounded-md border p-3">
               <RequirementsList app={app} byId={byId} onOpenDetail={onOpenDetail} />
+              {requires
+                .filter((group) => group.length > 1)
+                .map((group) => {
+                  const key = group.join("|");
+                  const chosen = form.requiresChoice[key] ?? group[0];
+                  return (
+                    <div key={key} className="mt-3 grid gap-1.5">
+                      <span className="text-xs font-semibold">Install one of</span>
+                      <div className="flex flex-wrap gap-2">
+                        {group.map((id) => {
+                          const dep = byId.get(id);
+                          return (
+                            <Button
+                              key={id}
+                              type="button"
+                              size="sm"
+                              variant={chosen === id ? "default" : "outline"}
+                              disabled={submitting}
+                              onClick={() =>
+                                setForm((f) => ({
+                                  ...f,
+                                  requiresChoice: { ...f.requiresChoice, [key]: id },
+                                }))
+                              }
+                            >
+                              {dep?.iconDataURL ? (
+                                <img src={dep.iconDataURL} alt="" className="h-4 w-4 rounded object-cover" />
+                              ) : null}
+                              {dep?.name ?? id}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               <p className="mt-2 text-xs text-muted-foreground">
                 {requires.length > 0
                   ? "Missing required dependencies are installed automatically before this app — or tick “Install anyway” below to skip them. Click a name to view its details."

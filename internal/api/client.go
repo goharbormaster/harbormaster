@@ -189,6 +189,14 @@ func (c *Client) UpdateClusterSettings(clusterRef string, req ClusterSettingsReq
 	return c.doJSON(context.Background(), http.MethodPut, endpoint, req, nil)
 }
 
+// SetBackupSchedule saves a cluster's Velero auto-backup cadence
+// (POST /api/clusters/{id}/backups/schedule; 0 = off).
+func (c *Client) SetBackupSchedule(clusterRef string, intervalMinutes int) error {
+	endpoint := "/api/clusters/" + url.PathEscape(clusterRef) + "/backups/schedule"
+	payload := map[string]int{"intervalMinutes": intervalMinutes}
+	return c.doJSON(context.Background(), http.MethodPost, endpoint, payload, nil)
+}
+
 // InstallApp installs (or upgrades) one catalog app release
 // (POST /api/apps/install).
 func (c *Client) InstallApp(req InstallAppRequest) error {

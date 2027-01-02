@@ -50,6 +50,47 @@ func TestRecordJobDispatchesStartedOnce(t *testing.T) {
 	}
 }
 
+func TestRecordJobDispatchesVeleroEvents(t *testing.T) {
+	dataDir := t.TempDir()
+	srv, err := NewServer(config.Config{StoreDSN: filepath.Join(dataDir, "clusters.json"), DataDir: dataDir})
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	defer srv.Close()
+
+	srv.h.SetBarrelmenConfig(true,
+		map[string]map[string]string{"log": {"path": "alerts.log"}},
+		[]model.BarrelmanRule{
+			{Name: "backup-failed", Events: []string{"backup.failed"}, Targets: []string{"log"}},
+			{Name: "restore-done", Events: []string{"restore.completed"}, Targets: []string{"log"}},
+		}, 0)
+
+	srv.recordJob(model.JobRecord{
+		ID: "job-backup", Cluster: "demo", ClusterID: "c1", Action: "backup",
+		State: "failed", Error: "Velero backup Failed: boom", StartedAt: time.Now(),
+	})
+	srv.recordJob(model.JobRecord{
+		ID: "job-restore", Cluster: "demo", ClusterID: "c1", Action: "restore",
+		State: "completed", StartedAt: time.Now(),
+	})
+
+	logPath := filepath.Join(dataDir, "alerts.log")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		data, err := os.ReadFile(logPath)
+		log := string(data)
+		if err == nil && strings.Contains(log, `"event":"backup.failed"`) &&
+			strings.Contains(log, `"event":"restore.completed"`) &&
+			strings.Contains(log, "Velero backup Failed: boom") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("alerts.log = %q (err %v), want backup.failed + restore.completed", log, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func TestDispatchLoginFailedAlert(t *testing.T) {
 	dataDir := t.TempDir()
 	srv, err := NewServer(config.Config{StoreDSN: filepath.Join(dataDir, "clusters.json"), DataDir: dataDir})

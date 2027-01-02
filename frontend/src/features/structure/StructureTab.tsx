@@ -143,6 +143,7 @@ export function StructureTab({ refLabel, refreshMs }: { refLabel: string; refres
         valuesYaml: form.valuesYaml,
         fields: form.fields,
         force: form.force,
+        requiresChoice: form.requiresChoice,
       }),
     onSuccess: () => {
       if (installApp) setPendingInstall({ appId: installApp.id, label: installApp.name || installApp.id });

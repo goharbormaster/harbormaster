@@ -566,6 +566,10 @@ type ClusterConfig struct {
 	GarbageCollector GarbageCollectorConfig `json:"garbageCollector,omitempty" yaml:"garbageCollector,omitempty"`
 }
 
+// AllowedBackupIntervals are the accepted Velero auto-backup cadences
+// (minutes); 0 disables scheduled backups.
+var AllowedBackupIntervals = map[int]bool{0: true, 30: true, 60: true, 360: true, 1440: true}
+
 type ClusterRecord struct {
 	// ID is the cluster's primary identity, assigned at creation.
 	// Names are display labels and need not be unique; every lookup
@@ -580,10 +584,14 @@ type ClusterRecord struct {
 	// VulnScanIntervalMinutes is the Trivy auto-scan cadence for
 	// this cluster (0 = off; allowed: 30/60/360/1440). The backend
 	// starts a scan when the last one is older than the interval.
-	VulnScanIntervalMinutes int           `json:"vulnScanIntervalMinutes,omitempty"`
-	Nodes                   []Node        `json:"nodes,omitempty"`
-	Config                  ClusterConfig `json:"config"`
-	PluginConn              PluginConfig  `json:"pluginConn"`
+	VulnScanIntervalMinutes int `json:"vulnScanIntervalMinutes,omitempty"`
+	// BackupIntervalMinutes is the Velero auto-backup cadence for this
+	// cluster (0 = off; allowed: 30/60/360/1440). The backend starts a
+	// backup when the last one it started is older than the interval.
+	BackupIntervalMinutes int           `json:"backupIntervalMinutes,omitempty"`
+	Nodes                 []Node        `json:"nodes,omitempty"`
+	Config                ClusterConfig `json:"config"`
+	PluginConn            PluginConfig  `json:"pluginConn"`
 	// BlueprintApps is the app set carried from the blueprint a cluster
 	// was created from: installed once the next deploy succeeds, then
 	// cleared (failed entries stay for the next attempt).

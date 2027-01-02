@@ -13,7 +13,9 @@ an app repository, Custom) and its requirements:
 - **Requires** - hard dependencies. `a` or `a|b` groups: an alternative
   satisfies the group, and if none is installed the first alternative is
   installed automatically before the app (skip that with **Force** in the
-  install dialog).
+  install dialog). For a multi-alternative group the install dialog lets
+  you pick which one to install, and the bundle wizard asks the same for
+  each app of the bundle.
 - **Suggested** - soft hints only, shown as warnings; never installed
   automatically.
 

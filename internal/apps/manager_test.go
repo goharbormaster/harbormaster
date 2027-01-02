@@ -308,6 +308,19 @@ func TestParseRequirementEntryAlternatives(t *testing.T) {
 	}
 }
 
+func TestAlternativeIndex(t *testing.T) {
+	alts := []string{"longhorn", "openebs", "local-path-provisioner"}
+	if got := alternativeIndex(alts, "openebs"); got != 1 {
+		t.Errorf("alternativeIndex(openebs) = %d, want 1", got)
+	}
+	if got := alternativeIndex(alts, ""); got != 0 {
+		t.Errorf("empty choice = %d, want first alternative 0", got)
+	}
+	if got := alternativeIndex(alts, "not-in-catalog"); got != 0 {
+		t.Errorf("unknown choice = %d, want fallback 0", got)
+	}
+}
+
 func TestRequirementSatisfiedByAlternatives(t *testing.T) {
 	ingress := AppPackage{ID: "ingress-nginx", HelmChart: "ingress-nginx/ingress-nginx"}
 	traefik := AppPackage{ID: "traefik", HelmChart: "traefik/traefik"}
